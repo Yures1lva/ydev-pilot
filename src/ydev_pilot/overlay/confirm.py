@@ -55,7 +55,7 @@ MAX_PROMPT_HEIGHT = 260
 _LONG_WORD = re.compile(r"\S{40,}")
 
 
-def _breakable(text: str) -> str:
+def breakable(text: str) -> str:
     """Let a long word, such as an address, wrap instead of running out of the card."""
     return _LONG_WORD.sub(lambda word: "\u200b".join(word[0]), text)
 
@@ -66,6 +66,20 @@ def spoken_answer(text: str) -> bool | None:
     The rules live in voice.commands so that the live session and this card agree.
     """
     return yes_or_no(text)
+
+
+def draw_card(painter: QPainter, body: QRect, palette: Palette) -> None:
+    """Paint a card with a soft shadow, which needs SHADOW_ROOM around the body."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(0, 0, 0, 5 if palette.is_dark else 3))
+    for grow in range(SHADOW_ROOM - 6, 0, -2):
+        painter.drawRoundedRect(
+            body.adjusted(-grow, 4 - grow, grow, 4 + grow), CARD_RADIUS + grow, CARD_RADIUS + grow
+        )
+    painter.setBrush(palette.panel_opaque)
+    painter.setPen(QPen(palette.border, 1.0))
+    painter.drawRoundedRect(QRectF(body).adjusted(0.5, 0.5, -0.5, -0.5), CARD_RADIUS, CARD_RADIUS)
 
 
 # Input that a person made arrives from the window system and is spontaneous. An event that
@@ -123,7 +137,7 @@ class InlineConfirm(QWidget):
         # What gets typed can look like markup. It has to be read as it is, not rendered.
         label.setTextFormat(Qt.TextFormat.PlainText)
         what, reason = split_reason(prompt)
-        label.setText(_breakable(localized(what, self._locale)))
+        label.setText(breakable(localized(what, self._locale)))
         label.setObjectName("confirmPrompt")
         label.setWordWrap(True)
         label.setMaximumWidth(MAX_PROMPT_WIDTH)
@@ -473,20 +487,7 @@ class ConfirmCard(QWidget):
         room = SHADOW_ROOM
         body = QRect(room, room, self.width() - 2 * room, self.height() - 2 * room)
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 5 if self._p.is_dark else 3))
-        for grow in range(room - 6, 0, -2):
-            painter.drawRoundedRect(
-                body.adjusted(-grow, 4 - grow, grow, 4 + grow),
-                CARD_RADIUS + grow,
-                CARD_RADIUS + grow,
-            )
-        painter.setBrush(self._p.panel_opaque)
-        painter.setPen(QPen(self._p.border, 1.0))
-        painter.drawRoundedRect(
-            QRectF(body).adjusted(0.5, 0.5, -0.5, -0.5), CARD_RADIUS, CARD_RADIUS
-        )
+        draw_card(painter, body, self._p)
         if self.timeout > 0:
             ratio = max(0.0, min(1.0, self._remaining / self.timeout))
             width = (body.width() - 2.0 * CARD_RADIUS) * ratio

@@ -23,6 +23,7 @@ from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.confirm import ConfirmCard
 from ydev_pilot.overlay.pill import Pill
 from ydev_pilot.overlay.pointer import PointerOverlay
+from ydev_pilot.overlay.timeline import Timeline, TimelinePanel, words
 
 EVENT_POLL_MS = 16
 GLIDE_POLL_MS = 8
@@ -134,6 +135,7 @@ class TrayController(QObject):
         show_bar: Callable[[], None],
         stop_task: Callable[[], None],
         open_model_settings: Callable[[], None],
+        show_timeline: Callable[[], None],
         set_mic_muted: Callable[[bool], None],
         set_reply_voice: Callable[[bool], None],
         set_autostart: Callable[[bool], None],
@@ -150,6 +152,7 @@ class TrayController(QObject):
         self.show_action = self.menu.addAction(strings.text(self.locale, "show_bar"))
         self.stop_action = self.menu.addAction(strings.text(self.locale, "stop_task"))
         self.stop_action.setEnabled(False)
+        self.timeline_action = self.menu.addAction(words(self.locale)["title"])
         self.settings_action = self.menu.addAction(
             strings.text(self.locale, "settings_models")
         )
@@ -172,6 +175,7 @@ class TrayController(QObject):
         self.show_action.triggered.connect(show_bar)
         self.stop_action.triggered.connect(stop_task)
         self.settings_action.triggered.connect(open_model_settings)
+        self.timeline_action.triggered.connect(lambda: show_timeline())
         self.mute_action.triggered.connect(set_mic_muted)
         self.voice_action.triggered.connect(set_reply_voice)
         self.autostart_action.triggered.connect(set_autostart)
@@ -477,6 +481,9 @@ class OverlayApp(QObject):
             queue.SimpleQueue()
         )
         self._events = session.bus.subscribe()
+        self.timeline = Timeline(self.locale)
+        self.timeline_panel = TimelinePanel(self.timeline, self.pill._p)
+        self.timeline.changed = self.timeline_panel.changed
         #: The open question, and every card that is still on the screen.
         self.question: ConfirmCard | None = None
         self._cards: set[ConfirmCard] = set()
@@ -509,6 +516,7 @@ class OverlayApp(QObject):
             show_bar=self.show_bar,
             stop_task=self._stop_task,
             open_model_settings=self._open_model_settings,
+            show_timeline=self._toggle_timeline,
             set_mic_muted=self._set_mic_muted,
             set_reply_voice=self._set_reply_voice,
             set_autostart=self._set_autostart,
@@ -584,12 +592,17 @@ class OverlayApp(QObject):
         self.pill.text_submitted.connect(self._submit_text)
         self.pill.text_edited.connect(self._schedule_idle)
         self.pill.settings_requested.connect(self._open_model_settings)
+        self.pill.timeline_requested.connect(self._toggle_timeline)
         self.pill.cancel_requested.connect(self.session.cancel)
         self.pill.mic_muted_changed.connect(self._set_mic_muted)
         self.pill.reply_voice_changed.connect(self._set_reply_voice)
         self.pill.confirm_answered.connect(self.session.answer_confirm)
         self.pill.close_requested.connect(self.hide_bar)
         self.pill.stop_requested.connect(self.session.cancel)
+
+    def _toggle_timeline(self) -> None:
+        if not self._closing:
+            self.timeline_panel.toggle()
 
     def _show_question(self, response_id: str, prompt: str, options: list[str]) -> None:
         """Ask at the top right of the screen. The session ends a question nobody answers."""
@@ -673,6 +686,7 @@ class OverlayApp(QObject):
             unsubscribe()
         self._unsubscribers.clear()
         self._takeover = False
+        self.timeline_panel.hide()
         self.question = None
         self.pill.set_asking(False)
         for card in tuple(self._cards):
@@ -867,6 +881,7 @@ class OverlayApp(QObject):
             self.session.set_shortcuts(active, news)
 
     def _dispatch(self, event_type: str, data: dict[str, Any]) -> None:
+        self.timeline.note(event_type, data)
         if event_type == "session.state":
             self._session_state.update(
                 {key: bool(data.get(key, value)) for key, value in self._session_state.items()}

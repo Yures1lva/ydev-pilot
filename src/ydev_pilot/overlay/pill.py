@@ -49,7 +49,7 @@ from PySide6.QtWidgets import (
 )
 
 from ydev_pilot.interfaces import Bar
-from ydev_pilot.overlay import strings, theme
+from ydev_pilot.overlay import strings, theme, timeline
 from ydev_pilot.overlay.confirm import InlineConfirm
 from ydev_pilot.overlay.face import Face, StatusFace
 from ydev_pilot.overlay.theme import Palette, Status, font, rgba
@@ -173,6 +173,25 @@ def _stop_icon(color: QColor, size: int = 18) -> QIcon:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(color))
         painter.drawRoundedRect(inset, inset, side, side, corner, corner)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
+
+
+def _timeline_icon(color: QColor, size: int = 18) -> QIcon:
+    """Paint three dots on a line, each with its text."""
+    icon = QIcon()
+    for scale in (1, 2):
+        pixmap = QPixmap(size * scale, size * scale)
+        pixmap.fill(QColor(0, 0, 0, 0))
+        pixmap.setDevicePixelRatio(float(scale))
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setBrush(color)
+        for y in (0.2, 0.5, 0.8):
+            painter.drawEllipse(QPointF(size * 0.17, size * y), 1.1, 1.1)
+            painter.drawLine(QPointF(size * 0.42, size * y), QPointF(size * 0.88, size * y))
         painter.end()
         icon.addPixmap(pixmap)
     return icon
@@ -907,6 +926,7 @@ class Pill(QWidget):
     mic_muted_changed = Signal(bool)
     reply_voice_changed = Signal(bool)
     settings_requested = Signal()
+    timeline_requested = Signal()
     close_requested = Signal()
     confirm_answered = Signal(str, str)
 
@@ -1053,6 +1073,13 @@ class Pill(QWidget):
         self._stop.clicked.connect(self._stop_clicked)
         self._stop.setVisible(False)
 
+        self._timeline = QToolButton(self._bar)
+        self._timeline.setObjectName("iconButton")
+        self._timeline.setFixedSize(36, 36)
+        self._timeline.setIconSize(QSize(18, 18))
+        self._timeline.setIcon(_timeline_icon(self._p.text))
+        self._timeline.clicked.connect(self.timeline_requested)
+
         self._settings = QToolButton(self._bar)
         self._settings.setObjectName("iconButton")
         self._settings.setFixedSize(36, 36)
@@ -1083,6 +1110,7 @@ class Pill(QWidget):
         bar_layout.addWidget(self._field, 2)
         bar_layout.addWidget(self._voice)
         bar_layout.addWidget(self._stop)
+        bar_layout.addWidget(self._timeline)
         bar_layout.addWidget(self._settings)
         bar_layout.addWidget(self._close)
         self._bar_layout = bar_layout
@@ -1090,7 +1118,8 @@ class Pill(QWidget):
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
         self.setTabOrder(self._voice, self._stop)
-        self.setTabOrder(self._stop, self._settings)
+        self.setTabOrder(self._stop, self._timeline)
+        self.setTabOrder(self._timeline, self._settings)
         self.setTabOrder(self._settings, self._close)
 
     def set_session_state(
@@ -1166,6 +1195,8 @@ class Pill(QWidget):
         self._stop.setToolTip(strings.text(self._locale, "stop_task"))
         self._settings.setAccessibleName(strings.text(self._locale, "settings_models"))
         self._settings.setToolTip(strings.text(self._locale, "settings_title"))
+        self._timeline.setAccessibleName(timeline.words(self._locale)["title"])
+        self._timeline.setToolTip(timeline.words(self._locale)["title"])
         self._close.setAccessibleName(strings.text(self._locale, "close_ydev_pilot"))
         self._close.setToolTip(strings.text(self._locale, "close"))
         self._orb.setAccessibleName(strings.text(self._locale, "show_ydev_pilot"))
@@ -1505,6 +1536,7 @@ class Pill(QWidget):
         self._status_label.setVisible(wide)
         self._transcript.setMaximumWidth(170 if wide else 90)
         self._transcript.setVisible(not compact)
+        self._timeline.setVisible(not compact)  # the tray menu has it too
         self._field.setMinimumWidth(self._field_full_width if wide else FIELD_MIN_WIDTH)
 
     def _submit(self) -> None:
