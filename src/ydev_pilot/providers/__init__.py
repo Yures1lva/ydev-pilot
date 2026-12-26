@@ -109,6 +109,7 @@ def make_brain(
         api_key=api_key,
         secrets=secrets,
         prefer_ipv4=bool(settings.get("prefer_ipv4", False)),
+        reasoning_effort=str(settings.get("reasoning_effort") or "") or None,
         **options,
     )
 

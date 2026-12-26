@@ -97,6 +97,8 @@ def error_text(response: httpx.Response) -> str:
     """The message of an error answer. Servers put it in different places."""
     try:
         data = response.json()
+        if isinstance(data, list) and data:  # Gemini wraps the error in a list.
+            data = data[0]
         error = data.get("error") or data.get("detail") or data.get("message")
         return str(error["message"] if isinstance(error, dict) else error)
     except (ValueError, KeyError, AttributeError):
@@ -191,6 +193,8 @@ _NO_REASONING: dict[str, Any] = {
     "chat_template_kwargs": {"enable_thinking": False},
     "enable_thinking": False,
 }
+#: Reasoning counts as output, so a model that cannot turn it off needs this much more room.
+REASONING_ROOM = 2048
 _OPTIONAL = (*_NO_REASONING, "response_format", "logprobs", "top_logprobs", "seed")
 
 
@@ -212,7 +216,9 @@ class OpenAICompatBrain:
         on_event: ModelEvent | None = None,
         transport: httpx.BaseTransport | None = None,
         prefer_ipv4: bool = False,
+        reasoning_effort: str | None = None,
     ) -> None:
+        """reasoning_effort is for a model that always reasons. The others are told not to."""
         url = httpx.URL(base_url.rstrip("/"))
         self.base_url = str(url) if url.path.strip("/") else f"{str(url).rstrip('/')}/v1"
         self.model = model
@@ -221,6 +227,7 @@ class OpenAICompatBrain:
         self.context = context
         self.timeout = timeout
         self.load_timeout = load_timeout
+        self.reasoning_effort = reasoning_effort
         self._on_event = on_event
         self._rejected: set[str] = set()
         self._last_answer = -math.inf
@@ -328,6 +335,8 @@ class OpenAICompatBrain:
 
         A string is sent as it is, without the chat template of the model.
         """
+        if self.reasoning_effort:
+            return {}  # the first token would belong to the reasoning
         self.load()
         started = time.monotonic()
         with self._errors(f"waiting for {self.model} to answer", self.timeout):
@@ -369,12 +378,14 @@ class OpenAICompatBrain:
         self._emit("call", time.monotonic() - started)
 
     def _payload(self, messages: list[dict], max_tokens: int | None) -> dict[str, Any]:
-        optional = {k: v for k, v in _NO_REASONING.items() if k not in self._rejected}
+        effort = self.reasoning_effort
+        fields = {"reasoning_effort": effort} if effort else _NO_REASONING
+        optional = {k: v for k, v in fields.items() if k not in self._rejected}
         return {
             "model": self.model,
             "messages": messages,
             "temperature": 0,
-            "max_tokens": max_tokens or 1024,
+            "max_tokens": (max_tokens or 1024) + (REASONING_ROOM if effort else 0),
             **optional,
         }
 
@@ -431,11 +442,23 @@ class OpenAICompatBrain:
         detail = self._scrub(error_text(response))
         lowered = detail.lower()
         status = response.status_code
-        if status == 401:
+        if status == 401 or (status == 400 and "api key not valid" in lowered):
             return ProviderError(
                 f"The model server at {self.base_url} rejected the API key.",
                 "error",
                 f"Check api_key_env or api_key for the {self.role} in the configuration.",
+            )
+        if status == 429:
+            return ProviderError(
+                f"The limit of the API key at {self.base_url} is used up for now: {detail}",
+                "error",
+                "Wait a minute and try again, or check the limits and credit of the key.",
+            )
+        if status == 503:
+            return ProviderError(
+                f"The model server at {self.base_url} is overloaded for now: {detail}",
+                "error",
+                "Wait a little and try again, or choose another model.",
             )
         if status == 403:
             return ProviderError(

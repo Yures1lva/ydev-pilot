@@ -25,7 +25,23 @@ ydev-pilot setup --hosted ollama --yes
 The preset uses `https://ollama.com/v1`. The configuration stores `OLLAMA_API_KEY`, the variable
 name. The key value stays in the environment.
 
-Without `--yes`, setup asks before saving either preset. Each run prints the remote host. MCP and
+## Gemini
+
+Set `GEMINI_API_KEY` in the environment, then save the preset:
+
+```sh
+ydev-pilot setup --hosted gemini --yes
+```
+
+The preset uses the OpenAI-compatible address of the Gemini API. The configuration stores
+`GEMINI_API_KEY`, the variable name. The key value stays in the environment. Google may use what is
+sent on the free tier to improve its products.
+
+`scripts/teste_gemini.py` tries the preset with a drawn screen, without a real capture.
+On 2026-12-26, `gemini-3.5-flash-lite` chose the tool call and the decision and hit 4/4 drawn
+targets in about 1.3 s each. `gemini-3.6-flash` and `gemini-3.8-flash` timed out on the free tier.
+
+Without `--yes`, setup asks before saving a preset. Each run prints the remote host. MCP and
 Hermes runs can record consent with `YDEV_PILOT_HOSTED_CONSENT=1`.
 
 ## Live verification
@@ -47,6 +63,7 @@ request with HTTP 402 before the tool, decision or image payload could run.
 
 ## Privacy
 
-Hosted test mode sends screen captures and typed text to Hugging Face or Ollama Cloud. Review the
+Hosted test mode sends screen captures and typed text to Hugging Face, Ollama Cloud or
+Google. Review the
 provider's data terms before using private material. Use a standard local profile when screen data
 must stay on your computer.

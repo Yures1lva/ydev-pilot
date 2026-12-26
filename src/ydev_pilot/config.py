@@ -97,6 +97,15 @@ _HOSTED: dict[str, dict[str, Any]] = {
         "eyes": "gemma4:31b",
         "decider": "gemma4:31b",
     },
+    "gemini": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "api_key_env": "GEMINI_API_KEY",
+        "brain": "gemini-3.5-flash-lite",
+        "eyes": "gemini-3.5-flash-lite",
+        "decider": "gemini-3.5-flash-lite",
+        # Its reasoning cannot be turned off, and every model takes this level.
+        "reasoning_effort": "low",
+    },
 }
 
 
@@ -128,13 +137,15 @@ def hosted_config(name: str) -> dict[str, Any]:
     try:
         preset = _HOSTED[name]
     except KeyError as error:
-        raise ValueError("hosted must be hf or ollama") from error
+        raise ValueError("hosted must be hf, ollama or gemini") from error
     config = profile_config("balanced")
     shared = {
         "runtime": "openai",
         "base_url": preset["base_url"],
         "api_key_env": preset["api_key_env"],
     }
+    if "reasoning_effort" in preset:
+        shared["reasoning_effort"] = preset["reasoning_effort"]
     config.update(hosted=name, hosted_consent=True)
     config["brain"] = {**shared, "model": preset["brain"], "vision": True}
     config["eyes"] = {

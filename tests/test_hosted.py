@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -188,3 +189,49 @@ def test_doctor_reports_hosted_mode_and_host(monkeypatch: pytest.MonkeyPatch) ->
     hosted = next(check for check in checks if check.name == "Hosted test mode")
     assert hosted.status == "note"
     assert hosted.detail == "ollama at ollama.com"
+
+
+def gemini(handler, monkeypatch: pytest.MonkeyPatch) -> OpenAICompatBrain:
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-secret")
+    settings = hosted_config("gemini")["eyes"]
+    return make_brain(settings, role="eyes", transport=httpx.MockTransport(handler))
+
+
+def test_gemini_gets_only_fields_it_knows_and_room_to_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"x": 1}'}}]})
+
+    brain = gemini(handler, monkeypatch)
+    assert brain.first_token([{"role": "user", "content": "Hi"}]) == {}
+    assert not seen  # it has no use for a request
+    reply = brain.step([{"role": "user", "content": "Hi"}], [], schema={}, max_tokens=128)
+
+    assert reply.content == '{"x": 1}'
+    assert str(seen[-1].url) == (
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    body = json.loads(seen[-1].content)
+    assert body["reasoning_effort"] == "low" and body["max_tokens"] == 128 + 2048
+    assert not {"enable_thinking", "chat_template_kwargs"} & body.keys()
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "said"),
+    [
+        (400, "API key not valid. Please pass a valid API key.", "rejected the API key"),
+        (429, "You exceeded your current quota for this model.", "is used up for now"),
+    ],
+)
+def test_gemini_errors_say_what_to_do(
+    monkeypatch: pytest.MonkeyPatch, status: int, message: str, said: str
+) -> None:
+    body = [{"error": {"message": f"{message} gemini-test-secret"}}]
+    brain = gemini(lambda _request: httpx.Response(status, json=body), monkeypatch)
+    with pytest.raises(ProviderError, match=said) as error:
+        brain.step([{"role": "user", "content": "Hi"}], [])
+    assert "gemini-test-secret" not in str(error.value)
