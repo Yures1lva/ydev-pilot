@@ -437,9 +437,16 @@ class Executor:
         # Until this question has its yes, no earlier one allows anything.
         self.consent.revoke()
         action, arguments = self._doing
+        if spot is not None:
+            # Who gets asked sees the place first.
+            self._show(spot, "", glide=False)
         self.bus.emit("confirm_request", prompt=question, action=action, arguments=arguments)
-        with ledger.span("confirm_wait"):
-            approved = self.ask(question)
+        try:
+            with ledger.span("confirm_wait"):
+                approved = self.ask(question)
+        finally:
+            # The mark must not be in the picture that tells whether the screen has changed.
+            self.clear_ring()
         self.finder.invalidate()
         self.bus.emit("confirm_reply", approved=approved, action=action)
         if not approved:

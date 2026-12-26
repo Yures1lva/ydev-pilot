@@ -497,3 +497,36 @@ def test_without_native_windows_no_number_is_used_as_an_address(qapp, monkeypatc
 
     assert exclude_from_capture(SimpleNamespace(winId=lambda: 7)) is False
     assert used == []
+
+
+@pytest.mark.parametrize(
+    ("place", "side", "below"),
+    [((200, 60), -1, 1), ((10, 60), 1, 1), ((200, 230), -1, -1), ((10, 230), 1, -1)],
+)
+def test_the_arrow_points_at_the_target_from_where_there_is_room(
+    overlay: PointerOverlay, place: tuple[int, int], side: int, below: int
+) -> None:
+    layer = overlay.show_point(*place, "Send")
+    arrow, target = layer._arrow_poly, QPointF(*place)
+    tip, tail = arrow[0], (arrow[3] + arrow[4]) / 2
+    assert (tail.x() - target.x()) * side > 0 and (tail.y() - target.y()) * below > 0
+    # Tip, tail and target are on one line, and the tip is the end next to the target.
+    near, far = tip - target, tail - target
+    assert abs(near.x() * far.y() - near.y() * far.x()) < 0.01
+    assert near.manhattanLength() < far.manhattanLength()
+    assert QRect(-6, -6, 412, 252).contains(arrow.boundingRect().toAlignedRect())
+    layer.clear()
+    assert layer._arrow_poly is None
+
+
+def test_the_arrow_flies_in_once_per_place(qapp, backdrop, screens, motion) -> None:
+    layer = PointerLayer(screens[0], parent=backdrop)
+    layer.show_point(200, 60, "Send")
+    assert layer._arrow_entry < 0.2
+    QTest.qWait(theme.ARROW_MS + 200)
+    assert layer._arrow_entry == 1.0
+    layer.show_point(200, 60, "Click")  # the same place again, now to act on it
+    assert layer._arrow_entry == 1.0
+    layer.show_point(120, 60, "Next")
+    assert layer._arrow_entry < 0.2
+    layer.clear()

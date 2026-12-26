@@ -399,3 +399,46 @@ def test_one_yes_over_mcp_never_covers_a_whole_task(
         assert (result["ok"], result["code"]) == (False, "needs_user")
         assert "ydev-pilot up" in result["fix"] and "--allow-risky" not in result["fix"]
     assert (desk.touched, opened) == ([], [])
+
+
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.parametrize(
+    ("command", "target"),
+    [
+        (Command("click", "OK"), "OK"),
+        (Command("type", "Subject", text="hi"), "Subject"),
+        (Command("set", "Subject", text="hello"), "Subject"),
+    ],
+)
+def test_the_target_is_marked_while_the_question_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: Command, target: str, answer: bool
+) -> None:
+    desk = make(tmp_path, monkeypatch)
+    marks: list[str] = []
+    seen: list[list[str]] = []
+
+    class Marks:
+        def show_point(self, point: Any, label: str = "") -> None:
+            marks.append(f"{point.x},{point.y}")
+
+        def glide_to(self, point: Any) -> None: ...
+
+        def clear(self) -> None:
+            marks.clear()
+
+    api._get_runtime().overlay = Marks()
+    named: list[str] = []
+    api._get_runtime().bus.on("point", lambda target, **_: named.append(target))
+
+    def look(prompt: str) -> bool:
+        seen.append(list(marks))
+        assert named == [target]  # nothing was marked for acting yet
+        return answer
+
+    person = Person(desk, look)
+    with api._with_task_confirmer(person):
+        result = api._executor().run(command)
+
+    assert result.ok is answer
+    assert len(seen) == 1 and len(seen[0]) == 1
+    assert marks == []

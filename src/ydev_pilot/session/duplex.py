@@ -789,6 +789,7 @@ class DuplexSession:
         if question in self._questions:
             self._questions.remove(question)
             self._publish("confirm.closed", response_id=question.id, choice=question.choice)
+            self._publish("pointer.hide")
 
     def _open_question(self, began: int) -> _Question | None:
         """The question that text can answer. What was said before it appeared does not count."""

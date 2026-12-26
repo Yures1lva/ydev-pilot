@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 from PySide6.QtCore import (
@@ -116,6 +117,9 @@ class PointerLayer(QWidget):
         self._ring: QPoint | None = None
         self._label = ""
         self._box: QRect | None = None
+        self._arrow_poly: QPolygonF | None = None
+        self._arrow_entry = 1.0
+        self._arrival: QVariantAnimation | None = None
         self._ghost: QPointF | None = None
         self._ghost_poly: QPolygonF | None = None
         self._ghost_alpha = 0.0
@@ -164,8 +168,13 @@ class PointerLayer(QWidget):
     # ---------------------------------------------------------------- drawing commands
 
     def show_point(self, x: int, y: int, label: str = "") -> None:
-        self._ring = self.to_local(x, y)
+        place = self.to_local(x, y)
+        moved = place != self._ring
+        self._ring = place
         self._label = label
+        if moved:
+            self._start_arrival()
+        self._place_arrow()
         self._update_mask()
         self._start_pulse()
         self._appear()
@@ -213,9 +222,10 @@ class PointerLayer(QWidget):
         self._box = None
         self._move_ghost(None)
         self._ghost_alpha = 0.0
-        for name in ("_glide", "_fade"):
+        for name in ("_glide", "_fade", "_arrival"):
             self._stop_anim(name)
         self._stop_pulse()
+        self._place_arrow()
         self._linger.stop()
         self._update_mask()
         self.hide()
@@ -301,6 +311,48 @@ class PointerLayer(QWidget):
             self._pulse = None
         self._pulse_phase = 0.0
 
+    def _start_arrival(self) -> None:
+        """Let the arrow come flying in from outside."""
+        self._stop_anim("_arrival")
+        self._arrow_entry = 1.0
+        if motion_duration() == 0 or self._shaped:
+            return
+        self._arrow_entry = 0.0
+        anim = QVariantAnimation(self)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(theme.ARROW_MS)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.valueChanged.connect(self._on_arrival)
+        self._arrival = anim
+        anim.start()
+
+    def _on_arrival(self, value: float) -> None:
+        self._arrow_entry = float(value)
+        self._place_arrow()
+        self.update()
+
+    def _place_arrow(self) -> None:
+        """Build the arrow that points at the ring, outside the paint event like the ghost.
+
+        It comes from below on the left. Where the screen has no room for that, it comes from
+        the other side.
+        """
+        if self._ring is None:
+            self._arrow_poly = None
+            return
+        reach = _ARROW_GAP + _ARROW_LENGTH + 16.0
+        side = 1.0 if self._ring.x() - reach * _ARROW_X < 0 else -1.0
+        below = -1.0 if self._ring.y() + reach * _ARROW_Y > self.height() else 1.0
+        away = QPointF(side * _ARROW_X, below * _ARROW_Y)
+        across = QPointF(-away.y(), away.x())
+        # It nods towards the target once per pulse. A shaped window would need a mask per step.
+        nod = 0.0 if self._shaped else 8.0 * math.sin(math.pi * self._pulse_phase)
+        tip = QPointF(self._ring) + away * (_ARROW_GAP + nod + 60.0 * (1.0 - self._arrow_entry))
+        self._arrow_poly = QPolygonF(
+            [tip + away * along + across * wide for along, wide in _ARROW]
+        )
+
     def _ring_geometry(self) -> tuple[float, float]:
         """Ring and halo radii for the current pulse phase.
 
@@ -316,6 +368,7 @@ class PointerLayer(QWidget):
     def _on_pulse(self, value: float) -> None:
         before = self._ring_geometry()
         self._pulse_phase = float(value)
+        self._place_arrow()
         if self._shaped and self._ring_geometry() != before:
             self._update_mask()
         self.update()
@@ -339,6 +392,7 @@ class PointerLayer(QWidget):
             self._draw_box(painter)
         if self._ring is not None:
             self._draw_ring(painter)
+            self._draw_arrow(painter)
             if self._label:
                 self._draw_callout(painter, self._ring)
         if self._ghost is not None and self._ghost_alpha > 0.0:
@@ -363,6 +417,22 @@ class PointerLayer(QWidget):
         )
         painter.setPen(QPen(halo_color, 2.0 if self._shaped else 1.0))
         painter.drawEllipse(QPointF(self._ring), halo, halo)
+
+    def _draw_arrow(self, painter: QPainter) -> None:
+        if self._arrow_poly is None:
+            return
+        painter.setOpacity(1.0 if self._shaped else self._arrow_entry)
+        # A light and a dark edge keep it visible on every background.
+        joined = (Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setBrush(self._p.ring)
+        if not self._shaped:
+            painter.setPen(QPen(QColor(10, 14, 22, 70), 9.0, *joined))
+            painter.drawPolygon(self._arrow_poly)
+        painter.setPen(QPen(QColor(255, 255, 255), 6.0, *joined))
+        painter.drawPolygon(self._arrow_poly)
+        painter.setPen(QPen(self._p.ring, 2.0, *joined))
+        painter.drawPolygon(self._arrow_poly)
+        painter.setOpacity(1.0)
 
     def _draw_ghost(self, painter: QPainter) -> None:
         painter.setOpacity(1.0 if self._shaped else self._ghost_alpha)
@@ -405,6 +475,13 @@ class PointerLayer(QWidget):
                 ),
                 self._draw_ring,
             )
+            if self._arrow_poly is not None:
+                bounds = self._arrow_poly.boundingRect().toAlignedRect().adjusted(-5, -5, 5, 5)
+                region += self._mask_region(
+                    ("arrow", bounds.x(), bounds.y(), bounds.width(), bounds.height()),
+                    bounds,
+                    self._draw_arrow,
+                )
             if self._label:
                 callout_box = self._callout_geometry(self._ring, self._label)[0]
                 bounds = callout_box.toAlignedRect().adjusted(-1, -1, 1, 1)
@@ -514,6 +591,22 @@ class PointerLayer(QWidget):
             y = anchor.y() + RING_RADIUS + 8
         return QRectF(x, y, width, height), label
 
+
+#: From the middle of the ring to the tip, and from the tip to the tail.
+_ARROW_GAP = 38.0
+_ARROW_LENGTH = 76.0
+#: The direction from the target to the tail, of length 1.
+_ARROW_X, _ARROW_Y = 0.6, 0.8
+#: The outline from the tip: how far along the arrow, and how far to its side.
+_ARROW = [
+    (0.0, 0.0),
+    (28.0, -18.0),
+    (24.0, -7.0),
+    (_ARROW_LENGTH, -4.0),
+    (_ARROW_LENGTH, 4.0),
+    (24.0, 7.0),
+    (28.0, 18.0),
+]
 
 _GHOST_ARROW = [
     QPointF(0, 0),
