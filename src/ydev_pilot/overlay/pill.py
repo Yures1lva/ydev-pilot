@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
 from ydev_pilot.interfaces import Bar
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.confirm import InlineConfirm
+from ydev_pilot.overlay.face import Face, StatusFace
 from ydev_pilot.overlay.theme import Palette, Status, font, rgba
 
 PILL_MAX_WIDTH = 800
@@ -62,7 +63,7 @@ DRAG_DISTANCE = 4
 CARD_GAP = 2
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
-ORB_SIZE = 64
+ORB_SIZE = 80
 TRANSCRIPT_MIN_WIDTH = 55
 STATUS_LABEL_MIN_WIDTH = 64
 FIELD_MIN_WIDTH = 72
@@ -241,49 +242,19 @@ class GlassPanel(QWidget):
         )
 
 
-class StatusDot(QWidget):
-    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._color = QColor(palette.idle)
-        self.setFixedSize(theme.DOT_SIZE + 4, theme.DOT_SIZE + 4)
-
-    def set_color(self, color: QColor) -> None:
-        self._color = QColor(color)
-        self.update()
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(rgba(self._color, 42))
-        painter.drawEllipse(self.rect())
-        inset = self.rect().adjusted(2, 2, -2, -2)
-        painter.setBrush(self._color)
-        painter.drawEllipse(inset)
-
-
 class IdleOrb(GlassPanel):
-    """The resident assistant's compact idle surface."""
+    """The floating icon: what is left of the bar while nothing needs it."""
 
     activated = Signal()
 
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
         super().__init__(palette, theme.PILL_RADIUS, parent)
-        self._state_color = QColor(palette.listening)
-        self._level = 0.0
         self.setFixedSize(ORB_SIZE, ORB_SIZE)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(strings.text(strings.DEFAULT_LOCALE, "show_ydev_pilot"))
         self.setToolTip(strings.text(strings.DEFAULT_LOCALE, "show_ydev_pilot"))
-
-    def set_state_color(self, color: QColor) -> None:
-        self._state_color = QColor(color)
-        self.update()
-
-    def set_level(self, level: float) -> None:
-        self._level = max(0.0, min(1.0, float(level)))
-        self.update()
+        self.face = Face(self, palette.idle)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         # Left presses propagate to Pill, which drags the window and expands on a click.
@@ -295,31 +266,17 @@ class IdleOrb(GlassPanel):
             return
         super().keyPressEvent(event)
 
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.face.wake()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.face.sleep()
+
     def paintEvent(self, event) -> None:  # noqa: N802
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        center = self.rect().center()
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(rgba(self._state_color, 45))
-        painter.drawEllipse(center, 11, 11)
-        painter.setBrush(self._state_color)
-        painter.drawEllipse(center, 5, 5)
-        painter.setPen(
-            QPen(self._state_color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        )
-        level = max(0.12, self._level)
-        for index, multiplier in enumerate((0.55, 1.0, 0.55)):
-            height = 3 + 6 * level * multiplier
-            x = center.x() - 15 + index * 4
-            if self.layoutDirection() is Qt.LayoutDirection.RightToLeft:
-                x = self.width() - 1 - x
-            painter.drawLine(
-                int(x),
-                int(center.y() - height / 2),
-                int(x),
-                int(center.y() + height / 2),
-            )
+        body = QRectF(self.body_rect)
+        self.face.paint(QPainter(self), body.center(), min(body.width(), body.height()) / 2.9)
 
 
 class ElidedLabel(QLabel):
@@ -967,6 +924,7 @@ class Pill(QWidget):
         self._state = "idle"
         self._resume_state = "idle"
         self._takeover_active = False
+        self._asking = False
         self._last_request = ""
         self._is_collapsed = False
         self._opens_up = True
@@ -1048,7 +1006,7 @@ class Pill(QWidget):
 
         self._mic = MicWaveButton(self._p, self._bar)
         self._mic.clicked.connect(self._mic_clicked)
-        self._dot = StatusDot(self._p, self._bar)
+        self._dot = StatusFace(self._p.idle, self._bar)
         self._status_label = QLabel(strings.text(self._locale, "status_idle"), self._bar)
         self._status_label.setObjectName("status")
         self._status_label.setAccessibleName(
@@ -1224,8 +1182,20 @@ class Pill(QWidget):
         status = Status(state)
         self._status_label.setText(strings.text(self._locale, f"status_{status.value}"))
         color = self._p.for_status(status)
-        self._dot.set_color(color)
-        self._orb.set_state_color(color)
+        self._show_mood(color)
+
+    def _show_mood(self, color: QColor) -> None:
+        asks = self._asking and self._state != "paused"
+        for face in (self._orb.face, self._dot.face):
+            face.color = QColor(color)
+            face.set_mood("asking" if asks else self._state)
+        self._orb.update()
+        self._dot.update()
+
+    def set_asking(self, asking: bool) -> None:
+        """Let the face show that a question waits for an answer."""
+        self._asking = asking
+        self._show_mood(self._p.for_status(Status(self._state)))
 
     def set_state(self, state: str) -> None:
         if state not in {status.value for status in Status}:
@@ -1257,7 +1227,8 @@ class Pill(QWidget):
 
     def set_audio_level(self, rms: float) -> None:
         self._mic.set_level(rms)
-        self._orb.set_level(rms)
+        self._orb.face.set_level(rms)
+        self._dot.face.set_level(rms)
 
     def _set_bar_text(self, text: str, *, partial: bool) -> None:
         if text:

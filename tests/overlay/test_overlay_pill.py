@@ -783,8 +783,8 @@ def test_takeover_pill_shows_distinct_paused_state_and_restores_previous_state(
     assert pill.in_use is True
     assert pill.state == "paused"
     assert pill._status_label.text() == "Paused"
-    assert pill._dot._color.name() == pill._p.paused.name()
-    assert pill._dot._color.name() != pill._p.acting.name()
+    assert pill._dot.face.color.name() == pill._p.paused.name()
+    assert pill._dot.face.color.name() != pill._p.acting.name()
     assert pill.takeover_pill.isVisible()
     assert pill.takeover_pill.text == "Paused (you are in control)"
     assert pill.takeover_pill.accessibleName() == "Paused (you are in control)"
@@ -811,7 +811,7 @@ def test_takeover_pill_shows_distinct_paused_state_and_restores_previous_state(
     assert pill.takeover_active is False
     assert not pill.takeover_pill.isVisible()
     assert pill.state == "listening"
-    assert pill._dot._color.name() == pill._p.listening.name()
+    assert pill._dot.face.color.name() == pill._p.listening.name()
     assert not pill.mask().contains(pill.takeover_pill.geometry().center())
 
 

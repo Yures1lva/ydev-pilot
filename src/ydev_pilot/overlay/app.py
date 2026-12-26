@@ -608,10 +608,12 @@ class OverlayApp(QObject):
         card.answered.connect(self._question_answered)
         card.gone.connect(lambda: self._forget_card(card))
         self.question = card
+        self.pill.set_asking(True)
         card.show_card()
 
     def _question_answered(self, response_id: str, choice: str) -> None:
         self.question = None
+        self.pill.set_asking(False)
         self.session.answer_confirm(response_id, choice)
 
     def _forget_card(self, card: ConfirmCard) -> None:
@@ -672,6 +674,7 @@ class OverlayApp(QObject):
         self._unsubscribers.clear()
         self._takeover = False
         self.question = None
+        self.pill.set_asking(False)
         for card in tuple(self._cards):
             card.hide()
             card.dismiss()
@@ -947,6 +950,7 @@ class OverlayApp(QObject):
             if self.question and self.question.response_id == str(data.get("response_id", "")):
                 self.question.dismiss()
                 self.question = None
+                self.pill.set_asking(False)
         elif event_type == "response.done":
             status = str(data.get("status", "completed"))
             self._set_takeover(False)

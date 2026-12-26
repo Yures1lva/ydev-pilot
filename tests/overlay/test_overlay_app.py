@@ -1119,7 +1119,7 @@ def test_takeover_event_shows_localized_pill_and_clears_on_resume_and_completion
         assert pill.state == "paused"
         assert pill._status_label.text() == "Pausiert"
         assert pill.takeover_pill.text == "Pausiert (Sie haben die Kontrolle)"
-        assert pill._dot._color.name() == pill._p.paused.name()
+        assert pill._dot.face.color.name() == pill._p.paused.name()
 
         # Idle timer must not collapse the bar while human takeover is active.
         pump(0.06)
@@ -1454,6 +1454,7 @@ def test_a_question_stands_at_the_top_right_and_leaves_the_front_window_alone(
     card = app.question
     assert card.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     assert card.timeout == 0
+    assert app.pill._orb.face.mood == "asking"
 
     # A click at the moment the card appears was meant for what is under it.
     card.buttons[0].click()
@@ -1463,6 +1464,7 @@ def test_a_question_stands_at_the_top_right_and_leaves_the_front_window_alone(
     wait_for(lambda: app.question is not card, pump, "next question was not shown")
     app.question.buttons[1].click()
     assert session.confirm_answers == [("r2", "Deny")]
+    assert app.pill._orb.face.mood != "asking"
     wait_for(lambda: not app._cards, pump, "a card stayed on the screen")
     app.close()
 
