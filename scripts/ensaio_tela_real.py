@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 from teste_gemini import MODELOS, PASTA, chamada, destino, rodar, tentar
 
 from ydev_pilot.grounding.grounder import VLMLocator, adapter_for
-from ydev_pilot.interfaces import Shot
+from ydev_pilot.interfaces import Point, Shot
 from ydev_pilot.perception.windows import Window, make_windows
 from ydev_pilot.providers import vision_message
 
@@ -55,7 +55,10 @@ def fotografar(janela: Window) -> Shot:
     return Shot(imagem, 1, (round(x * escala), round(y * escala)), escala)
 
 
-def ensaiar(ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep) -> bool:
+def planejar(
+    ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep
+) -> list[tuple[str, Point]]:
+    """Os cliques que o Gemini faria, com o lugar de cada um. Aqui nada é clicado."""
     print("\nEtapa 1 de 2: o Gemini olha a janela e monta o plano", flush=True)
     texto = (
         f"This is a screenshot of one window. The user wants: {pedido}\n"
@@ -68,7 +71,7 @@ def ensaiar(ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep) -> bool:
     passos = [str(passo) for passo in plano][:MAIS_PASSOS] if isinstance(plano, list) else []
     if not passos:
         print("   Ele não montou nenhum plano.")
-        return False
+        return []
     for numero, passo in enumerate(passos, 1):
         print(f"   {numero}. clicaria em: {passo}")
 
@@ -79,10 +82,10 @@ def ensaiar(ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep) -> bool:
     letra = ImageFont.load_default(round(raio * 1.3))
     olhos = VLMLocator(ia, adapter_for("generic-json"))
     linhas = [f"Pedido: {pedido}", f"Modelo: {ia.model}"]
-    achados = 0
+    plano_final = []
     for numero, passo in enumerate(passos, 1):
         ponto = tentar(lambda alvo=passo: olhos.locate(foto, alvo), pausa)
-        achados += ponto.found
+        plano_final.append((passo, ponto))
         onde = f"na posição {ponto.x},{ponto.y}" if ponto.found else "não achou"
         linhas.append(f"{numero}. {passo}: {onde}")
         print(f"   {linhas[-1]}", flush=True)
@@ -99,9 +102,15 @@ def ensaiar(ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep) -> bool:
     pasta.mkdir(exist_ok=True)
     marcada.save(pasta / "ensaio-marcado.png")
     (pasta / "ensaio.txt").write_text("\n".join(linhas) + "\n", encoding="utf-8")
-    print(f"\nResultado: achou {achados} de {len(passos)}. Nada foi clicado nem digitado.")
+    achados = sum(ponto.found for _, ponto in plano_final)
+    print(f"\nPlano: achou {achados} de {len(passos)}. Nada foi clicado nem digitado.")
     print(f"Imagem marcada: {pasta / 'ensaio-marcado.png'}")
-    return achados == len(passos)
+    return plano_final
+
+
+def ensaiar(ia, foto: Shot, pedido: str, pasta: Path, pausa=time.sleep) -> bool:
+    plano = planejar(ia, foto, pedido, pasta, pausa)
+    return bool(plano) and all(ponto.found for _, ponto in plano)
 
 
 def pode_ver_a_tela() -> bool:
@@ -113,16 +122,16 @@ def pode_ver_a_tela() -> bool:
     return False
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Ensaio com uma janela real, sem clicar.")
+def ler_argumentos(descricao: str) -> tuple[str, str]:
+    parser = argparse.ArgumentParser(description=descricao)
     parser.add_argument("--app", default="Calculadora")
     parser.add_argument("--pedido", default="Some 7 mais 8")
     argumentos = parser.parse_args()
-    app = argumentos.app.strip()
-    print("ENSAIO: nada será clicado nem digitado.")
-    print(f"Vou fotografar só a janela: {app}")
-    print(f"Pedido: {argumentos.pedido}")
-    input(f"\nAbra {app} e aperte Enter aqui para tirar a foto: ")
+    return argumentos.app.strip(), argumentos.pedido
+
+
+def preparar(app: str) -> tuple[Window, Shot]:
+    """Fotografa a janela, mostra a foto e só segue com um sim."""
     if not pode_ver_a_tela():
         raise SystemExit(
             "\nFalta a permissão do macOS para gravar a tela. Nada foi fotografado.\n"
@@ -142,11 +151,22 @@ def main() -> None:
     if input("Posso enviar esta foto? [s/N]: ").strip().casefold() not in {"s", "sim"}:
         previa.unlink()
         raise SystemExit("Certo. Nada foi enviado, e apaguei a foto.")
+    return janela, foto
+
+
+def main() -> None:
+    app, pedido = ler_argumentos("Ensaio com uma janela real, sem clicar.")
+    print("ENSAIO: nada será clicado nem digitado.")
+    print(f"Vou fotografar só a janela: {app}")
+    print(f"Pedido: {pedido}")
+    input(f"\nAbra {app} e aperte Enter aqui para tirar a foto: ")
+    _, foto = preparar(app)
 
     def trabalho(ia, pasta: Path, pausa) -> bool:
-        return ensaiar(ia, foto, argumentos.pedido, pasta, pausa)
+        return ensaiar(ia, foto, pedido, pasta, pausa)
 
     certo = rodar(MODELOS, trabalho)
+    print(f"\nResultado: o ensaio {'deu certo' if certo else 'ficou incompleto'}.")
     subprocess.run(["/usr/bin/open", str(PASTA / "ensaio-marcado.png")], check=False)
     raise SystemExit(0 if certo else 1)
 
