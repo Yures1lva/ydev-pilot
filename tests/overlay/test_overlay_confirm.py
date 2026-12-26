@@ -2,9 +2,17 @@ import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QStyle
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QStyle
 
-from ydev_pilot.overlay.confirm import ConfirmCard, InlineConfirm, spoken_answer
+from ydev_pilot.overlay import theme
+from ydev_pilot.overlay.confirm import (
+    LEAVE_MS,
+    SCREEN_GAP,
+    SHADOW_ROOM,
+    ConfirmCard,
+    InlineConfirm,
+    spoken_answer,
+)
 
 
 @pytest.mark.parametrize(
@@ -275,3 +283,91 @@ def test_a_click_on_allow_counts_once_the_card_was_on_screen_long_enough(qapp, c
     QTest.mouseClick(card._allow, Qt.MouseButton.LeftButton)
 
     assert card.result is True
+
+
+def test_a_question_is_shown_in_portuguese_and_answers_as_before(qapp) -> None:
+    widget = InlineConfirm("r1", 'Click "OK" in Letter?', ["Allow", "Deny"], locale="pt-BR")
+    label = widget.findChild(QLabel, "confirmPrompt")
+    assert label.text() == 'Clicar em "OK" em Letter?'
+    assert widget.prompt == 'Click "OK" in Letter?'
+    assert widget.options == ["Allow", "Deny"]
+
+
+def test_markup_in_a_question_is_read_and_not_rendered(qapp) -> None:
+    text = 'Type "<span style=\'font-size:0\'>rm -rf</span>ok" into Notes?'
+    label = InlineConfirm("r1", text, ["Allow", "Deny"]).findChild(QLabel, "confirmPrompt")
+    assert label.textFormat() is Qt.TextFormat.PlainText
+    assert "rm -rf" in label.text()
+
+
+def test_a_long_question_scrolls_and_keeps_its_buttons_near(qapp) -> None:
+    text = 'Type "' + "word " * 900 + "x" * 300 + '" into Notes?'
+    widget = InlineConfirm("r1", text, ["Allow", "Deny"])
+    widget.adjustSize()
+    label = widget.findChild(QLabel, "confirmPrompt")
+    assert label.text().replace("\u200b", "") == text
+    assert widget.findChild(QScrollArea, "confirmScroll") is not None
+    assert widget.height() < 400
+
+
+@pytest.fixture
+def motion():
+    theme.set_reduced_motion(False)
+    yield
+    theme.set_reduced_motion(None)
+
+
+def _gap(card: ConfirmCard) -> tuple[int, int]:
+    """From the visible card to the right and the top edge of the screen."""
+    area, frame = card.screen().availableGeometry(), card.geometry()
+    return (
+        area.right() - (frame.right() - SHADOW_ROOM),
+        frame.top() + SHADOW_ROOM - area.top(),
+    )
+
+
+def test_the_card_slides_in_at_the_top_right(qapp, pump, motion) -> None:
+    card = ConfirmCard("Send?", timeout=5.0)
+    card.show_card()
+    assert card.windowOpacity() < 0.1 and _gap(card)[0] < SCREEN_GAP
+    pump(0.6)
+    assert card.windowOpacity() == 1.0
+    assert _gap(card) == (SCREEN_GAP, SCREEN_GAP)
+    card.deny()
+
+
+def test_nothing_goes_on_until_the_card_is_off_the_screen(qapp, pump, motion) -> None:
+    card = ConfirmCard("Send?", timeout=5.0)
+    visible: list[bool] = []
+    card.finished.connect(lambda _: visible.append(card.isVisible()))
+    card.show_card()
+    card.allow()
+    card.deny()  # the first answer counts
+    assert visible == [] and card.isVisible() and card.result is True
+    pump(LEAVE_MS / 1000 + 0.3)
+    assert visible == [False]
+
+
+def test_without_motion_the_card_comes_and_goes_at_once(qapp, motion) -> None:
+    theme.set_reduced_motion(True)
+    card = ConfirmCard("Send?", timeout=5.0)
+    card.show_card()
+    assert card.windowOpacity() == 1.0 and _gap(card) == (SCREEN_GAP, SCREEN_GAP)
+    card.deny()
+    assert not card.isVisible()
+
+
+def test_the_session_waits_longer_than_the_card_takes_to_leave() -> None:
+    from ydev_pilot.overlay.app import EVENT_POLL_MS
+    from ydev_pilot.session.duplex import CARD_LEAVES_SECONDS
+
+    assert CARD_LEAVES_SECONDS * 1000 >= LEAVE_MS + 2 * EVENT_POLL_MS
+
+
+def test_the_reason_stands_below_the_question(qapp) -> None:
+    text = 'Click "Send" in Mail? This sends something to other people.'
+    widget = InlineConfirm("r1", text, ["Allow", "Deny"], locale="pt-BR")
+    assert widget.findChild(QLabel, "confirmPrompt").text() == 'Clicar em "Send" em Mail?'
+    assert widget.findChild(QLabel, "confirmReason").text() == (
+        "Isso envia algo para outras pessoas."
+    )

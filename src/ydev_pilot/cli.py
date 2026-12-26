@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import locale
 import math
 import os
 import shutil
@@ -674,9 +675,21 @@ def _echo_target_box(box: Any) -> None:
         typer.echo(f"Target box: {tuple(box)}")
 
 
+def _person_language() -> str:
+    with suppress(Exception):
+        if chosen := str(_attr("api")._get_runtime().config.get("language") or ""):
+            return chosen
+    return locale.getlocale()[0] or os.environ.get("LANG", "")
+
+
 def _ask_terminal(prompt: str) -> bool:
+    from ydev_pilot.questions import localized
+
+    shown = localized(prompt, _person_language())
+    # Only a question in Portuguese takes a Portuguese yes.
+    choices, yes = ("s/N", {"s", "sim", "y", "yes"}) if shown != prompt else ("y/N", {"y", "yes"})
     try:
-        return input(f"{prompt} [y/N]: ").strip().lower() in {"y", "yes"}
+        return input(f"{shown} [{choices}]: ").strip().lower() in yes
     except (EOFError, RuntimeError, OSError):
         typer.echo()
         confirmation_unavailable: type[Exception] = _attr("ConfirmationUnavailable")

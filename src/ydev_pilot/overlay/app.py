@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from ydev_pilot.hotkeys import DOUBLE_TAP_SECONDS, GlobalHotkeys
 from ydev_pilot.interfaces import Bar, Point
 from ydev_pilot.overlay import strings, theme
+from ydev_pilot.overlay.confirm import ConfirmCard
 from ydev_pilot.overlay.pill import Pill
 from ydev_pilot.overlay.pointer import PointerOverlay
 
@@ -476,6 +477,9 @@ class OverlayApp(QObject):
             queue.SimpleQueue()
         )
         self._events = session.bus.subscribe()
+        #: The open question, and every card that is still on the screen.
+        self.question: ConfirmCard | None = None
+        self._cards: set[ConfirmCard] = set()
         self._takeover_slot = _TakeoverSlot()
         self._takeover = False
         self._started = False
@@ -587,6 +591,33 @@ class OverlayApp(QObject):
         self.pill.close_requested.connect(self.hide_bar)
         self.pill.stop_requested.connect(self.session.cancel)
 
+    def _show_question(self, response_id: str, prompt: str, options: list[str]) -> None:
+        """Ask at the top right of the screen. The session ends a question nobody answers."""
+        if self.question is not None:
+            self.question.dismiss()
+        card = ConfirmCard(
+            prompt,
+            timeout=0,
+            palette=self.pill._p,
+            locale=self.locale,
+            response_id=response_id,
+            options=options,
+            activate=False,  # the program that gets worked on stays in front
+        )
+        self._cards.add(card)
+        card.answered.connect(self._question_answered)
+        card.gone.connect(lambda: self._forget_card(card))
+        self.question = card
+        card.show_card()
+
+    def _question_answered(self, response_id: str, choice: str) -> None:
+        self.question = None
+        self.session.answer_confirm(response_id, choice)
+
+    def _forget_card(self, card: ConfirmCard) -> None:
+        self._cards.discard(card)
+        card.deleteLater()
+
     def _stop_task(self) -> None:
         """Stop the running task from the tray or menu bar."""
         self._actions.post("cancel")
@@ -640,6 +671,11 @@ class OverlayApp(QObject):
             unsubscribe()
         self._unsubscribers.clear()
         self._takeover = False
+        self.question = None
+        for card in tuple(self._cards):
+            card.hide()
+            card.dismiss()
+            self._forget_card(card)
         self.pill.set_takeover(False)
         for child in self.findChildren(SessionOverlay):
             child.close()
@@ -779,7 +815,7 @@ class OverlayApp(QObject):
             self._idle_timer.start()
 
     def _fold_when_unused(self) -> None:
-        if self.pill.in_use:
+        if self.question is not None or self.pill.in_use:
             self._idle_timer.start()
         else:
             self.pill.collapse_to_orb()
@@ -900,7 +936,7 @@ class OverlayApp(QObject):
             self.pointer.hide()
         elif event_type == "confirm.request":
             self._wake()
-            self.pill.show_confirm(
+            self._show_question(
                 str(data.get("response_id", "")),
                 str(data.get("prompt", "")),
                 [str(option) for option in data.get("options") or []],
@@ -908,7 +944,9 @@ class OverlayApp(QObject):
         elif event_type == "confirm.closed":
             # Answered another way (for example by voice): drop the card so its
             # buttons are not left on screen for a settled question.
-            self.pill.close_confirm(str(data.get("response_id", "")))
+            if self.question and self.question.response_id == str(data.get("response_id", "")):
+                self.question.dismiss()
+                self.question = None
         elif event_type == "response.done":
             status = str(data.get("status", "completed"))
             self._set_takeover(False)

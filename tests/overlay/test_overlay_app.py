@@ -455,8 +455,9 @@ def test_controls_call_the_duplex_session(qapp, backdrop, pump) -> None:
         prompt="Send this message?",
         options=["Allow", "Deny"],
     )
-    wait_for(lambda: app.pill.reply.confirm is not None, pump, "confirmation card never arrived")
-    app.pill.reply.confirm.buttons[0].click()
+    wait_for(lambda: app.question is not None, pump, "confirmation card never arrived")
+    app.question._clicks_at = 0.0  # it was on the screen long enough
+    app.question.buttons[0].click()
 
     assert session.submitted_text == ["open settings"]
     assert session.mic_muted == [True]
@@ -921,14 +922,14 @@ def test_an_open_question_keeps_the_bar_open(qapp, backdrop, pump) -> None:
     )
     session.emit("input_audio.speech_stopped", item_id="i1")
     wait_for(
-        lambda: app.pill.reply.confirm is not None
+        lambda: app.question is not None
         and app.pill.is_collapsed is False,
         pump,
         "open question was not shown",
     )
 
     assert app.pill.is_collapsed is False
-    assert app.pill.reply.confirm is not None
+    assert app.question is not None
     app.close()
 
 
@@ -937,25 +938,25 @@ def test_a_question_answered_by_voice_closes_its_card(qapp, backdrop, pump) -> N
     session.emit(
         "confirm.request", response_id="r1", prompt="Send it?", options=["Allow", "Deny"]
     )
-    wait_for(lambda: app.pill.reply.confirm is not None, pump, "question was not shown")
+    wait_for(lambda: app.question is not None, pump, "question was not shown")
 
     # A closed event for another question leaves this card alone.
     session.emit("confirm.closed", response_id="r9", choice="Allow")
     pump(0.05)
-    assert app.pill.reply.confirm is not None
-    assert app.pill.reply.confirm.response_id == "r1"
+    assert app.question is not None
+    assert app.question.response_id == "r1"
 
     session.emit("confirm.closed", response_id="r1", choice="Allow")
-    wait_for(lambda: app.pill.reply.confirm is None, pump, "answered card stayed open")
-    assert app.pill.reply.confirm is None
+    wait_for(lambda: app.question is None, pump, "answered card stayed open")
+    assert app.question is None
 
     # A later question still opens, and its buttons still answer.
     session.emit(
         "confirm.request", response_id="r2", prompt="Delete it?", options=["Allow", "Deny"]
     )
-    wait_for(lambda: app.pill.reply.confirm is not None, pump, "next question was not shown")
-    assert app.pill.reply.confirm is not None
-    app.pill.reply.confirm.buttons[1].click()
+    wait_for(lambda: app.question is not None, pump, "next question was not shown")
+    assert app.question is not None
+    app.question.buttons[1].click()
     assert session.confirm_answers[-1] == ("r2", "Deny")
     app.close()
 
@@ -1440,3 +1441,36 @@ def test_response_done_beats_stale_application_bus_takeover_in_same_poll_batch(
     finally:
         app.close()
         theme.set_reduced_motion(None)
+
+
+def test_a_question_stands_at_the_top_right_and_leaves_the_front_window_alone(
+    qapp, backdrop, pump
+) -> None:
+    app, session = idle_app(backdrop)
+    session.emit(
+        "confirm.request", response_id="r1", prompt="Send it?", options=["Allow", "Deny"]
+    )
+    wait_for(lambda: app.question is not None, pump, "question was not shown")
+    card = app.question
+    assert card.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    assert card.timeout == 0
+
+    # A click at the moment the card appears was meant for what is under it.
+    card.buttons[0].click()
+    assert session.confirm_answers == [] and app.question is card
+
+    session.emit("confirm.request", response_id="r2", prompt="Next?", options=["Allow", "Deny"])
+    wait_for(lambda: app.question is not card, pump, "next question was not shown")
+    app.question.buttons[1].click()
+    assert session.confirm_answers == [("r2", "Deny")]
+    wait_for(lambda: not app._cards, pump, "a card stayed on the screen")
+    app.close()
+
+
+def test_closing_the_program_takes_an_open_question_away(qapp, backdrop, pump) -> None:
+    app, session = idle_app(backdrop)
+    session.emit("confirm.request", response_id="r1", prompt="Send it?", options=[])
+    wait_for(lambda: app.question is not None, pump, "question was not shown")
+    card = app.question
+    app.close()
+    assert not card.isVisible() and not app._cards and session.confirm_answers == []

@@ -2,14 +2,36 @@
 
 from __future__ import annotations
 
+import re
 import time
 
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QGuiApplication, QKeyEvent, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QEventLoop,
+    QObject,
+    QPoint,
+    QRect,
+    QRectF,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent, QPainter, QPen
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ydev_pilot.overlay import strings, theme
-from ydev_pilot.overlay.theme import CARD_RADIUS, FONT_PX, Palette, font
+from ydev_pilot.overlay.theme import FONT_PX, Palette, font
+from ydev_pilot.questions import localized, split_reason
 from ydev_pilot.voice.commands import yes_or_no
 
 DEFAULT_TIMEOUT = 15.0
@@ -17,7 +39,25 @@ DEFAULT_TIMEOUT = 15.0
 #: lands on it. Nothing allows the card until it has held the focus this long.
 ARM_SECONDS = 0.8
 TICK_MS = 100
-MAX_PROMPT_WIDTH = 430
+MAX_PROMPT_WIDTH = 340
+CARD_RADIUS = 28
+#: The room around the card for its shadow, and inside it around the text.
+SHADOW_ROOM = 24
+PADDING = 22
+#: From the visible card to the top and the right edge of the screen.
+SCREEN_GAP = 16
+ENTER_MS = 420
+LEAVE_MS = 280
+#: How far the card slides in from the side.
+SLIDE = 36
+#: A longer question scrolls, so the buttons stay on the screen.
+MAX_PROMPT_HEIGHT = 260
+_LONG_WORD = re.compile(r"\S{40,}")
+
+
+def _breakable(text: str) -> str:
+    """Let a long word, such as an address, wrap instead of running out of the card."""
+    return _LONG_WORD.sub(lambda word: "\u200b".join(word[0]), text)
 
 
 def spoken_answer(text: str) -> bool | None:
@@ -62,8 +102,10 @@ class InlineConfirm(QWidget):
         *,
         palette: Palette | None = None,
         locale: str = strings.DEFAULT_LOCALE,
+        wide: bool = False,
         parent: QWidget | None = None,
     ) -> None:
+        """wide gives the text and the buttons the full width of a card of their own."""
         super().__init__(parent)
         self._locale = strings.resolve_locale(locale)
         direction = strings.layout_direction(self._locale)
@@ -77,7 +119,11 @@ class InlineConfirm(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(strings.text(self._locale, "confirm_request_accessible"))
 
-        label = QLabel(prompt, self)
+        label = QLabel(self)
+        # What gets typed can look like markup. It has to be read as it is, not rendered.
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        what, reason = split_reason(prompt)
+        label.setText(_breakable(localized(what, self._locale)))
         label.setObjectName("confirmPrompt")
         label.setWordWrap(True)
         label.setMaximumWidth(MAX_PROMPT_WIDTH)
@@ -85,6 +131,19 @@ class InlineConfirm(QWidget):
             Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter
         )
         label.setAccessibleName(strings.text(self._locale, "confirm_prompt_accessible"))
+        why = QLabel(self)
+        why.setObjectName("confirmReason")
+        why.setTextFormat(Qt.TextFormat.PlainText)
+        why.setText(localized(reason, self._locale))
+        why.setWordWrap(True)
+        why.setMaximumWidth(MAX_PROMPT_WIDTH)
+        why.setAlignment(label.alignment())
+        why.setVisible(bool(reason))
+        if wide:
+            for text in (label, why):
+                text.setFont(self.font())
+                text.setFixedWidth(MAX_PROMPT_WIDTH)
+                text.setMinimumHeight(max(0, text.heightForWidth(MAX_PROMPT_WIDTH)))
 
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
@@ -97,15 +156,34 @@ class InlineConfirm(QWidget):
             button.clicked.connect(lambda checked=False, value=option: self.choose(value))
             button.installEventFilter(self)
             self.buttons.append(button)
-            buttons.addWidget(button)
-        buttons.addStretch(1)
+            buttons.addWidget(button, 1 if wide else 0)
+        if not wide:
+            buttons.addStretch(1)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(9)
-        layout.addWidget(label)
+        layout.setSpacing(6)
+        layout.addWidget(self._fitting(label))
+        layout.addWidget(why)
+        layout.addSpacing(10 if wide else 3)
         layout.addLayout(buttons)
         self._apply_styles()
+
+    def _fitting(self, label: QLabel) -> QWidget:
+        label.setFont(self.font())
+        height = label.heightForWidth(MAX_PROMPT_WIDTH)
+        if height <= MAX_PROMPT_HEIGHT:
+            return label
+        area = QScrollArea(self)
+        area.setObjectName("confirmScroll")
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        area.setWidgetResizable(True)
+        area.setFixedSize(MAX_PROMPT_WIDTH + 20, MAX_PROMPT_HEIGHT)
+        area.setWidget(label)
+        area.viewport().setAutoFillBackground(False)
+        return area
 
     def _display_option(self, option: str) -> str:
         key = {"allow": "allow", "deny": "deny"}.get(option.casefold())
@@ -135,11 +213,19 @@ class InlineConfirm(QWidget):
         p = self._p
         self.setStyleSheet(
             f"""
+            QScrollArea#confirmScroll {{ background: transparent; }}
+            QScrollBar:vertical {{ background: transparent; width: 6px; margin: 0; }}
+            QScrollBar::handle:vertical {{
+                background: {_color(p.border_strong)}; border-radius: 3px; min-height: 28px;
+            }}
+            QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+            QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
             QLabel#confirmPrompt {{ color: {_color(p.text)}; background: transparent; }}
+            QLabel#confirmReason {{ color: {_color(p.text_dim)}; background: transparent; }}
             QPushButton {{
-                border: 1px solid {_color(p.border_strong)};
+                border: 1px solid {_color(p.border if p.high_contrast else QColor(0, 0, 0, 0))};
                 border-radius: {theme.CONTROL_RADIUS}px;
-                padding: 6px 14px;
+                padding: 8px 16px;
                 color: {_color(p.text)};
                 background: {_color(p.control)};
             }}
@@ -160,9 +246,14 @@ class ConfirmCard(QWidget):
 
     Keys and clicks allow only once the card has held the focus for arm seconds, and a key held
     down never allows. A no counts at once.
+
+    The card slides in at the top right of the screen. finished comes once it is off the screen
+    again, so nothing gets done under it. answered comes at once, for who waits on their own.
     """
 
     finished = Signal(bool)
+    answered = Signal(str, str)
+    gone = Signal()
 
     def __init__(
         self,
@@ -172,10 +263,17 @@ class ConfirmCard(QWidget):
         arm: float = ARM_SECONDS,
         palette: Palette | None = None,
         locale: str | None = None,
+        response_id: str = "standalone",
+        options: list[str] | None = None,
+        activate: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._arm = arm
+        self._activate = activate
+        self._shown = 0.0
+        self._home = QPoint()
+        self._motion: QVariantAnimation | None = None
         # Clicks wait from the moment the card appears, keys also each time it gets the focus.
         self._clicks_at = self._keys_at = _now() + arm
         self._p = palette or Palette.system()
@@ -190,7 +288,9 @@ class ConfirmCard(QWidget):
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.NoDropShadowWindowHint
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, not activate)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle(strings.PRODUCT_NAME)
@@ -198,20 +298,22 @@ class ConfirmCard(QWidget):
         self.setFont(font(FONT_PX))
 
         self._inline = InlineConfirm(
-            "standalone",
+            response_id,
             prompt,
-            ["Allow", "Deny"],
+            options or ["Allow", "Deny"],
             palette=self._p,
             locale=self._locale,
+            wide=True,
             parent=self,
         )
         self._inline.answered.connect(self._answered)
-        self._allow, self._deny = self._inline.buttons
+        self._allow, self._deny = self._inline.buttons[0], self._inline.buttons[-1]
         for widget in (self._inline, self._allow):
             widget.installEventFilter(self)
         self._label = self._inline.findChild(QLabel, "confirmPrompt")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 24)
+        edge = SHADOW_ROOM + PADDING
+        layout.setContentsMargins(edge, edge - 4, edge, edge)
         layout.addWidget(self._inline)
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
@@ -222,22 +324,74 @@ class ConfirmCard(QWidget):
     def remaining(self) -> float:
         return self._remaining
 
+    @property
+    def response_id(self) -> str:
+        return self._inline.response_id
+
+    @property
+    def buttons(self) -> list[QPushButton]:
+        return self._inline.buttons
+
     def show_card(self) -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         self.adjustSize()
         if screen is not None:
             geometry = screen.availableGeometry()
-            self.move(
-                geometry.x() + (geometry.width() - self.width()) // 2,
-                geometry.y() + (geometry.height() - self.height()) // 3,
+            self._home = QPoint(
+                geometry.right() + 1 - self.width() + SHADOW_ROOM - SCREEN_GAP,
+                geometry.top() - SHADOW_ROOM + SCREEN_GAP,
             )
         self._clicks_at = self._keys_at = _now() + self._arm
+        self._place(0.0)
         self.show()
         self.raise_()
-        self.activateWindow()
+        if self._activate:
+            self.activateWindow()
         self.setFocus()
+        self._move_to(1.0, ENTER_MS, QEasingCurve.Type.OutQuint)
         if self.timeout > 0:
             self._timer.start()
+
+    def _place(self, shown: float) -> None:
+        """Put the card between hidden, 0, and in its place, 1."""
+        self._shown = shown
+        self.setWindowOpacity(shown)
+        self.move(self._home + QPoint(round((1.0 - shown) * SLIDE), 0))
+
+    def _move_to(self, shown: float, duration: int, curve: QEasingCurve.Type) -> None:
+        """Glide there from wherever the card is now."""
+        if self._motion is not None:
+            self._motion.stop()
+            self._motion = None
+        if theme.reduced_motion() or not self.isVisible():
+            self._arrived(shown)
+            return
+        motion = QVariantAnimation(self)
+        motion.setStartValue(self._shown)
+        motion.setEndValue(shown)
+        motion.setDuration(duration)
+        motion.setEasingCurve(curve)
+        motion.valueChanged.connect(self._place)
+        motion.finished.connect(lambda: self._arrived(shown))
+        self._motion = motion
+        motion.start()
+
+    def _arrived(self, shown: float) -> None:
+        self._motion = None
+        self._place(shown)
+        if shown == 0.0:
+            self.hide()
+            if self.result is not None:
+                self.finished.emit(self.result)
+            self.gone.emit()
+
+    def dismiss(self) -> None:
+        """Take the card away without an answer: it was given another way."""
+        if self.resolved:
+            return
+        self.resolved = self._inline.resolved = True
+        self._timer.stop()
+        self._move_to(0.0, LEAVE_MS, QEasingCurve.Type.InOutCubic)
 
     def _armed(self, *, keys: bool) -> bool:
         return _now() >= (self._keys_at if keys else self._clicks_at)
@@ -271,19 +425,23 @@ class ConfirmCard(QWidget):
 
     def _answered(self, response_id: str, choice: str) -> None:
         allowed = choice == self._inline.options[0]
+        if self.resolved:
+            return
         if allowed and not self._armed(keys=False):
             self._inline.resolved = False
             return
-        self._finish(allowed)
+        self._finish(allowed, choice)
 
-    def _finish(self, result: bool) -> None:
+    def _finish(self, result: bool, choice: str = "") -> None:
         if self.resolved:
             return
         self.resolved = True
         self.result = result
+        self._inline.resolved = True
         self._timer.stop()
-        self.hide()
-        self.finished.emit(result)
+        options = self._inline.options
+        self.answered.emit(self.response_id, choice or options[0 if result else -1])
+        self._move_to(0.0, LEAVE_MS, QEasingCurve.Type.InOutCubic)
 
     def _tick(self) -> None:
         self._remaining = max(0.0, self._remaining - TICK_MS / 1000.0)
@@ -312,21 +470,33 @@ class ConfirmCard(QWidget):
         super().closeEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        body = QRect(10, 10, self.width() - 20, self.height() - 20)
+        room = SHADOW_ROOM
+        body = QRect(room, room, self.width() - 2 * room, self.height() - 2 * room)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        theme.draw_shadow(painter, body, CARD_RADIUS, self._p.shadow)
-        theme.draw_glass(painter, body, CARD_RADIUS, self._p.panel, self._p.border)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 5 if self._p.is_dark else 3))
+        for grow in range(room - 6, 0, -2):
+            painter.drawRoundedRect(
+                body.adjusted(-grow, 4 - grow, grow, 4 + grow),
+                CARD_RADIUS + grow,
+                CARD_RADIUS + grow,
+            )
+        painter.setBrush(self._p.panel_opaque)
+        painter.setPen(QPen(self._p.border, 1.0))
+        painter.drawRoundedRect(
+            QRectF(body).adjusted(0.5, 0.5, -0.5, -0.5), CARD_RADIUS, CARD_RADIUS
+        )
         if self.timeout > 0:
             ratio = max(0.0, min(1.0, self._remaining / self.timeout))
-            width = (body.width() - 16.0) * ratio
-            x = body.left() + 8.0
+            width = (body.width() - 2.0 * CARD_RADIUS) * ratio
+            x = body.left() + float(CARD_RADIUS)
             if self.layoutDirection() is Qt.LayoutDirection.RightToLeft:
-                x = body.right() - 8.0 - width
-            bar = QRectF(x, body.bottom() - 5.0, width, 3.0)
+                x = body.right() - CARD_RADIUS - width
+            bar = QRectF(x, body.bottom() - 7.0, width, 2.0)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(self._p.accent if ratio > 0.25 else self._p.error)
-            painter.drawRoundedRect(bar, 1.5, 1.5)
+            painter.drawRoundedRect(bar, 1.0, 1.0)
 
 
 def ask_confirm(
@@ -337,7 +507,7 @@ def ask_confirm(
     outcome: list[bool] = []
     card.finished.connect(outcome.append)
     card.show_card()
-    if not card.resolved:
+    if not outcome:
         loop = QEventLoop()
         card.finished.connect(loop.quit)
         loop.exec()

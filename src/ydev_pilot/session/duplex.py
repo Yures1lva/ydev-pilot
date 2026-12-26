@@ -38,6 +38,8 @@ BARGE_IN_MODES = {"auto", "always", "off"}
 HISTORY_TURNS = 6
 #: Seconds a confirmation waits for an answer before it counts as a no.
 QUESTION_TIMEOUT = 60.0
+#: Seconds from an answer until its card is off the screen (LEAVE_MS of overlay.confirm and a poll).
+CARD_LEAVES_SECONDS = 0.35
 """Earlier requests that a new one can refer to."""
 DOWNLOAD, NOT_NOW = "Download", "Not now"
 _LEVEL_SECONDS = 0.05
@@ -764,6 +766,9 @@ class DuplexSession:
             if self._closing.is_set() or time.monotonic() >= deadline:
                 break
         self._post(self._drop_question, question)
+        if question.choice:
+            # The card slides away first. A click under it would hit the card.
+            self._closing.wait(CARD_LEAVES_SECONDS)
         return question.choice
 
     def _show_question(self, question: _Question) -> None:
