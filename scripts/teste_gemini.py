@@ -18,13 +18,13 @@ from pathlib import Path
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
-from ydev_pilot.agent.loop import reply_calls
 from ydev_pilot.config import hosted_config
 from ydev_pilot.decide.engine import JevDecider
 from ydev_pilot.decide.types import Question
 from ydev_pilot.grounding.grounder import VLMLocator, adapter_for
 from ydev_pilot.interfaces import Shot
 from ydev_pilot.providers import ProviderError, make_brain
+from ydev_pilot.providers.openai_compat import parse_tool_call
 
 TAMANHO = (1280, 800)
 BOTOES = {
@@ -47,6 +47,11 @@ CHEIO, LIMITE = "is overloaded for now", "is used up for now"
 #: Quando um modelo está sobrecarregado, o próximo assume. Todos têm uso grátis.
 #: O primeiro acertou tudo em cerca de 1,3 s por botão, e os outros demoraram demais (26/12/2026).
 MODELOS = ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+
+
+def chamada(resposta) -> tuple[str, dict]:
+    """A ferramenta que o modelo escolheu, ou nada."""
+    return parse_tool_call(resposta.tool_calls[0]) if resposta.tool_calls else ("nada", {})
 
 
 def desenhar() -> Image.Image:
@@ -90,13 +95,13 @@ def tentar(funcao, pausa=time.sleep):
             pausa(segundos)
 
 
-def testar_modelos(criar, modelos, pasta: Path, pausa=time.sleep) -> bool:
+def testar_modelos(criar, modelos, pasta: Path, pausa=time.sleep, trabalho=None) -> bool:
     """Passa para o próximo modelo só quando o atual continua sobrecarregado."""
     for numero, modelo in enumerate(modelos, 1):
         ia = criar(modelo)
         try:
             print(f"\nModelo: {modelo}", flush=True)
-            return testar(ia, pasta, pausa)
+            return (trabalho or testar)(ia, pasta, pausa)
         except ProviderError as erro:
             if not cheio(erro) or numero == len(modelos):
                 raise
@@ -127,9 +132,9 @@ def testar(ia, pasta: Path = PASTA, pausa=time.sleep) -> bool:
         },
     }
     pedido = [{"role": "user", "content": "Use the tool to click the button named Enviar."}]
-    acao = reply_calls(tentar(lambda: ia.step(pedido, [clicar]), pausa))[0]
-    alvo = str(acao.arguments.get("target", ""))
-    dizer(acao.name == "click" and "enviar" in alvo.lower(), f"pediu: {acao.name} em {alvo!r}")
+    acao, dados = chamada(tentar(lambda: ia.step(pedido, [clicar]), pausa))
+    alvo = str(dados.get("target", ""))
+    dizer(acao == "click" and "enviar" in alvo.lower(), f"pediu: {acao} em {alvo!r}")
 
     print("\nEtapa 2 de 3: o Gemini toma uma decisão", flush=True)
     opcoes = {"send": "Send the message now", "cancel": "Discard the message"}
@@ -167,34 +172,48 @@ def testar(ia, pasta: Path = PASTA, pausa=time.sleep) -> bool:
     return certos == len(linhas) - 1
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Testa o Gemini com uma tela de mentira.")
-    parser.add_argument("--modelo", help="outro modelo do Gemini")
-    argumentos = parser.parse_args()
+def pedir_chave(nome: str) -> None:
+    """A chave fica só na memória deste programa."""
+    if os.environ.get(nome, "").strip():
+        return
+    chave = getpass.getpass("Cole a chave do Gemini e aperte Enter (ela não aparece): ").strip()
+    if not re.fullmatch(r"[\x21-\x7e]{10,}", chave):
+        raise SystemExit("Isso não parece uma chave. Nada foi enviado.")
+    os.environ[nome] = chave
+    print("\nPronto, chave recebida. Agora é só esperar, não precisa digitar nada.")
+
+
+def rodar(modelos, trabalho=None) -> bool:
+    """Tenta cada modelo. Se todos estiverem cheios, oferece tentar de novo com a mesma chave."""
     ajustes = hosted_config("gemini")["eyes"]
-    modelos = [argumentos.modelo] if argumentos.modelo else list(MODELOS)
-    print("Teste com tela de mentira. Nada da sua tela real é enviado.")
-    print(f"Destino: {httpx.URL(ajustes['base_url']).host}")
-    if not os.environ.get(ajustes["api_key_env"], "").strip():
-        chave = getpass.getpass("Cole a chave do Gemini e aperte Enter (ela não aparece): ").strip()
-        if not re.fullmatch(r"[\x21-\x7e]{10,}", chave):
-            raise SystemExit("Isso não parece uma chave. Nada foi enviado.")
-        os.environ[ajustes["api_key_env"]] = chave
+    pedir_chave(ajustes["api_key_env"])
 
     def criar(modelo: str):
         limites = {"timeout": PACIENCIA, "load_timeout": PACIENCIA}
         return make_brain({**ajustes, **limites, "model": modelo}, role="eyes")
 
-    print("\nPronto, chave recebida. Agora é só esperar, não precisa digitar nada.")
     while True:
         try:
-            raise SystemExit(0 if testar_modelos(criar, modelos, PASTA) else 1)
+            return testar_modelos(criar, modelos, PASTA, trabalho=trabalho)
         except ProviderError as erro:
             if not cheio(erro):
                 raise SystemExit(f"\nNão deu certo: {erro}\nO que fazer: {erro.fix}") from None
         print("\nTodos os modelos estão cheios agora. A chave continua valendo aqui.")
         termios.tcflush(sys.stdin, termios.TCIFLUSH)  # o que foi digitado durante a espera
         input("Aperte Enter para tentar de novo, ou feche esta aba para sair: ")
+
+
+def destino() -> str:
+    return httpx.URL(hosted_config("gemini")["eyes"]["base_url"]).host
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Testa o Gemini com uma tela de mentira.")
+    parser.add_argument("--modelo", help="outro modelo do Gemini")
+    argumentos = parser.parse_args()
+    print("Teste com tela de mentira. Nada da sua tela real é enviado.")
+    print(f"Destino: {destino()}")
+    raise SystemExit(0 if rodar([argumentos.modelo] if argumentos.modelo else MODELOS) else 1)
 
 
 if __name__ == "__main__":
