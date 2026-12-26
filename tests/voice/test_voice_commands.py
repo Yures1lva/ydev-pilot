@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from localdive.voice.commands import fixed_request, is_follow_up, without_echo, yes_or_no
+from ydev_pilot.voice.commands import fixed_request, is_follow_up, without_echo, yes_or_no
 
 
 @pytest.mark.parametrize(

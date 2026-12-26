@@ -1,11 +1,11 @@
 # Integrations
 
-localdive connects to agents through its MCP server, which any MCP client can start. Everything runs on the
+Ydev Pilot connects to agents through its MCP server, which any MCP client can start. Everything runs on the
 user's machine; there is no account and no hosted relay.
 
 - [Hermes Agent plugin](../../integrations/hermes/README.md): starts the MCP server from a plugin
   folder. The catalog draft is
-  [plugin-catalog-localdive.yaml](../../integrations/hermes/plugin-catalog-localdive.yaml).
+  [plugin-catalog-ydev-pilot.yaml](../../integrations/hermes/plugin-catalog-ydev-pilot.yaml).
 - [MCP clients](mcp-clients.md): ready-to-paste configs for Claude Desktop, Claude Code, Cursor,
   VS Code, Windsurf, Zed, Codex, OpenCode, Goose, Continue, LM Studio, Hermes Agent, Gemini CLI
   and Cline.

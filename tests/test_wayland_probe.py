@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from localdive import cli
+from ydev_pilot import cli
 
 path = Path(__file__).resolve().parents[1] / "scripts" / "wayland_probe.py"
 spec = importlib.util.spec_from_file_location("wayland_probe", path)

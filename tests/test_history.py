@@ -6,12 +6,12 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from localdive import api, history, report
-from localdive.agent.prompts import with_context
-from localdive.cli import app
-from localdive.interfaces import BrainReply
-from localdive.providers import OllamaBrain, OpenAICompatBrain
 from test_api import ActionThenComplete, FixedDecider, desktop_runtime, task_runtime
+from ydev_pilot import api, history, report
+from ydev_pilot.agent.prompts import with_context
+from ydev_pilot.cli import app
+from ydev_pilot.interfaces import BrainReply
+from ydev_pilot.providers import OllamaBrain, OpenAICompatBrain
 
 ON = {"task_history": True}
 LOCAL = "http://127.0.0.1:11434"
@@ -308,7 +308,7 @@ def test_the_history_command_prints_and_deletes(tmp_path: Path) -> None:
     runner = CliRunner()
     assert "No past tasks are kept." in runner.invoke(app, ["history"]).output
     keep("open the budget sheet")
-    log = tmp_path / "home" / "data" / "localdive" / "actions.jsonl"
+    log = tmp_path / "home" / "data" / "ydev-pilot" / "actions.jsonl"
     log.write_text("{}\n", encoding="utf-8")
 
     listed = runner.invoke(app, ["history"])

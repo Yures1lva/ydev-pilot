@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from localdive.session.autostart import AutostartManager
+from ydev_pilot.session.autostart import AutostartManager
 
 
 @pytest.fixture(autouse=True)
@@ -18,13 +18,13 @@ def test_linux_autostart_round_trip_uses_xdg_file(tmp_path: Path) -> None:
     manager = AutostartManager(
         platform="linux",
         home=tmp_path,
-        command=["/opt/localdive", "up"],
+        command=["/opt/ydev-pilot", "up"],
     )
 
     path = manager.enable()
 
-    assert path == tmp_path / ".config" / "autostart" / "localdive.desktop"
-    assert "Exec=/opt/localdive up" in path.read_text(encoding="utf-8")
+    assert path == tmp_path / ".config" / "autostart" / "ydev-pilot.desktop"
+    assert "Exec=/opt/ydev-pilot up" in path.read_text(encoding="utf-8")
     assert manager.status() is True
     manager.disable()
     assert manager.status() is False
@@ -34,21 +34,21 @@ def test_linux_autostart_quotes_an_executable_path_with_spaces(tmp_path: Path) -
     manager = AutostartManager(
         platform="linux",
         home=tmp_path,
-        command=["/opt/Local Dive/localdive", "up"],
+        command=["/opt/Local Dive/ydev-pilot", "up"],
     )
 
     path = manager.enable()
 
     assert path is not None
-    assert 'Exec="/opt/Local Dive/localdive" up' in path.read_text(encoding="utf-8")
+    assert 'Exec="/opt/Local Dive/ydev-pilot" up' in path.read_text(encoding="utf-8")
 
 
 def test_linux_autostart_follows_the_configured_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "settings"))
-    manager = AutostartManager(platform="linux", home=tmp_path, command=["localdive", "up"])
-    assert manager.enable() == tmp_path / "settings" / "autostart" / "localdive.desktop"
+    manager = AutostartManager(platform="linux", home=tmp_path, command=["ydev-pilot", "up"])
+    assert manager.enable() == tmp_path / "settings" / "autostart" / "ydev-pilot.desktop"
 
 
 @pytest.mark.parametrize(
@@ -57,7 +57,7 @@ def test_linux_autostart_follows_the_configured_folder(
 def test_linux_autostart_switched_off_by_the_desktop_counts_as_off(
     tmp_path: Path, line: str
 ) -> None:
-    manager = AutostartManager(platform="linux", home=tmp_path, command=["localdive", "up"])
+    manager = AutostartManager(platform="linux", home=tmp_path, command=["ydev-pilot", "up"])
     path = manager.enable()
     assert path is not None
     text = path.read_text(encoding="utf-8").replace("X-GNOME-Autostart-enabled=true", line)
@@ -73,7 +73,7 @@ def test_the_login_start_runs_this_python_without_a_console_window(
     python.parent.mkdir()
     python.touch()
     monkeypatch.setattr(sys, "executable", str(python))
-    assert AutostartManager(platform="linux").command == [str(python), "-m", "localdive", "up"]
+    assert AutostartManager(platform="linux").command == [str(python), "-m", "ydev_pilot", "up"]
     assert AutostartManager(platform="win32").command[0] == str(python)
     python.with_name("pythonw.exe").touch()
     assert AutostartManager(platform="win32").command[0] == str(python.with_name("pythonw.exe"))
@@ -95,7 +95,7 @@ def test_macos_autostart_round_trip_uses_launch_agent(tmp_path: Path) -> None:
     manager = AutostartManager(
         platform="darwin",
         home=tmp_path,
-        command=["/Applications/localdive", "up"],
+        command=["/Applications/ydev-pilot", "up"],
     )
 
     path = manager.enable()
@@ -103,8 +103,8 @@ def test_macos_autostart_round_trip_uses_launch_agent(tmp_path: Path) -> None:
         payload = plistlib.load(handle)
 
     assert path.parent == tmp_path / "Library" / "LaunchAgents"
-    assert payload["Label"] == "com.eschatialabs.localdive"
-    assert payload["ProgramArguments"] == ["/Applications/localdive", "up"]
+    assert payload["Label"] == "com.eschatialabs.Ydev Pilot"
+    assert payload["ProgramArguments"] == ["/Applications/ydev-pilot", "up"]
     assert payload["RunAtLoad"] is True
     assert payload["ProcessType"] == "Interactive"  # launchd slows every other kind down
     manager.disable()
@@ -163,12 +163,12 @@ def test_windows_autostart_round_trip_uses_current_user_run_key(tmp_path: Path) 
     manager = AutostartManager(
         platform="win32",
         home=tmp_path,
-        command=[r"C:\Program Files\localdive.exe", "up"],
+        command=[r"C:\Program Files\ydev-pilot.exe", "up"],
         registry=registry,
     )
 
     assert manager.enable() is None
-    assert registry.values["localdive"] == '"C:\\Program Files\\localdive.exe" up'
+    assert registry.values["ydev-pilot"] == '"C:\\Program Files\\ydev-pilot.exe" up'
     assert manager.status() is True
     manager.disable()
     assert manager.status() is False

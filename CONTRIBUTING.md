@@ -1,6 +1,6 @@
-# Contributing to localdive
+# Contributing to Ydev Pilot
 
-localdive takes pull requests of any size, from a one-line fix to a new platform backend, and reviews them quickly. Here is the short version.
+Ydev Pilot takes pull requests of any size, from a one-line fix to a new platform backend, and reviews them quickly. Here is the short version.
 
 ## Fast path
 
@@ -8,9 +8,9 @@ localdive takes pull requests of any size, from a one-line fix to a new platform
 2. Install uv using the [official instructions](https://docs.astral.sh/uv/getting-started/installation/).
 3. `uv sync --all-extras`
 4. `uv run pytest`
-5. Run the app on your OS: `uv run localdive doctor`, then `uv run localdive up`.
+5. Run the app on your OS: `uv run ydev-pilot doctor`, then `uv run ydev-pilot up`.
 
-If a step fails on your machine, open a bug report with the `localdive doctor` output. That is useful on its own.
+If a step fails on your machine, open a bug report with the `ydev-pilot doctor` output. That is useful on its own.
 
 ## Before you start
 
@@ -34,19 +34,19 @@ If a step fails on your machine, open a bug report with the `localdive doctor` o
 
 ### A model adapter
 
-Grounding formats live in `src/localdive/grounding/`. An adapter reads the model's output, extracts coordinates, and maps them back through the shot's origin, scale and downscale factor. Add a parser module, register it in the adapter map, and add recorded outputs under `tests/`, including NOT_FOUND and malformed text. Read the model card for the exact prompt and coordinate convention. Do not guess.
+Grounding formats live in `src/ydev_pilot/grounding/`. An adapter reads the model's output, extracts coordinates, and maps them back through the shot's origin, scale and downscale factor. Add a parser module, register it in the adapter map, and add recorded outputs under `tests/`, including NOT_FOUND and malformed text. Read the model card for the exact prompt and coordinate convention. Do not guess.
 
 ### A runtime
 
-Providers live in `src/localdive/providers/`. `openai_compat.py` talks to any `/v1/chat/completions` endpoint, and `detect.py` probes the local ports we know. A new runtime needs a probe, a model list call, and a profile entry in `src/localdive/models.toml`. Verify every model tag against the vendor's page before you add it.
+Providers live in `src/ydev_pilot/providers/`. `openai_compat.py` talks to any `/v1/chat/completions` endpoint, and `detect.py` probes the local ports we know. A new runtime needs a probe, a model list call, and a profile entry in `src/ydev_pilot/models.toml`. Verify every model tag against the vendor's page before you add it.
 
 ### A voice backend
 
-The voice code lives in `src/localdive/voice/` behind the `STT` and `TTS` protocols in `interfaces.py`. Keep audio I/O behind `sounddevice`, return plain text from STT, and make `speak` block until done or stopped. Tests use fake audio arrays.
+The voice code lives in `src/ydev_pilot/voice/` behind the `STT` and `TTS` protocols in `interfaces.py`. Keep audio I/O behind `sounddevice`, return plain text from STT, and make `speak` block until done or stopped. Tests use fake audio arrays.
 
 ### An MCP tool
 
-The tool registry is `src/localdive/agent/tools.py`, shared by the agent, the MCP server and the Hermes plugin. Add the JSON schema there, expose it in `mcp_server.py`, and route risky actions through `safety/policy.py`. Update the tool list in the docs. Tests call the tool with a recording actuator.
+The tool registry is `src/ydev_pilot/agent/tools.py`, shared by the agent, the MCP server and the Hermes plugin. Add the JSON schema there, expose it in `mcp_server.py`, and route risky actions through `safety/policy.py`. Update the tool list in the docs. Tests call the tool with a recording actuator.
 
 ### A platform backend
 
@@ -86,4 +86,4 @@ Eschatia Labs is a non-profit. We don't offer paid bounties or paid work for con
 
 ## License
 
-localdive is Apache-2.0. By contributing you agree your work ships under the same license.
+Ydev Pilot is Apache-2.0. By contributing you agree your work ships under the same license.

@@ -22,7 +22,7 @@ WINDOWS = sys.platform == "win32"
 
 
 class NotReady(RuntimeError):
-    """The test could not prepare the desktop. This is a broken test, not a localdive failure."""
+    """The test could not prepare the desktop. This is a broken test, not a Ydev Pilot failure."""
 
 
 def wait_for(check: Callable[[], Any], seconds: float, what: str) -> Any:

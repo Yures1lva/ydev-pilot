@@ -11,36 +11,36 @@ On Apple Silicon, mlx-vlm serves a vision-language model over an OpenAI-compatib
 
    The server listens on `127.0.0.1:8080` by default.
 
-2. Let localdive detect the server and write its config:
+2. Let Ydev Pilot detect the server and write its config:
 
    ```sh
-   localdive setup
+   ydev-pilot setup
    ```
 
 3. List the profiles and their model tags:
 
    ```sh
-   localdive models list
+   ydev-pilot models list
    ```
 
 4. If the active profile points at another runtime, open the config and point its brain and eyes at
    `127.0.0.1:8080`:
 
    ```sh
-   localdive config edit
+   ydev-pilot config edit
    ```
 
 5. Check the endpoint and permissions:
 
    ```sh
-   localdive doctor
+   ydev-pilot doctor
    ```
 
 6. Run a task, or start the overlay:
 
    ```sh
-   localdive do "open the report and scroll to the summary" --profile balanced
-   localdive up
+   ydev-pilot do "open the report and scroll to the summary" --profile balanced
+   ydev-pilot up
    ```
 
 ## Profiles for mlx-vlm
@@ -51,14 +51,14 @@ models from Hugging Face. `mlx-balanced` uses `mlx-community/Qwen3.5-4B-MLX-4bit
 [model guide](../../docs/models.md#hardware-profiles) lists all three.
 
 mlx-vlm downloads a repo from Hugging Face into its cache the first time it loads it.
-`localdive models pull` cannot download for mlx-vlm: it saves the profile when the server lists the
+`ydev-pilot models pull` cannot download for mlx-vlm: it saves the profile when the server lists the
 models, and otherwise it names the ones still to load. With one model on the server, that model
 serves the brain and the eyes.
 
    ```sh
-   localdive models pull mlx-balanced
-   localdive do "open the report and scroll to the summary" --profile mlx-balanced
+   ydev-pilot models pull mlx-balanced
+   ydev-pilot do "open the report and scroll to the summary" --profile mlx-balanced
    ```
 
-A model without native tool calls still works; localdive falls back to its strict JSON action
+A model without native tool calls still works; Ydev Pilot falls back to its strict JSON action
 format.

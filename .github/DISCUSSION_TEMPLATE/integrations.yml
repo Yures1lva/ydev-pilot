@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         Share an integration that works, or ask for help with one you are building.
-        State which side runs localdive: the MCP server, the Python API, or a plugin.
+        State which side runs Ydev Pilot: the MCP server, the Python API, or a plugin.
   - type: input
     id: tool
     attributes:
@@ -18,8 +18,8 @@ body:
     attributes:
       label: How it connects
       options:
-        - localdive MCP server
-        - localdive Python API
+        - Ydev Pilot MCP server
+        - Ydev Pilot Python API
         - Hermes plugin
         - Other
     validations:

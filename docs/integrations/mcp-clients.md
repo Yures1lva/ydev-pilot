@@ -1,27 +1,27 @@
 # MCP clients
 
-localdive ships an MCP server over stdio: `localdive mcp`. Every client below starts that command
+Ydev Pilot ships an MCP server over stdio: `ydev-pilot mcp`. Every client below starts that command
 as a local process on the user's machine. There is no hosted relay and no account.
 
 The snippets in this folder run the source package with `uvx --from`, so nothing has to be
-installed globally. When localdive is already on PATH after either source install below, replace
+installed globally. When Ydev Pilot is already on PATH after either source install below, replace
 the `uvx` form with the installed form:
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+pipx install "ydev-pilot[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 | Runs from | Command | Args |
 |-----------|---------|------|
-| Source on `main` | `uvx` | `--from`, `localdive @ git+https://github.com/EschatiaLabs/localdive`, `localdive`, `mcp` |
-| Release pinned by the npm package | `npx` | `-y`, `localdive`, `mcp` |
-| Installed version on `PATH` | `localdive` | `mcp` |
+| Source on `main` | `uvx` | `--from`, `Ydev Pilot @ git+https://github.com/EschatiaLabs/localdive`, `ydev-pilot`, `mcp` |
+| Release pinned by the npm package | `npx` | `-y`, `ydev-pilot`, `mcp` |
+| Installed version on `PATH` | `ydev-pilot` | `mcp` |
 
 For OpenCode and Zed, which take one command array, the installed form is
-`["localdive", "mcp"]`. For Goose, `cmd: localdive` and `args: [mcp]`.
+`["ydev-pilot", "mcp"]`. For Goose, `cmd: Ydev Pilot` and `args: [mcp]`.
 
-Screen, input and voice tools need `localdive setup` on the same machine. The status tool reports
+Screen, input and voice tools need `ydev-pilot setup` on the same machine. The status tool reports
 whether the setup, models and overlay are ready.
 
 | Client | Where the snippet goes | Snippet |
@@ -35,7 +35,7 @@ whether the setup, models and overlay are ready.
 | Codex | `~/.codex/config.toml` | `codex.toml` |
 | OpenCode | `opencode.jsonc` | `opencode.json` |
 | Goose | `~/.config/goose/config.yaml` | `goose.yaml` |
-| Continue | `~/.continue/config.yaml`, or `.continue/mcpServers/localdive.yaml` | `continue.yaml` |
+| Continue | `~/.continue/config.yaml`, or `.continue/mcpServers/ydev_pilot.yaml` | `continue.yaml` |
 | LM Studio | `mcp.json`, from Program > Install > Edit mcp.json | `lm-studio.json` |
 | Hermes Agent | `~/.hermes/config.yaml` | `hermes-agent.yaml` |
 | Gemini CLI | `~/.gemini/settings.json`, or `.gemini/settings.json` in a project | `gemini-cli.json` |
@@ -89,7 +89,7 @@ Docs: https://zed.dev/docs/ai/mcp
 
 ## Codex
 
-Merge the `[mcp_servers.localdive]` table into `~/.codex/config.toml`.
+Merge the `[mcp_servers.Ydev Pilot]` table into `~/.codex/config.toml`.
 
 Docs: https://developers.openai.com/codex/mcp
 
@@ -109,7 +109,7 @@ Docs: https://goose-docs.ai/docs/getting-started/using-extensions
 ## Continue
 
 Use the entry in `~/.continue/config.yaml`, or save it as
-`.continue/mcpServers/localdive.yaml` in the workspace. A standalone file also needs the metadata
+`.continue/mcpServers/ydev_pilot.yaml` in the workspace. A standalone file also needs the metadata
 fields `name`, `version` and `schema: v1`.
 
 Docs: https://docs.continue.dev/customize/deep-dives/mcp
@@ -124,7 +124,7 @@ Docs: https://lmstudio.ai/docs/app/mcp
 ## Hermes Agent
 
 Merge the `mcp_servers` entry into `~/.hermes/config.yaml`. The same result is available from the
-CLI: `hermes mcp add localdive --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp`.
+CLI: `hermes mcp add ydev-pilot --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" ydev-pilot mcp`.
 
 Docs: https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp
 

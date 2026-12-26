@@ -4,7 +4,7 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QStyle
 
-from localdive.overlay.confirm import ConfirmCard, InlineConfirm, spoken_answer
+from ydev_pilot.overlay.confirm import ConfirmCard, InlineConfirm, spoken_answer
 
 
 @pytest.mark.parametrize(
@@ -177,7 +177,7 @@ def test_a_key_sent_by_the_program_never_answers_the_standalone_card(qapp) -> No
 @pytest.fixture
 def card_clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The time the card sees, moved by hand."""
-    from localdive.overlay import confirm
+    from ydev_pilot.overlay import confirm
 
     now = [100.0]
     monkeypatch.setattr(confirm, "_now", lambda: now[0])

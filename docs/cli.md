@@ -1,14 +1,14 @@
 # Command line
 
-Run `localdive --help` for the installed command set. Append `--help` to a command for its options.
+Run `ydev-pilot --help` for the installed command set. Append `--help` to a command for its options.
 
 ## Desktop session
 
 ```sh
-localdive up
+ydev-pilot up
 ```
 
-`localdive` with no command also starts the desktop session.
+`ydev-pilot` with no command also starts the desktop session.
 
 | Option | Meaning |
 |---|---|
@@ -24,39 +24,39 @@ localdive up
 Headless example:
 
 ```sh
-localdive up --headless --listen always --no-voice
+ydev-pilot up --headless --listen always --no-voice
 ```
 
 Each output line is a JSON object with `type`, `data` and monotonic `ts` fields. See the [duplex event contract](duplex.md#event-contract).
 
-Only one desktop or headless session runs for the current user. Running `localdive up` again brings the existing desktop bar forward and exits. Stop the running session with:
+Only one desktop or headless session runs for the current user. Running `ydev-pilot up` again brings the existing desktop bar forward and exits. Stop the running session with:
 
 ```sh
-localdive stop
+ydev-pilot stop
 ```
 
 ## Start at login
 
 ```sh
-localdive autostart enable
-localdive autostart status
-localdive autostart disable
+ydev-pilot autostart enable
+ydev-pilot autostart status
+ydev-pilot autostart disable
 ```
 
-The login item runs `localdive up` for the current user. localdive writes a LaunchAgent under `~/Library/LaunchAgents` on macOS, an HKCU Run value on Windows, or an XDG desktop entry under `~/.config/autostart` on Linux. These commands do not require administrator privileges.
+The login item runs `ydev-pilot up` for the current user. Ydev Pilot writes a LaunchAgent under `~/Library/LaunchAgents` on macOS, an HKCU Run value on Windows, or an XDG desktop entry under `~/.config/autostart` on Linux. These commands do not require administrator privileges.
 
 ## One request
 
 Route one request through the decision model:
 
 ```sh
-localdive run "What is open?"
+ydev-pilot run "What is open?"
 ```
 
 Run a desktop task directly:
 
 ```sh
-localdive do "Open the calculator"
+ydev-pilot do "Open the calculator"
 ```
 
 Add `--show` to point and explain without sending mouse or keyboard input. Add `--dry-run` to preview an action plan. Risky actions still require confirmation unless `--yolo` is supplied.
@@ -64,13 +64,13 @@ Add `--show` to point and explain without sending mouse or keyboard input. Add `
 Add `--verbose` to see every decision with its other choices, how a control was found, and the seconds per model call:
 
 ```sh
-localdive do "Click the Back button" --verbose
+ydev-pilot do "Click the Back button" --verbose
 ```
 
 Point at one target:
 
 ```sh
-localdive point "the Send button"
+ydev-pilot point "the Send button"
 ```
 
 ### When something fails
@@ -83,59 +83,59 @@ A failed command prints what happened, why, and what you can do. The exit code t
 | `1` | Another error. The text names it |
 | `2` | The command line is wrong |
 | `3` | The target was not found on the screen |
-| `4` | localdive acted and could not confirm the result |
+| `4` | Ydev Pilot acted and could not confirm the result |
 | `5` | A question needs your answer and nobody could be asked |
 | `6` | You said no |
 | `7` | A model or the model server did not answer |
 | `8` | The step limit, the time limit (`max_seconds`) or the action limit (`max_actions`) was reached |
 | `130` | You stopped it |
 
-localdive keeps the last run, whatever started it: the command line, the bar, an MCP client or Hermes. Print it for a bug report:
+Ydev Pilot keeps the last run, whatever started it: the command line, the bar, an MCP client or Hermes. Print it for a bug report:
 
 ```sh
-localdive logs
-localdive logs --redact
+ydev-pilot logs
+ydev-pilot logs --redact
 ```
 
 An MCP client gets the same log from the `last_run` tool.
 
-Text that localdive typed is left out. `--redact` also replaces home paths, UNC shares and your OS username. Your request and the names on the screen are still in it, so read it before you share it.
+Text that Ydev Pilot typed is left out. `--redact` also replaces home paths, UNC shares and your OS username. Your request and the names on the screen are still in it, so read it before you share it.
 
-To see how long each stage of the last tasks took, run `localdive report`. Add `--json` for the numbers as JSON. See [latency ledger](latency.md).
+To see how long each stage of the last tasks took, run `ydev-pilot report`. Add `--json` for the numbers as JSON. See [latency ledger](latency.md).
 
 ## Past tasks
 
 ```sh
-localdive history
-localdive history clear
+ydev-pilot history
+ydev-pilot history clear
 ```
 
-These print and delete what localdive keeps while `task_history` is on. See [task history](safety.md#task-history).
+These print and delete what Ydev Pilot keeps while `task_history` is on. See [task history](safety.md#task-history).
 
 ## Setup and diagnostics
 
 | Command | What it does |
 |---|---|
-| `localdive setup` | Names the profile for this computer and the missing models. Changes nothing |
-| `localdive setup --yes` | Downloads the missing models, saves the profile and runs the doctor. With `listen.wake_word` set it also downloads the speech models |
-| `localdive models list` | Lists the profiles and the models on your servers |
-| `localdive models pull balanced` | Downloads, selects and checks one profile |
-| `localdive models pull voice` | Downloads the speech models |
-| `localdive doctor` | Uses every part once and says what works |
-| `localdive doctor --quick` | The same without asking the models |
-| `localdive doctor --models-only` | Checks the configured models without interacting with the desktop |
-| `localdive doctor --ping` | Sends one tiny request to each configured provider. Warns first, and can incur charges |
-| `localdive doctor --json` | Prints the whole report as JSON for scripts and AI agents. Never contains key values |
-| `localdive doctor --voice` | Checks speech models, audio devices and the echo cancellation setting without recording |
-| `localdive doctor --audio-latency` | Includes the voice checks and records 50 ms of microphone input to measure latency |
-| `localdive config show` | Prints the settings in use |
+| `ydev-pilot setup` | Names the profile for this computer and the missing models. Changes nothing |
+| `ydev-pilot setup --yes` | Downloads the missing models, saves the profile and runs the doctor. With `listen.wake_word` set it also downloads the speech models |
+| `ydev-pilot models list` | Lists the profiles and the models on your servers |
+| `ydev-pilot models pull balanced` | Downloads, selects and checks one profile |
+| `ydev-pilot models pull voice` | Downloads the speech models |
+| `ydev-pilot doctor` | Uses every part once and says what works |
+| `ydev-pilot doctor --quick` | The same without asking the models |
+| `ydev-pilot doctor --models-only` | Checks the configured models without interacting with the desktop |
+| `ydev-pilot doctor --ping` | Sends one tiny request to each configured provider. Warns first, and can incur charges |
+| `ydev-pilot doctor --json` | Prints the whole report as JSON for scripts and AI agents. Never contains key values |
+| `ydev-pilot doctor --voice` | Checks speech models, audio devices and the echo cancellation setting without recording |
+| `ydev-pilot doctor --audio-latency` | Includes the voice checks and records 50 ms of microphone input to measure latency |
+| `ydev-pilot config show` | Prints the settings in use |
 
 `setup --yes`, `models pull` and `doctor` end with exit code `1` when something needs a fix. See [troubleshooting](troubleshooting.md) for every line of the doctor.
 
 ## MCP server
 
 ```sh
-localdive mcp
+ydev-pilot mcp
 ```
 
 The default transport is stdio. The optional HTTP transport accepts a loopback address only. See [MCP](mcp.md) for client examples and risky-action behavior.

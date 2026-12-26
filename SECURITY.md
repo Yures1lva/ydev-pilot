@@ -1,6 +1,6 @@
 # Security
 
-localdive controls the mouse, keyboard, screen and microphone, so security reports matter here.
+Ydev Pilot controls the mouse, keyboard, screen and microphone, so security reports matter here.
 
 ## Supported versions
 
@@ -12,10 +12,10 @@ Use GitHub private vulnerability reporting: open the Security tab and choose "Re
 
 Include:
 
-- localdive version from `localdive version`
+- ydev-pilot version from `ydev-pilot version`
 - OS and display server
 - model profile and runtime
-- `localdive doctor` output
+- `ydev-pilot doctor` output
 - reproduction steps and the impact you see
 
 Remove private screen content and paths before you send logs.

@@ -15,15 +15,15 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from fake_desktop import Desktop, Pane
-from localdive import api, cli, mcp_server, report
-from localdive.a11y.base import NullSource
-from localdive.a11y.types import Element, Snapshot
-from localdive.agent.result import ConfirmationUnavailable
-from localdive.decide.types import Decision, FieldResult
-from localdive.events import EventBus
-from localdive.interfaces import Point, Shot
-from localdive.mcp_server import create_server, parse_address
-from localdive.perception.windows import NoWindows, Window
+from ydev_pilot import api, cli, mcp_server, report
+from ydev_pilot.a11y.base import NullSource
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.agent.result import ConfirmationUnavailable
+from ydev_pilot.decide.types import Decision, FieldResult
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import Point, Shot
+from ydev_pilot.mcp_server import create_server, parse_address
+from ydev_pilot.perception.windows import NoWindows, Window
 
 
 def test_status_tool_output_shape_without_models(monkeypatch: Any) -> None:
@@ -191,7 +191,7 @@ def test_mcp_point_explains_how_to_open_the_overlay(tmp_path: Path) -> None:
         async with Client(create_server()) as session:
             payload = structured(await session.call_tool("point", {"target": "Send"}))
             assert not payload["ok"]
-            assert 'localdive point "<target>"' in payload["fix"]
+            assert 'ydev-pilot point "<target>"' in payload["fix"]
 
     asyncio.run(scenario())
 
@@ -673,7 +673,7 @@ def test_mcp_controls_without_a_tree_returns_an_empty_list_and_the_reason(
 @pytest.fixture
 def run_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "last-run.log"
-    monkeypatch.setattr("localdive.report.log_path", lambda: path)
+    monkeypatch.setattr("ydev_pilot.report.log_path", lambda: path)
     return path
 
 
@@ -876,7 +876,7 @@ def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
 def test_stdout_carries_only_the_protocol() -> None:
     noisy = """
 import os
-from localdive import api, mcp_server
+from ydev_pilot import api, mcp_server
 def status():
     print("noise from a library")
     os.write(1, b"noise from a child process\\n")

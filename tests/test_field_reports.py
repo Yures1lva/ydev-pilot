@@ -4,8 +4,8 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from localdive import cli
-from localdive.report import redact_paths
+from ydev_pilot import cli
+from ydev_pilot.report import redact_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,7 +32,7 @@ def test_windows_field_report_issue_template_covers_required_fields() -> None:
         "Pointer alignment",
         "Click and type accuracy",
         "Escape twice",
-        "Tray actions (Show localdive, Settings / Models",
+        "Tray actions (Show Ydev Pilot, Settings / Models",
         "Start at login",
         "Microphone mute",
         "Interruption during speech",
@@ -55,7 +55,7 @@ def test_windows_platform_matrix_records_passes_failures_and_redaction() -> None
     forms = "https://github.com/EschatiaLabs/localdive/issues/new?template="
     assert f"{forms}windows-field-report.yml" in text
     assert f"{forms}bug.yml" in text
-    assert "`localdive 0.2.5`" not in text
+    assert "`Ydev Pilot 0.2.5`" not in text
     assert "| `pass`" in text
     assert "| `fail`" in text
     assert "10.0.26100.9711" in text
@@ -66,14 +66,14 @@ def test_windows_platform_matrix_records_passes_failures_and_redaction() -> None
     assert "`#117`" not in text
     assert "Windows 11" in text
     assert "elevated" in text
-    assert "localdive logs --redact" in text
+    assert "ydev-pilot logs --redact" in text
 
 
 def test_redact_paths_strips_windows_posix_unc_home_and_username() -> None:
     sample = (
-        r'Config at C:\Users\JaneDoe\AppData\Local\localdive\config.toml '
+        r'Config at C:\Users\JaneDoe\AppData\Local\ydev-pilot\config.toml '
         'and JSON "C:\\\\Users\\\\JaneDoe\\\\Documents\\\\notes.txt" '
-        "and /Users/janedoe/.config/localdive and /home/janedoe/work "
+        "and /Users/janedoe/.config/ydev-pilot and /home/janedoe/work "
         r"and \\corp-files\team_share\spec.docx "
         'and JSON UNC "\\\\\\\\corp-files\\\\team_share\\\\spec.docx" '
         "and /custom/workspace/jdoe_dev/project owned by jdoe_dev "
@@ -90,9 +90,9 @@ def test_redact_paths_strips_windows_posix_unc_home_and_username() -> None:
     assert "corp-files" not in redacted
     assert "team_share" not in redacted
     assert "jdoe_dev" not in redacted
-    assert r"C:\Users\<user>\AppData\Local\localdive\config.toml" in redacted
+    assert r"C:\Users\<user>\AppData\Local\ydev-pilot\config.toml" in redacted
     assert r'"C:\\Users\\<user>\\Documents\\notes.txt"' in redacted
-    assert "/Users/<user>/.config/localdive" in redacted
+    assert "/Users/<user>/.config/ydev-pilot" in redacted
     assert "/home/<user>/work" in redacted
     assert r"\\<server>\<share>\spec.docx" in redacted
     assert r'"\\\\<server>\\<share>\\spec.docx"' in redacted
@@ -149,7 +149,7 @@ def test_redact_paths_handles_spaced_windows_users_boundaries_and_casing() -> No
 def test_cli_logs_redact_flag_scrubs_paths_and_usernames(monkeypatch, tmp_path: Path) -> None:
     log_file = tmp_path / "last-run.log"
     log_file.write_text(
-        "0.0  localdive 0.2.5\n"
+        "0.0  Ydev Pilot 0.2.5\n"
         r"0.2  Opened C:\Users\LocalTester\Desktop\secret_plan.txt for LocalTester" + "\n",
         encoding="utf-8",
     )

@@ -2,13 +2,13 @@ from dataclasses import replace
 
 from PIL import Image
 
-from localdive.a11y.types import Element, Snapshot
-from localdive.agent.cache import RadixCache
-from localdive.agent.finder import Finder
-from localdive.events import EventBus
-from localdive.interfaces import Point, Shot
-from localdive.perception.windows import Window
-from localdive.safety.killswitch import KillSwitch
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.agent.cache import RadixCache
+from ydev_pilot.agent.finder import Finder
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import Point, Shot
+from ydev_pilot.perception.windows import Window
+from ydev_pilot.safety.killswitch import KillSwitch
 
 
 class _Screen:

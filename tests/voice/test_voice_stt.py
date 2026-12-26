@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from localdive.voice import stt
-from localdive.voice.models import ModelInfo
-from localdive.voice.stt import SherpaSTT, STTError, build_recognizer
+from ydev_pilot.voice import stt
+from ydev_pilot.voice.models import ModelInfo
+from ydev_pilot.voice.stt import SherpaSTT, STTError, build_recognizer
 
 
 class FakeStream:

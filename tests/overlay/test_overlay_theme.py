@@ -4,8 +4,8 @@ import subprocess
 import pytest
 from PySide6.QtGui import QColor
 
-from localdive.overlay import theme
-from localdive.overlay.theme import Palette, Status
+from ydev_pilot.overlay import theme
+from ydev_pilot.overlay.theme import Palette, Status
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:

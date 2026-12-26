@@ -3,7 +3,7 @@
 After a change to a prompt, an option or the screen of a task here, serve a vision model with an
 OpenAI-compatible API on this computer and record the replies again:
 
-    LOCALDIVE_RECORD_URL=http://127.0.0.1:8080 uv run pytest -k record_qwen2vl
+    YDEV_PILOT_RECORD_URL=http://127.0.0.1:8080 uv run pytest -k record_qwen2vl
 
 Then read the diff of the fixture. The replay checks below state what the recorded model did.
 """
@@ -17,15 +17,15 @@ import httpx
 import pytest
 from PIL import Image
 
-from localdive import api
-from localdive.decide import JevDecider
-from localdive.grounding import VLMLocator, adapter_for
-from localdive.providers.openai_compat import OpenAICompatBrain
 from model_http_fixture import RoleRecorder, request_key
 from test_api import Shot, desktop_runtime
+from ydev_pilot import api
+from ydev_pilot.decide import JevDecider
+from ydev_pilot.grounding import VLMLocator, adapter_for
+from ydev_pilot.providers.openai_compat import OpenAICompatBrain
 
 HOST = "http://127.0.0.1:19332"
-RECORD_URL = os.environ.get("LOCALDIVE_RECORD_URL")
+RECORD_URL = os.environ.get("YDEV_PILOT_RECORD_URL")
 CASSETTE = Path(__file__).parent / "fixtures" / "decide" / "recorded_qwen2vl_desktop.json"
 
 
@@ -157,7 +157,7 @@ def test_recorder_writes_what_the_replay_reads(name, tmp_path, monkeypatch, no_n
     assert recorder.entries == fixture["entries"]
 
 
-@pytest.mark.skipif(not RECORD_URL, reason="LOCALDIVE_RECORD_URL names no local model server")
+@pytest.mark.skipif(not RECORD_URL, reason="YDEV_PILOT_RECORD_URL names no local model server")
 def test_record_qwen2vl_tasks(tmp_path, monkeypatch):
     recorded = {}
     for name in ("decision", "visual"):

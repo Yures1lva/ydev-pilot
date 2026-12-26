@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import httpx
 
-from localdive.config import resolve_decider
-from localdive.providers import OpenAICompatBrain, make_brain
+from ydev_pilot.config import resolve_decider
+from ydev_pilot.providers import OpenAICompatBrain, make_brain
 
 
 def test_make_brain_binds_ipv4_transport_when_prefer_ipv4_enabled() -> None:

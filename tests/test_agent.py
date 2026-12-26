@@ -9,16 +9,16 @@ import pytest
 from PIL import Image
 
 from fake_desktop import Clock, Desktop, Pane
-from localdive.agent.commands import Command
-from localdive.agent.executor import StepResult
-from localdive.agent.loop import AgentLoop, parse_json_calls
-from localdive.agent.scope import ScopedWindows
-from localdive.agent.tools import tool_names, tool_schemas
-from localdive.events import EventBus
-from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.windows import Window
-from localdive.safety.killswitch import KillSwitch
-from localdive.safety.policy import SafetyPolicy
+from ydev_pilot.agent.commands import Command
+from ydev_pilot.agent.executor import StepResult
+from ydev_pilot.agent.loop import AgentLoop, parse_json_calls
+from ydev_pilot.agent.scope import ScopedWindows
+from ydev_pilot.agent.tools import tool_names, tool_schemas
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import BrainReply, Point, Shot
+from ydev_pilot.perception.windows import Window
+from ydev_pilot.safety.killswitch import KillSwitch
+from ydev_pilot.safety.policy import SafetyPolicy
 
 
 def native(name: str, arguments: dict[str, Any]) -> BrainReply:
@@ -604,7 +604,7 @@ def test_show_me_registry_and_json_fallback() -> None:
 
 
 def test_the_same_action_shares_a_fingerprint_across_shapes() -> None:
-    from localdive.agent.loop import _fingerprint
+    from ydev_pilot.agent.loop import _fingerprint
 
     assert _fingerprint("click", {"target": "OK"}) == _fingerprint(
         "click", {"target": " ok ", "button": "left", "double": False}
@@ -856,7 +856,7 @@ def test_handover_does_not_repeat_typed_text_with_enter() -> None:
         [
             native(
                 "type_text",
-                {"target": "Search", "text": "localdive", "enter": True},
+                {"target": "Search", "text": "ydev-pilot", "enter": True},
             ),
             native("done", {"summary": "The search is open"}),
         ]
@@ -865,8 +865,8 @@ def test_handover_does_not_repeat_typed_text_with_enter() -> None:
     loop, _, _ = make_loop(brain, executor=executor)
 
     result = loop.run(
-        "Search for localdive",
-        prior_attempts=[Command("type", "Search", text="localdive")],
+        "Search for Ydev Pilot",
+        prior_attempts=[Command("type", "Search", text="ydev-pilot")],
         prior_proven=True,
     )
 
@@ -1154,6 +1154,6 @@ def test_time_budget_stops_the_language_model_loop(monkeypatch: pytest.MonkeyPat
     ],
 )
 def test_malformed_arguments_still_get_a_fingerprint(name: str, arguments: dict) -> None:
-    from localdive.agent.loop import _fingerprint
+    from ydev_pilot.agent.loop import _fingerprint
 
     assert _fingerprint(name, arguments) in {_fingerprint(name, dict(arguments))}

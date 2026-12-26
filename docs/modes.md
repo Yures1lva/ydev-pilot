@@ -1,19 +1,19 @@
 # Do and Show me
 
-localdive has two agent modes. Choose Do for automation and Show me for guidance.
+Ydev Pilot has two agent modes. Choose Do for automation and Show me for guidance.
 
 ## Do mode
 
-Do mode captures the screen and reads the OS accessibility tree. UI Automation supplies elements on Windows, AX on macOS and AT-SPI on Linux. Their names, roles, values and boxes become labeled action options. The decision model scores those options in one forward pass, and localdive reads each option's probability from the first answer token.
+Do mode captures the screen and reads the OS accessibility tree. UI Automation supplies elements on Windows, AX on macOS and AT-SPI on Linux. Their names, roles, values and boxes become labeled action options. The decision model scores those options in one forward pass, and Ydev Pilot reads each option's probability from the first answer token.
 
-At or above `act_min_confidence`, localdive applies the safety policy and performs the chosen action. Below that threshold, it asks you before acting. Accessible element boxes supply target coordinates. Deixis locates a target from the screenshot when the accessibility tree has nothing usable. After an action, localdive checks for a screen change before the next decision.
+At or above `act_min_confidence`, Ydev Pilot applies the safety policy and performs the chosen action. Below that threshold, it asks you before acting. Accessible element boxes supply target coordinates. Deixis locates a target from the screenshot when the accessibility tree has nothing usable. After an action, Ydev Pilot checks for a screen change before the next decision.
 
 A language model writes answers, unquoted text to type and spoken status lines. It does not choose actions in the default decision loop. The loop stops on `done`, `fail`, the step limit, the time limit set by `max_seconds`, the action limit set by `max_actions`, a stop event or three consecutive failures.
 
 Clear single-action and multi-step requests in English, Turkish, German, Spanish, French, Italian, Portuguese, Japanese, Simplified Chinese and Arabic (for example `افتح الإعدادات ثم انقر على المظهر`, `設定を開いて、外観をクリックして、ダークモードをオンにして` or `打开设置，然后点击隐私`) are parsed directly into desktop commands without a model call; ambiguous requests still fall through to the model. Traditional Chinese is not supported, though a request written the same way in both scripts, such as `按Enter` or `返回`, still parses. A short follow-up such as `a little more`, `noch mehr`, `再来一点` or `مرة أخرى` repeats the previous command without naming it again, within 30 seconds; any other request ends the memory.
 
 ```sh
-localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
+ydev-pilot do "Open https://github.com/EschatiaLabs/localdive in my browser"
 ```
 
 Do mode can choose these actions:
@@ -41,16 +41,16 @@ The default limit is 25 steps. Change `max_steps` in the [configuration](configu
 By default each step works in whichever window is in front. With `--app`, every step reads and acts in a window of that app only:
 
 ```sh
-localdive do "Add milk to the list" --app Notes
+ydev-pilot do "Add milk to the list" --app Notes
 ```
 
-The name is the one the system reports for the window, and case does not matter: the owner name on macOS (`TextEdit`), the file description on Windows (`Notepad`) and the window class on Linux (`gedit`). When another app comes to the front during the task, localdive brings the app back before the next step. When the app has no open window, or its window cannot be brought to the front, the task stops before its next action and names the app. If the name matches nothing, the fix lists the apps that have a window.
+The name is the one the system reports for the window, and case does not matter: the owner name on macOS (`TextEdit`), the file description on Windows (`Notepad`) and the window class on Linux (`gedit`). When another app comes to the front during the task, Ydev Pilot brings the app back before the next step. When the app has no open window, or its window cannot be brought to the front, the task stops before its next action and names the app. If the name matches nothing, the fix lists the apps that have a window.
 
-Windows of other apps stay out of the scope, including system file pickers. `localdive logs` shows the scope next to the planner and profile.
+Windows of other apps stay out of the scope, including system file pickers. `ydev-pilot logs` shows the scope next to the planner and profile.
 
 ## Route a request with `run`
 
-`localdive run` makes one decision before starting work. The router chooses `act`, `show`, `answer` or `ask`, then localdive follows that route:
+`ydev-pilot run` makes one decision before starting work. The router chooses `act`, `show`, `answer` or `ask`, then Ydev Pilot follows that route:
 
 | Route | Result |
 |---|---|
@@ -60,13 +60,13 @@ Windows of other apps stay out of the scope, including system file pickers. `loc
 | `ask` | Ask for the missing information before continuing |
 
 ```sh
-localdive run "Show me where to change the wallpaper"
-localdive run "What can I do from this screen?"
+ydev-pilot run "Show me where to change the wallpaper"
+ydev-pilot run "What can I do from this screen?"
 ```
 
 ## Confidence gate and questions
 
-Every decision includes a probability for the chosen option. The default `act_min_confidence` is `0.6`. At or above that value, localdive continues to the safety policy and acts. Below it, localdive asks a short question, such as `Which Save button should I use?`, and waits for your reply. The proposed action sends no pointer or keyboard input before that reply.
+Every decision includes a probability for the chosen option. The default `act_min_confidence` is `0.6`. At or above that value, Ydev Pilot continues to the safety policy and acts. Below it, Ydev Pilot asks a short question, such as `Which Save button should I use?`, and waits for your reply. The proposed action sends no pointer or keyboard input before that reply.
 
 A probability is a calibrated confidence only when the decider applies a fitted temperature. See [models](models.md) for Deem-4B's built-in calibration and its fitting data.
 
@@ -75,7 +75,7 @@ A probability is a calibrated confidence only when the decider applies a fitted 
 Show me removes every input action from the decision options. It can point, speak, wait, ask a question, finish or fail. It cannot click, type, scroll, drag or open apps.
 
 ```sh
-localdive do "Show me where to change the wallpaper" --show
+ydev-pilot do "Show me where to change the wallpaper" --show
 ```
 
 The pointer layer draws a ring or highlight box and a short note. Voice output can explain the next step. You stay in control of the mouse and keyboard.
@@ -85,8 +85,8 @@ The pointer layer draws a ring or highlight box and a short note. Voice output c
 Use the direct command when you need one visual pointer. `point` makes one Deixis call and draws the returned target without running the decision loop:
 
 ```sh
-localdive point "the Save button"
-localdive point "the Export menu" --profile balanced
+ydev-pilot point "the Save button"
+ydev-pilot point "the Export menu" --profile balanced
 ```
 
 The overlay must be running and able to draw on the target monitor.
@@ -108,10 +108,10 @@ The overlay must be running and able to draw on the target monitor.
 The default is `--planner decision`. The older loop remains available for existing setups:
 
 ```sh
-localdive do "Click the Save button" --planner llm
+ydev-pilot do "Click the Save button" --planner llm
 ```
 
-In the LLM planner, each typing attempt ends the current action batch. localdive
+In the LLM planner, each typing attempt ends the current action batch. Ydev Pilot
 captures a fresh screenshot and replans the remaining actions before continuing.
 This also applies after a typing error, since some text may already have reached
 the field. A directly parsed command stays on the model-free path when accessibility
@@ -124,9 +124,9 @@ a refusal, declined confirmation, stop or takeover still ends the task.
 Examples:
 
 ```sh
-localdive do "Click the Save button" --dry-run
-localdive do "Open the report" --profile tiny
-localdive do "Submit the form" --yolo
+ydev-pilot do "Click the Save button" --dry-run
+ydev-pilot do "Open the report" --profile tiny
+ydev-pilot do "Submit the form" --yolo
 ```
 
 `--yolo` removes a safety boundary, except that money and credential actions still ask for a yes. Use it only when you accept every action the agent may take. The MCP server has a separate `--allow-risky` flag described in [safety](safety.md).
@@ -134,7 +134,7 @@ localdive do "Submit the form" --yolo
 ## Start the desktop interface
 
 ```sh
-localdive up
+ydev-pilot up
 ```
 
 The desktop interface combines the overlay, voice input and hotkeys. The bar shows status and transcripts, accepts typed tasks, switches modes and provides a Stop button. The pointer layer is hidden from captures where the OS supports exclusion, or hidden for the capture frame on Linux.

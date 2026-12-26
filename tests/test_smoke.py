@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-import localdive
-from localdive.cli import app
+import ydev_pilot
+from ydev_pilot.cli import app
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -17,7 +17,7 @@ else:
 
 
 def test_import() -> None:
-    assert localdive.__version__ == "0.3.0"
+    assert ydev_pilot.__version__ == "0.3.0"
 
 
 def test_cli_help() -> None:
@@ -29,7 +29,7 @@ def test_cli_help() -> None:
 def test_cli_version_option() -> None:
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == "localdive 0.3.0"
+    assert result.stdout.strip() == "Ydev Pilot 0.3.0"
 
 
 def test_every_command_has_one_line_help() -> None:
@@ -40,13 +40,13 @@ def test_every_command_has_one_line_help() -> None:
         (["point", "--help"], "Point at a screen element"),
         (["mcp", "--help"], "Run the MCP server"),
         (["setup", "--help"], "Recommend a profile"),
-        (["doctor", "--help"], "Use every part of localdive"),
+        (["doctor", "--help"], "Use every part of Ydev Pilot"),
         (["models", "list", "--help"], "List available profiles"),
         (["models", "pull", "--help"], "Install, select and check"),
         (["config", "path", "--help"], "Print the configuration file path"),
         (["config", "show", "--help"], "Print the effective configuration"),
         (["config", "edit", "--help"], "Open the configuration file"),
-        (["version", "--help"], "Print the localdive version"),
+        (["version", "--help"], "Print the ydev-pilot version"),
     ]
     runner = CliRunner()
     for arguments, help_text in commands:
@@ -81,7 +81,7 @@ def test_dependency_markers_and_extras() -> None:
 
 
 def _subprocess_env() -> dict[str, str]:
-    src_root = str(Path(localdive.__file__).resolve().parents[1])
+    src_root = str(Path(ydev_pilot.__file__).resolve().parents[1])
     env = dict(os.environ)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{src_root}{os.pathsep}{existing}" if existing else src_root
@@ -91,14 +91,14 @@ def _subprocess_env() -> dict[str, str]:
 def test_python_m_localdive_version_avoids_heavy_imports() -> None:
     env = _subprocess_env()
     direct = subprocess.run(
-        [sys.executable, "-m", "localdive", "--version"],
+        [sys.executable, "-m", "ydev_pilot", "--version"],
         capture_output=True,
         text=True,
         env=env,
         check=False,
     )
     assert direct.returncode == 0, direct.stderr
-    assert direct.stdout.strip() == f"localdive {localdive.__version__}"
+    assert direct.stdout.strip() == f"Ydev Pilot {ydev_pilot.__version__}"
 
     heavy = (
         "numpy",
@@ -106,15 +106,15 @@ def test_python_m_localdive_version_avoids_heavy_imports() -> None:
         "PIL",
         "mss",
         "PySide6",
-        "localdive.api",
-        "localdive.providers",
-        "localdive.doctor",
-        "localdive.session.duplex",
+        "ydev_pilot.api",
+        "ydev_pilot.providers",
+        "ydev_pilot.doctor",
+        "ydev_pilot.session.duplex",
     )
     for flag in ("--version", "--help"):
         probe = (
-            "import json, sys; from localdive import cli; "
-            f"sys.argv = ['localdive', {flag!r}];\n"
+            "import json, sys; from ydev_pilot import cli; "
+            f"sys.argv = ['ydev-pilot', {flag!r}];\n"
             "try:\n"
             "    cli.main()\n"
             "except SystemExit as exc:\n"
@@ -137,11 +137,11 @@ def test_python_m_localdive_version_avoids_heavy_imports() -> None:
 @pytest.mark.parametrize(
     "module_name",
     [
-        "localdive.cli",
-        "localdive.api",
-        "localdive.interfaces",
-        "localdive.session.instance",
-        "localdive.safety.killswitch",
+        "ydev_pilot.cli",
+        "ydev_pilot.api",
+        "ydev_pilot.interfaces",
+        "ydev_pilot.session.instance",
+        "ydev_pilot.safety.killswitch",
     ],
 )
 def test_lightweight_imports_avoid_heavy_dependencies(module_name: str) -> None:
@@ -164,9 +164,9 @@ def test_lightweight_imports_avoid_heavy_dependencies(module_name: str) -> None:
 def test_lazy_module_exports_resolve_cleanly() -> None:
     probe = (
         "import sys\n"
-        "from localdive import cli, safety, session\n"
-        "assert 'localdive.api' not in sys.modules\n"
-        "assert cli.api.__name__ == 'localdive.api'\n"
+        "from ydev_pilot import cli, safety, session\n"
+        "assert 'ydev_pilot.api' not in sys.modules\n"
+        "assert cli.api.__name__ == 'ydev_pilot.api'\n"
         "for name in cli._LAZY_IMPORTS:\n"
         "    assert name in dir(cli)\n"
         "    assert getattr(cli, name) is not None\n"
@@ -194,7 +194,7 @@ def test_lazy_module_exports_resolve_cleanly() -> None:
 
 
 def test_api_annotations_still_resolve_after_lazy_imports() -> None:
-    from localdive import api
+    from ydev_pilot import api
 
     runtime_hints = typing.get_type_hints(api.Runtime.__init__)
     assert {"screen", "actuator", "brain", "elements", "windows"} <= runtime_hints.keys()

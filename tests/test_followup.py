@@ -3,10 +3,10 @@
 
 import pytest
 
-from localdive.agent import followup
-from localdive.agent.commands import Command
-from localdive.agent.route import route as route_request
-from localdive.events import EventBus
+from ydev_pilot.agent import followup
+from ydev_pilot.agent.commands import Command
+from ydev_pilot.agent.route import route as route_request
+from ydev_pilot.events import EventBus
 
 SCROLL = [Command("scroll", direction="down", amount=5)]
 

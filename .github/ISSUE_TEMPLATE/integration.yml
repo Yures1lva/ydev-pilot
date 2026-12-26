@@ -1,5 +1,5 @@
 name: Integration request
-description: Connect localdive to a tool, client or agent.
+description: Connect Ydev Pilot to a tool, client or agent.
 title: "[integration]: "
 labels: ["enhancement"]
 body:
@@ -22,9 +22,9 @@ body:
     attributes:
       label: How it would connect
       options:
-        - The tool calls localdive tools through MCP
-        - The tool calls localdive through the Python API
-        - localdive calls the tool
+        - The tool calls Ydev Pilot tools through MCP
+        - The tool calls Ydev Pilot through the Python API
+        - Ydev Pilot calls the tool
         - Not sure
     validations:
       required: true

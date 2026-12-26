@@ -8,11 +8,11 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from localdive.voice import listener as listener_module
-from localdive.voice.audio import AudioError
-from localdive.voice.echo import EchoFilter
-from localdive.voice.listener import Listener, Sentences
-from localdive.voice.wake import WakeGate
+from ydev_pilot.voice import listener as listener_module
+from ydev_pilot.voice.audio import AudioError
+from ydev_pilot.voice.echo import EchoFilter
+from ydev_pilot.voice.listener import Listener, Sentences
+from ydev_pilot.voice.wake import WakeGate
 
 BLOCK = 512
 SECOND = 16_000 / BLOCK
@@ -488,7 +488,7 @@ def test_a_microphone_that_was_gone_needs_the_wake_word_again(
 def test_listener_without_echo_cancellation_and_with_agc_boost(
     microphone: type[FakeMicrophone],
 ) -> None:
-    from localdive.voice.agc import AutoGainControl
+    from ydev_pilot.voice.agc import AutoGainControl
 
     events: queue.SimpleQueue = queue.SimpleQueue()
 

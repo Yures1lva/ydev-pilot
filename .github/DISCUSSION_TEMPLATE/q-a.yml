@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Include your OS, Python version and `localdive doctor` output when the question is about setup.
+        Include your OS, Python version and `ydev-pilot doctor` output when the question is about setup.
         Answers that take work to find belong in the docs, so we may move a resolved thread there.
   - type: textarea
     id: question

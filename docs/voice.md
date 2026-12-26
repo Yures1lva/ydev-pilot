@@ -1,12 +1,12 @@
 # Voice
 
-localdive uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for speech recognition, voice activity detection and speech synthesis. By default, [sounddevice](https://python-sounddevice.readthedocs.io/) handles microphone input and playback through PortAudio. Processing runs on your machine.
+Ydev Pilot uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for speech recognition, voice activity detection and speech synthesis. By default, [sounddevice](https://python-sounddevice.readthedocs.io/) handles microphone input and playback through PortAudio. Processing runs on your machine.
 
-The `localdive[all]` installation includes the voice extra. The manual extra is `localdive[voice]` when you build a smaller installation.
+The `ydev-pilot[all]` installation includes the voice extra. The manual extra is `ydev-pilot[voice]` when you build a smaller installation.
 
 ## Listening modes
 
-Always-listening mode is the default. Silero VAD segments complete utterances while the microphone stays open, including while localdive acts or speaks. Push-to-talk and microphone-off modes are available through configuration or `localdive up --listen`.
+Always-listening mode is the default. Silero VAD segments complete utterances while the microphone stays open, including while Ydev Pilot acts or speaks. Push-to-talk and microphone-off modes are available through configuration or `ydev-pilot up --listen`.
 
 | Action | Windows and Linux | macOS |
 |---|---|---|
@@ -19,25 +19,25 @@ In push-to-talk mode, hold the talk key, speak, then release it. The default rec
 Start the desktop interface with:
 
 ```sh
-localdive up
+ydev-pilot up
 ```
 
 ## Wake word
 
-By default localdive starts a sentence whenever it hears someone speak. Set a wake word and it ignores the microphone until you say the phrase:
+By default Ydev Pilot starts a sentence whenever it hears someone speak. Set a wake word and it ignores the microphone until you say the phrase:
 
 ```toml
 [listen]
 wake_word = "hey computer"
 ```
 
-Say the phrase, then give your request. A short pause in between helps, above all before a single word such as "stop". One sentence can start within 8 seconds of the phrase, and then localdive goes back to waiting for the phrase. A cough or another noise does not end the wait. Losing the microphone or putting the computer to sleep does. The wake word applies to always-listening mode. The talk key, push-to-talk mode and the MCP `listen` tool work without it. Answering a confirmation by voice needs the phrase first, so that a stray "yes" in the room approves nothing; the buttons work without it.
+Say the phrase, then give your request. A short pause in between helps, above all before a single word such as "stop". One sentence can start within 8 seconds of the phrase, and then Ydev Pilot goes back to waiting for the phrase. A cough or another noise does not end the wait. Losing the microphone or putting the computer to sleep does. The wake word applies to always-listening mode. The talk key, push-to-talk mode and the MCP `listen` tool work without it. Answering a confirmation by voice needs the phrase first, so that a stray "yes" in the room approves nothing; the buttons work without it.
 
-Every word of the phrase has to be in the English lexicon of the model. If one is missing, localdive says which, and the modes that need no phrase go on working. With a wake word set, saying "stop" during a reply also needs the phrase first.
+Every word of the phrase has to be in the English lexicon of the model. If one is missing, Ydev Pilot says which, and the modes that need no phrase go on working. With a wake word set, saying "stop" during a reply also needs the phrase first.
 
-The phrase is spotted on your machine by the sherpa-onnx keyword spotter, and audio never leaves it. The model is `kws-zipformer-zh-en` (Zipformer keyword spotter, English and Chinese, 31 MB, checksum-verified). Its author publishes it under Apache-2.0 on the [model card](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20), and a sherpa-onnx collaborator [confirmed that this covers the whole model folder](https://github.com/k2-fsa/sherpa-onnx/issues/3802#issuecomment-7663255872). The release archive itself has no license file, and the training data is not stated. `localdive setup --yes` and `localdive models pull voice` download it only when `listen.wake_word` is set and `listen.mode` is `always`.
+The phrase is spotted on your machine by the sherpa-onnx keyword spotter, and audio never leaves it. The model is `kws-zipformer-zh-en` (Zipformer keyword spotter, English and Chinese, 31 MB, checksum-verified). Its author publishes it under Apache-2.0 on the [model card](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20), and a sherpa-onnx collaborator [confirmed that this covers the whole model folder](https://github.com/k2-fsa/sherpa-onnx/issues/3802#issuecomment-7663255872). The release archive itself has no license file, and the training data is not stated. `ydev-pilot setup --yes` and `ydev-pilot models pull voice` download it only when `listen.wake_word` is set and `listen.mode` is `always`.
 
-When the phrase is heard and no sentence follows, localdive writes one warning to the log with the reason. The 4 seconds of sound that end with the phrase are kept in memory for the session, for the last 5 of these, and are never saved.
+When the phrase is heard and no sentence follows, Ydev Pilot writes one warning to the log with the reason. The 4 seconds of sound that end with the phrase are kept in memory for the session, for the last 5 of these, and are never saved.
 
 ## Speech recognition
 
@@ -57,9 +57,9 @@ Setting the single `language` key in `config.toml` (for example `language = "de"
 - **Light (`tiny` profile or `listen.model = "light"`):** `stt-whisper-tiny` (111 MB, MIT, 99 languages).
 - **Accurate (`balanced`/`max`/`hermes` or `listen.model = "accurate"`):** `stt-parakeet-tdt-0.6b-v3` (466 MB, CC-BY-4.0) for the 25 European languages it covers, `stt-sense-voice` for Chinese/Cantonese, and `stt-whisper-base` (198 MB, MIT) for all other languages such as Turkish, Arabic or Hindi.
 
-When `language` is empty or `en`, localdive keeps the fast English default (`stt-moonshine-tiny-en`). You can always override it with any explicit registry key in `listen.model` (for example `stt-gigaam-v4`). Partial results decode the accumulated audio again.
+When `language` is empty or `en`, Ydev Pilot keeps the fast English default (`stt-moonshine-tiny-en`). You can always override it with any explicit registry key in `listen.model` (for example `stt-gigaam-v4`). Partial results decode the accumulated audio again.
 
-Profile metadata in `src/localdive/models.toml` also records the multilingual preset defaults and the exact profile tags listed in [models](models.md).
+Profile metadata in `src/ydev_pilot/models.toml` also records the multilingual preset defaults and the exact profile tags listed in [models](models.md).
 
 ## Spoken replies
 
@@ -69,7 +69,7 @@ Profile metadata in `src/localdive/models.toml` also records the multilingual pr
 | `tts-piper-amy` | Piper amy, low quality, int8 | 20 MB | English (light) | MIT (package); see model card for dataset |
 | `tts-supertonic-3` | Supertonic 3, int8, 10 voices (`F1`–`F5`, `M1`–`M5`) | 123 MB | 31 languages (matching multilingual default) | OpenRAIL-M |
 
-When `language` is set to a non-English language supported by Supertonic 3 (including German, Turkish, French, Spanish, Italian, Portuguese, Dutch, Polish, Russian, Arabic, Hindi, Japanese and Korean), localdive selects `tts-supertonic-3` automatically without needing external phonemizers or lexicons. With `language = "auto"`, localdive keeps English Kokoro TTS unless you set `reply.model = "multilingual"` explicitly. Note that while Supertonic-3's sample code is MIT, the model weights are licensed under BigScience Open RAIL-M (which carries use restrictions; see the model card's `LICENSE`). Set `reply.model` (or `reply.voice_name`, such as `"M1"` or `"F2"`) to override the voice explicitly.
+When `language` is set to a non-English language supported by Supertonic 3 (including German, Turkish, French, Spanish, Italian, Portuguese, Dutch, Polish, Russian, Arabic, Hindi, Japanese and Korean), Ydev Pilot selects `tts-supertonic-3` automatically without needing external phonemizers or lexicons. With `language = "auto"`, Ydev Pilot keeps English Kokoro TTS unless you set `reply.model = "multilingual"` explicitly. Note that while Supertonic-3's sample code is MIT, the model weights are licensed under BigScience Open RAIL-M (which carries use restrictions; see the model card's `LICENSE`). Set `reply.model` (or `reply.voice_name`, such as `"M1"` or `"F2"`) to override the voice explicitly.
 
 Sherpa-onnx speech synthesis starts playback as chunks arrive. A stop interrupts the current sentence and clears queued speech.
 
@@ -106,14 +106,14 @@ While a confirmation is open, only a short, explicit yes such as "yes" or "go ah
 
 By default, `EchoFilter` uses the audio sent to the speaker to estimate and subtract the reply picked up by the microphone. The partitioned frequency-domain filter covers a 0.4 second tail. Its quality has not been measured.
 
-On macOS 10.15 or later, you can let the system cancel echo. Add this setting to the existing `[listen]` section of your configuration and restart localdive.
+On macOS 10.15 or later, you can let the system cancel echo. Add this setting to the existing `[listen]` section of your configuration and restart Ydev Pilot.
 
 ```toml
 [listen]
 macos_voice_processing = true
 ```
 
-While listening, localdive captures the microphone and plays replies through the same `AVAudioEngine`. Use the system default microphone and speaker. Selecting `listen.input_device` or `reply.output_device`, disabling `macos_voice_processing`, or failing to start the native engine puts localdive back on PortAudio and `EchoFilter`. Setting `echo_cancellation = false` disables both paths. If a device change stops the microphone, localdive reopens the audio devices.
+While listening, Ydev Pilot captures the microphone and plays replies through the same `AVAudioEngine`. Use the system default microphone and speaker. Selecting `listen.input_device` or `reply.output_device`, disabling `macos_voice_processing`, or failing to start the native engine puts Ydev Pilot back on PortAudio and `EchoFilter`. Setting `echo_cancellation = false` disables both paths. If a device change stops the microphone, Ydev Pilot reopens the audio devices.
 
 You can still speak over a reply. During native playback, automatic interruption ignores very quiet speech onsets to reduce false triggers. If quiet speech goes unnoticed, move closer to the microphone or use push-to-talk. Headphones help with loud speakers, rooms with a long echo, or repeated false interruptions. See [duplex sessions](duplex.md) for interruption settings and events.
 
@@ -124,20 +124,20 @@ You can adjust microphone sensitivity and gain in `config.toml` or from the **Au
 Download the speech models before the first use:
 
 ```sh
-localdive models pull voice
+ydev-pilot models pull voice
 ```
 
-The command downloads only what is missing for the configured voices. Archives and data files are checked against published SHA-256 values before use. Models are stored below the `localdive/models` directory in the platformdirs user cache.
+The command downloads only what is missing for the configured voices. Archives and data files are checked against published SHA-256 values before use. Models are stored below the `ydev-pilot/models` directory in the platformdirs user cache.
 
 The registry includes the English lexicon and text normalization data required by Kokoro and Piper. Downloads resume from partial files where possible, and a checksum mismatch rejects the asset.
 
 ## Check audio support
 
 ```sh
-localdive doctor --voice
+ydev-pilot doctor --voice
 ```
 
-The voice checks list models, audio devices and the selected echo path without recording. The native check verifies software support. The device is tested when listening starts. To measure latency and check for silence, run `localdive doctor --audio-latency`, which records 50 ms of microphone input.
+The voice checks list models, audio devices and the selected echo path without recording. The native check verifies software support. The device is tested when listening starts. To measure latency and check for silence, run `ydev-pilot doctor --audio-latency`, which records 50 ms of microphone input.
 
 On macOS, grant **System Settings > Privacy & Security > Microphone** to the host app. On other systems, check the selected microphone and PortAudio installation when the doctor reports an audio-device error.
 

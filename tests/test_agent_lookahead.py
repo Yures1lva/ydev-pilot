@@ -3,11 +3,11 @@ from typing import Any
 
 from PIL import Image
 
-from localdive.agent.executor import StepResult
-from localdive.agent.loop import AgentLoop
-from localdive.agent.prompts import system_prompt
-from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.windows import Window
+from ydev_pilot.agent.executor import StepResult
+from ydev_pilot.agent.loop import AgentLoop
+from ydev_pilot.agent.prompts import system_prompt
+from ydev_pilot.interfaces import BrainReply, Point, Shot
+from ydev_pilot.perception.windows import Window
 
 
 def native(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -226,10 +226,10 @@ def test_lookahead_runs_two_actions_with_the_real_executor(
     monkeypatch: Any, tmp_path: Any
 ) -> None:
     from fake_desktop import Clock, Desktop, Pane
-    from localdive.agent.executor import Executor
-    from localdive.events import EventBus
-    from localdive.safety.killswitch import KillSwitch
-    from localdive.safety.policy import SafetyPolicy
+    from ydev_pilot.agent.executor import Executor
+    from ydev_pilot.events import EventBus
+    from ydev_pilot.safety.killswitch import KillSwitch
+    from ydev_pilot.safety.policy import SafetyPolicy
 
     Clock(monkeypatch)
     pane = Pane(1, "Practice", app="Practice")

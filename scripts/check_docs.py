@@ -59,35 +59,35 @@ def candidates(text: str) -> list[str]:
         if stripped.startswith("```"):
             in_fence = not in_fence
             continue
-        if in_fence and (stripped == "localdive" or stripped.startswith("localdive ")):
+        if in_fence and (stripped == "ydev-pilot" or stripped.startswith("ydev-pilot ")):
             found.append(stripped)
     return found
 
 
 def parse_command(candidate: str, source: str) -> Command | None:
-    if candidate.startswith("uvx ") and " localdive mcp" in candidate:
-        candidate = candidate[candidate.index(" localdive mcp") + 1 :]
-    if candidate != "localdive" and not candidate.startswith("localdive "):
+    if candidate.startswith("uvx ") and " ydev-pilot mcp" in candidate:
+        candidate = candidate[candidate.index(" ydev-pilot mcp") + 1 :]
+    if candidate != "ydev-pilot" and not candidate.startswith("ydev-pilot "):
         return None
-    if candidate.startswith("localdive @ "):  # a package requirement with a URL
+    if candidate.startswith("ydev-pilot @ "):  # a package requirement with a URL
         return None
     try:
         tokens = shlex.split(candidate)
     except ValueError as exc:
         raise ValueError(f"{source}: cannot parse {candidate!r}: {exc}") from exc
-    if not tokens or tokens[0] != "localdive":
+    if not tokens or tokens[0] != "ydev-pilot":
         return None
     arguments = tokens[1:]
     path: tuple[str, ...] = ()
     if arguments and not arguments[0].startswith("-"):
         first = arguments[0]
         if first not in TOP_LEVEL:
-            raise ValueError(f"{source}: unknown localdive command {first!r}")
+            raise ValueError(f"{source}: unknown Ydev Pilot command {first!r}")
         path = (first,)
         if first in SUBCOMMANDS and len(arguments) > 1 and not arguments[1].startswith("-"):
             second = arguments[1]
             if second not in SUBCOMMANDS[first]:
-                raise ValueError(f"{source}: unknown localdive {first} command {second!r}")
+                raise ValueError(f"{source}: unknown Ydev Pilot {first} command {second!r}")
             path = (first, second)
     flags = tuple(token for token in arguments if token.startswith("--"))
     return path, flags, source
@@ -111,7 +111,7 @@ def check_commands(files: list[Path]) -> list[str]:
     for (path, flags), source in sorted(commands.items()):
         if path not in helps:
             result = subprocess.run(
-                ["uv", "run", "localdive", *path, "--help"],
+                ["uv", "run", "ydev-pilot", *path, "--help"],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
@@ -120,15 +120,16 @@ def check_commands(files: list[Path]) -> list[str]:
             )
             output = result.stdout + result.stderr
             if result.returncode != 0:
-                errors.append(f"{source}: localdive {' '.join(path)} --help failed: {output}")
+                errors.append(f"{source}: Ydev Pilot {' '.join(path)} --help failed: {output}")
                 helps[path] = ""
             else:
                 helps[path] = output
-                print(f"OK localdive {' '.join(path)} --help".replace("  ", " "))
+                print(f"OK Ydev Pilot {' '.join(path)} --help".replace("  ", " "))
         for flag in flags:
             if flag not in helps[path]:
-                errors.append(f"{source}: {flag} is missing from localdive {' '.join(path)} --help")
-    print(f"Checked {len(commands)} documented localdive command forms")
+                command = f"ydev-pilot {' '.join(path)}"
+                errors.append(f"{source}: {flag} is missing from {command} --help")
+    print(f"Checked {len(commands)} documented Ydev Pilot command forms")
     return errors
 
 

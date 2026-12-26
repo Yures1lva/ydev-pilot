@@ -9,18 +9,18 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from localdive.grounding.answer import point_from
-from localdive.grounding.grounder import close_up
-from localdive.interfaces import Shot
-from localdive.perception import screen
-from localdive.perception.screen import (
+from ydev_pilot.grounding.answer import point_from
+from ydev_pilot.grounding.grounder import close_up
+from ydev_pilot.interfaces import Shot
+from ydev_pilot.perception import screen
+from ydev_pilot.perception.screen import (
     MSSScreen,
     capture_for,
     capture_place,
     downscale,
     png_base64,
 )
-from localdive.perception.windows import NoWindows, Window
+from ydev_pilot.perception.windows import NoWindows, Window
 
 
 class FakeCapture:
@@ -425,13 +425,13 @@ def test_pinned_monitor_applies_to_fresh_mss_sessions(monkeypatch: pytest.Monkey
 
 
 def test_pinned_monitor_ignores_cursor_and_stays_locked_in_finder() -> None:
-    from localdive.agent.finder import Finder
-    from localdive.api import Runtime
-    from localdive.config import profile_config
-    from localdive.events import EventBus
-    from localdive.interfaces import Point
-    from localdive.perception.windows import NoWindows
-    from localdive.safety.killswitch import KillSwitch
+    from ydev_pilot.agent.finder import Finder
+    from ydev_pilot.api import Runtime
+    from ydev_pilot.config import profile_config
+    from ydev_pilot.events import EventBus
+    from ydev_pilot.interfaces import Point
+    from ydev_pilot.perception.windows import NoWindows
+    from ydev_pilot.safety.killswitch import KillSwitch
 
     monitors = [
         {"left": -1920, "top": 0, "width": 4480, "height": 1440},

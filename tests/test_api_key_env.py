@@ -8,10 +8,10 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from localdive import cli, report
-from localdive.config import redact_secrets, resolve_decider
-from localdive.events import EventBus
-from localdive.providers import OpenAICompatBrain, ProviderError, make_brain
+from ydev_pilot import cli, report
+from ydev_pilot.config import redact_secrets, resolve_decider
+from ydev_pilot.events import EventBus
+from ydev_pilot.providers import OpenAICompatBrain, ProviderError, make_brain
 
 
 def test_make_brain_reads_api_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,7 +136,7 @@ def test_env_backed_key_redacted_in_provider_error_log_file_and_logs_cli(
     assert synthetic_key not in result.stdout
     assert "***" in result.stdout
 
-    # Even if an older log file already contained the secret, `localdive logs` scrubs output.
+    # Even if an older log file already contained the secret, `ydev-pilot logs` scrubs output.
     fake_log.write_text(f"    0.1  Problem: echoed {synthetic_key}\n", encoding="utf-8")
     scrubbed = CliRunner().invoke(cli.app, ["logs"])
     assert scrubbed.exit_code == 0
@@ -315,7 +315,7 @@ def test_short_placeholder_key_redacts_whole_tokens_without_corrupting_words(
     assert "key=***" in log_text
 
     # Also check single-letter 'a' against ordinary text like "gateway alpha".
-    from localdive.config import redact_text
+    from ydev_pilot.config import redact_text
 
     assert redact_text("gateway alpha: Bearer a (key=a)", ["a"]) == (
         "gateway alpha: Bearer *** (key=***)"

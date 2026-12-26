@@ -9,12 +9,12 @@ from unittest.mock import Mock, call
 import numpy as np
 import pytest
 
-from localdive import cli
-from localdive.voice import audio, macos
-from localdive.voice.agc import AutoGainControl
-from localdive.voice.audio import BLOCK, AudioError
-from localdive.voice.macos import MacVoicePlayer, echo_path
-from localdive.voice.setup import VoiceSetup
+from ydev_pilot import cli
+from ydev_pilot.voice import audio, macos
+from ydev_pilot.voice.agc import AutoGainControl
+from ydev_pilot.voice.audio import BLOCK, AudioError
+from ydev_pilot.voice.macos import MacVoicePlayer, echo_path
+from ydev_pilot.voice.setup import VoiceSetup
 
 OPT_IN = {"listen": {"macos_voice_processing": True}}
 
@@ -90,9 +90,9 @@ def test_setup_shares_engine_and_only_gates_auto(
     monkeypatch.setattr(setup, "require", Mock())
     monkeypatch.setattr(setup, "_load_recognizer", lambda: (Mock(), Mock()))
     listen, speak, sentences = Mock(), Mock(), Mock()
-    monkeypatch.setattr("localdive.voice.listener.Listener", listen)
-    monkeypatch.setattr("localdive.voice.listener.Sentences", sentences)
-    monkeypatch.setattr("localdive.voice.tts.make_tts", speak)
+    monkeypatch.setattr("ydev_pilot.voice.listener.Listener", listen)
+    monkeypatch.setattr("ydev_pilot.voice.listener.Sentences", sentences)
+    monkeypatch.setattr("ydev_pilot.voice.tts.make_tts", speak)
     setup.speaker()
     setup.listener(Mock())
     player = speak.call_args.kwargs["player"]

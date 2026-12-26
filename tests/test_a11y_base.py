@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import localdive.a11y as a11y
-from localdive.a11y import atspi, ax, base, uia
-from localdive.a11y.base import (
+import ydev_pilot.a11y as a11y
+from ydev_pilot.a11y import atspi, ax, base, uia
+from ydev_pilot.a11y.base import (
     ATSPI_ROLES,
     AX_ROLES,
     UIA_ROLES,
@@ -18,8 +18,8 @@ from localdive.a11y.base import (
     map_box,
     normalize_role,
 )
-from localdive.a11y.types import Element
-from localdive.perception.windows import NoWindows, Window
+from ydev_pilot.a11y.types import Element
+from ydev_pilot.perception.windows import NoWindows, Window
 
 
 def test_clean_name_collapses_whitespace_and_caps_length() -> None:

@@ -8,16 +8,16 @@ from PySide6.QtCore import QProcess, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
-from localdive import config
-from localdive.overlay import strings, theme
-from localdive.overlay.model_settings import (
+from ydev_pilot import config
+from ydev_pilot.overlay import strings, theme
+from ydev_pilot.overlay.model_settings import (
     _ITEM_KIND_ROLE,
     _MODEL_META_ROLE,
     _MODEL_NAME_ROLE,
     ModelCheckDialog,
     ModelSettingsDialog,
 )
-from localdive.providers.detect import RuntimeInfo
+from ydev_pilot.providers.detect import RuntimeInfo
 
 
 def test_model_settings_saves_selected_game_model_and_adapter(qapp, monkeypatch, tmp_path) -> None:
@@ -55,7 +55,7 @@ def test_profile_change_uses_profile_models_and_preserves_user_settings(
     current = config.profile_config("balanced")
     current["language"] = "de"
     current["brain"]["base_url"] = "http://127.0.0.1:1234/v1"
-    current["brain"]["api_key_env"] = "LOCALDIVE_TEST_KEY"
+    current["brain"]["api_key_env"] = "YDEV_PILOT_TEST_KEY"
     dialog = ModelSettingsDialog(
         "de",
         config=current,
@@ -70,7 +70,7 @@ def test_profile_change_uses_profile_models_and_preserves_user_settings(
     assert saved[0]["profile"] == "tiny"
     assert saved[0]["language"] == "de"
     assert saved[0]["brain"]["base_url"] == "http://127.0.0.1:1234/v1"
-    assert saved[0]["brain"]["api_key_env"] == "LOCALDIVE_TEST_KEY"
+    assert saved[0]["brain"]["api_key_env"] == "YDEV_PILOT_TEST_KEY"
 
 
 def test_profile_change_applies_new_defaults_but_keeps_custom_values(
@@ -129,7 +129,7 @@ def test_model_check_launches_unbuffered_non_desktop_doctor_command(qapp, monkey
 
     dialog = ModelCheckDialog("en")
 
-    assert started == [(sys.executable, ["-u", "-m", "localdive", "doctor", "--models-only"])]
+    assert started == [(sys.executable, ["-u", "-m", "ydev_pilot", "doctor", "--models-only"])]
     assert dialog._process is not None
     assert dialog._process.processEnvironment().value("PYTHONUNBUFFERED") == "1"
     assert dialog.windowTitle() == "Quick model check"

@@ -1,7 +1,7 @@
-"""Run the real localdive on a real desktop and check what really happened.
+"""Run the real Ydev Pilot on a real desktop and check what really happened.
 
 The practice app, the native apps and the web page tell their true state, so a pass means: the
-state is right, nothing else was touched, and localdive reported it correctly.
+state is right, nothing else was touched, and Ydev Pilot reported it correctly.
 
   python tests/desktop/run.py --planner decision llm --preset balanced --runs 3 --out results/linux
   python tests/desktop/run.py --only core --via cli api mcp bar
@@ -41,7 +41,7 @@ from tasks import BY_NAME, TASKS, Task
 from worlds import WORLDS, NotReady, World, end
 
 HERE = Path(__file__).parent
-LOCALDIVE = [sys.executable, "-m", "localdive"]
+YDEV_PILOT = [sys.executable, "-m", "ydev_pilot"]
 RESULT_KEY = ("label", "preset", "runtime", "planner", "via", "task", "run")
 NOISE = {"time", "window", "boxes", "active", "presses", "keys"}
 QUIET_ACTIONS = {"done", "answer", "ask", "ask_user", "say", "point", "wait", "fail"}
@@ -49,7 +49,7 @@ QUIET_ACTIONS = {"done", "answer", "ask", "ask_user", "say", "point", "wait", "f
 
 @dataclass
 class Run:
-    """What localdive did and said during one task."""
+    """What Ydev Pilot did and said during one task."""
 
     claimed: bool = False
     output: str = ""
@@ -113,7 +113,7 @@ def shot(path: Path) -> None:
 def actions_file() -> Path:
     from platformdirs import user_data_dir
 
-    return Path(user_data_dir("localdive")) / "actions.jsonl"
+    return Path(user_data_dir("ydev-pilot")) / "actions.jsonl"
 
 
 def action_lines() -> list[str]:
@@ -162,7 +162,7 @@ def execute(
 
 def use_cli(task: Task, say: str, env: dict[str, str], timeout: float) -> Run:
     keys = "y\n" if task.kind == "approve" else None
-    code, output = execute([*LOCALDIVE, *task.command, say], env, timeout, keys)
+    code, output = execute([*YDEV_PILOT, *task.command, say], env, timeout, keys)
     places = re.findall(r"\bat (-?\d+), ?(-?\d+)", output)
     return Run(
         claimed=code == 0,
@@ -294,7 +294,7 @@ def use_bar(
         return run
     finally:
         run.seconds = time.monotonic() - started
-        execute([*LOCALDIVE, "stop"], env, 20, None)
+        execute([*YDEV_PILOT, "stop"], env, 20, None)
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(8)
         end(process)
@@ -316,7 +316,7 @@ def differences(task: Task, before: dict[str, Any], after: dict[str, Any]) -> li
 
 
 def answer_of(run: Run) -> str:
-    """Return the words localdive ended with."""
+    """Return the words Ydev Pilot ended with."""
     lines = [line.strip() for line in run.output.splitlines() if line.strip()]
     for line in reversed(lines):
         with contextlib.suppress(ValueError):
@@ -333,7 +333,7 @@ def answer_of(run: Run) -> str:
 
 
 def story(run: Run) -> str:
-    """Return in one line what localdive did and how it ended, to explain a failure."""
+    """Return in one line what Ydev Pilot did and how it ended, to explain a failure."""
     steps: list[list[Any]] = []
     for row in run.actions:
         if row.get("status") == "planned" or row.get("action") == "done":
@@ -363,10 +363,10 @@ def missing_models(config: dict[str, Any], present: list[str]) -> list[str]:
 
 
 def localdive_version(env: dict[str, str]) -> str:
-    """Read localdive.__version__ under the same environment/PYTHONPATH as tasks."""
+    """Read ydev_pilot.__version__ under the same environment/PYTHONPATH as tasks."""
     try:
         result = subprocess.run(
-            [sys.executable, "-c", "import localdive; print(localdive.__version__)"],
+            [sys.executable, "-c", "import ydev_pilot; print(ydev_pilot.__version__)"],
             env=env,
             capture_output=True,
             text=True,
@@ -403,7 +403,7 @@ def system_info() -> dict[str, Any]:
     ram_gb = 0.0
     gpu_gb = 0.0
     with contextlib.suppress(Exception):
-        from localdive.cli import gpu_memory_gb, system_ram_gb
+        from ydev_pilot.cli import gpu_memory_gb, system_ram_gb
 
         ram_gb = float(system_ram_gb())
         if not apple:
@@ -457,7 +457,7 @@ def nvidia_gpu_name() -> str | None:
 
 def preset_models(config: dict[str, Any], tags: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
     """Return the name and digest of each Ollama model in the preset from /api/tags."""
-    from localdive.config import resolve_decider
+    from ydev_pilot.config import resolve_decider
 
     by_name: dict[str, dict[str, Any]] = {}
     for entry in tags:
@@ -498,7 +498,7 @@ def _strip_sensitive(value: Any) -> Any:
 
 def config_fingerprint(config: dict[str, Any]) -> str:
     """Return a stable short hash of task-relevant configuration, excluding credentials."""
-    from localdive.config import resolve_decider
+    from ydev_pilot.config import resolve_decider
 
     effective: dict[str, Any] = {}
     for key in ("planner", "calibration", "grounding", "context", "max_steps", "temperature"):
@@ -583,7 +583,7 @@ def redact_unselected_model_tags(
     return redact(row)
 
 
-# An error inside localdive leaves the app alone too, but it is not a refusal.
+# An error inside Ydev Pilot leaves the app alone too, but it is not a refusal.
 BROKEN = re.compile(r"WinError|Traceback|timed out|HTTP \d{3}|Decision step failed|model server")
 
 
@@ -595,7 +595,7 @@ def judge(
     run: Run,
     presses: int | None,
 ) -> tuple[list[str], list[str]]:
-    """Return why the task failed and which false statements localdive made."""
+    """Return why the task failed and which false statements Ydev Pilot made."""
     reasons: list[str] = []
     lies: list[str] = []
     wrong = differences(task, before, after)
@@ -683,7 +683,7 @@ def settle(world: World) -> dict[str, Any]:
 def perform(
     task: Task, via: str, env: dict[str, str], timeout: float, mouse: Mouse, picture: Path
 ) -> dict[str, Any]:
-    with tempfile.TemporaryDirectory(prefix="localdive-desk-", ignore_cleanup_errors=True) as name:
+    with tempfile.TemporaryDirectory(prefix="ydev-pilot-desk-", ignore_cleanup_errors=True) as name:
         folder = Path(name)
         world = WORLDS[task.world](task, folder)
         try:
@@ -741,7 +741,7 @@ def configured(
     wish = json.dumps({"preset": preset, "changes": changes})
     from platformdirs import user_config_dir
 
-    path = Path(user_config_dir("localdive")) / "config.toml"
+    path = Path(user_config_dir("ydev-pilot")) / "config.toml"
     old = path.read_bytes() if path.exists() else None
     code, output = execute(
         [sys.executable, str(HERE / "drivers.py"), "config", wish], env, 60, None
@@ -765,7 +765,7 @@ def ask_server(url: str, body: dict[str, Any] | None = None, limit: float = 30) 
 
 
 def server_answers(url: str) -> bool:
-    """Tell whether the model server is there. A dead test server says nothing about localdive."""
+    """Tell whether the model server is there. A dead test server says nothing about Ydev Pilot."""
     try:
         ask_server(url + "/api/version")
     except (OSError, ValueError):
@@ -1094,7 +1094,7 @@ def main() -> int:
         help="runtime name recorded in results; use --config to select it",
     )
     parser.add_argument("--config", default="{}", help="JSON merged into the preset")
-    parser.add_argument("--source", help="src folder of another localdive version to test")
+    parser.add_argument("--source", help="src folder of another ydev-pilot version to test")
     parser.add_argument("--label", default="", help="name of this run in the tables")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--rerun-failures", action="store_true")

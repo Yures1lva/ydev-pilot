@@ -6,11 +6,11 @@ import httpx
 import pytest
 from PIL import Image
 
-from localdive.interfaces import ModelError
-from localdive.providers import make_brain
-from localdive.providers.detect import detect_runtimes
-from localdive.providers.ollama import OllamaClient
-from localdive.providers.openai_compat import (
+from ydev_pilot.interfaces import ModelError
+from ydev_pilot.providers import make_brain
+from ydev_pilot.providers.detect import detect_runtimes
+from ydev_pilot.providers.ollama import OllamaClient
+from ydev_pilot.providers.openai_compat import (
     OpenAICompatBrain,
     ProviderError,
     parse_tool_call,

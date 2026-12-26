@@ -13,9 +13,9 @@ if not sys.platform.startswith("linux"):
 from Xlib import X  # noqa: E402
 from Xlib.protocol import event  # noqa: E402
 
-from localdive.actions import input as input_module  # noqa: E402
-from localdive.actions import x11
-from localdive.actions.x11 import X11Keyboard
+from ydev_pilot.actions import input as input_module  # noqa: E402
+from ydev_pilot.actions import x11
+from ydev_pilot.actions.x11 import X11Keyboard
 
 SHIFT, ALT_GR, A, Q, EIGHT = 50, 92, 38, 24, 17
 DOWN, UP = X.KeyPress, X.KeyRelease

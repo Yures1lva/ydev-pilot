@@ -43,19 +43,19 @@ body:
     id: app_privilege
     attributes:
       label: App name and privilege level
-      description: Name each target app, whether the target app runs elevated (Run as administrator), and whether `localdive` runs standard or elevated.
+      description: Name each target app, whether the target app runs elevated (Run as administrator), and whether `ydev-pilot` runs standard or elevated.
       placeholder: |
         Target app: Windows Settings / Notepad (standard) and Task Manager (elevated)
-        localdive shell: Standard PowerShell 7
+        Ydev Pilot shell: Standard PowerShell 7
     validations:
       required: true
   - type: textarea
     id: profile_voice
     attributes:
-      label: localdive version, profile and voice setting
-      description: Include `localdive version`, runtime, profile (`tiny`, `balanced`, `max`, `hermes` or custom) and voice configuration (`listen.mode`, `reply.voice`, `listen.barge_in`, `language`).
+      label: ydev-pilot version, profile and voice setting
+      description: Include `ydev-pilot version`, runtime, profile (`tiny`, `balanced`, `max`, `hermes` or custom) and voice configuration (`listen.mode`, `reply.voice`, `listen.barge_in`, `language`).
       placeholder: |
-        Version: localdive 0.2.5 (Ollama 0.12.11)
+        Version: Ydev Pilot 0.2.5 (Ollama 0.12.11)
         Profile: balanced
         Voice: listen.mode = "always", reply.voice = true, listen.barge_in = "auto", language = "en"
     validations:
@@ -66,12 +66,12 @@ body:
       label: Matrix check results
       description: Mark each check you ran as `pass`, `fail` or `not tested`, with a brief note.
       value: |
-        - Opening the bar (`localdive up`, `Ctrl+Alt+L`):
-        - Pointer alignment (`localdive point`, `--show` across scaling/monitors):
-        - Click and type accuracy (`localdive do`):
+        - Opening the bar (`ydev-pilot up`, `Ctrl+Alt+L`):
+        - Pointer alignment (`ydev-pilot point`, `--show` across scaling/monitors):
+        - Click and type accuracy (`ydev-pilot do`):
         - Escape twice (`escape escape` stop within 600 ms):
-        - Tray actions (Show localdive, Settings / Models, mute mic, toggle voice replies, Start at login, quit; Ctrl+Alt+L toggles show/hide):
-        - Start at login (`localdive autostart enable` / `status` / `disable`):
+        - Tray actions (Show Ydev Pilot, Settings / Models, mute mic, toggle voice replies, Start at login, quit; Ctrl+Alt+L toggles show/hide):
+        - Start at login (`ydev-pilot autostart enable` / `status` / `disable`):
         - Microphone mute (tray mute and `Ctrl+Alt+Space`):
         - Interruption during speech (speaking or saying `stop` during reply audio):
     validations:
@@ -84,7 +84,7 @@ body:
       placeholder: |
         1. Set Monitor 1 to 150% and Monitor 2 (left) to 100%.
         2. Open Notepad on Monitor 2 as a standard user.
-        3. Run `localdive point "Edit"` from a standard PowerShell window.
+        3. Run `ydev-pilot point "Edit"` from a standard PowerShell window.
         4. Observe ring alignment and click position.
     validations:
       required: true
@@ -92,7 +92,7 @@ body:
     id: logs
     attributes:
       label: Redacted event log and doctor output
-      description: Paste `localdive doctor --voice` and `localdive logs --redact` (or redacted `localdive up --headless` JSONL) with private text, usernames and paths removed.
+      description: Paste `ydev-pilot doctor --voice` and `ydev-pilot logs --redact` (or redacted `ydev-pilot up --headless` JSONL) with private text, usernames and paths removed.
       render: shell
     validations:
       required: true

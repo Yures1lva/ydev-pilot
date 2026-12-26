@@ -1,16 +1,16 @@
 # Latency ledger
 
-localdive times every stage of a task with one monotonic clock and keeps the result in the action log. Nothing about how the agent works changes. The numbers are the base that every later speed change is measured against.
+Ydev Pilot times every stage of a task with one monotonic clock and keeps the result in the action log. Nothing about how the agent works changes. The numbers are the base that every later speed change is measured against.
 
 Set `ledger = false` in [configuration](configuration.md) to record and write nothing. The default is `true`. No network call is made and nothing leaves your machine.
 
 ## Read it
 
 ```sh
-localdive report
-localdive report --last 10
-localdive report --json
-localdive report --log path/to/actions.jsonl
+ydev-pilot report
+ydev-pilot report --last 10
+ydev-pilot report --json
+ydev-pilot report --log path/to/actions.jsonl
 ```
 
 The command prints, for each of the last tasks (`--last`, default 3, `0` for all) and then over all tasks in the log, the count, p50 and p95 of every stage in milliseconds. A task also shows these numbers:
@@ -71,4 +71,4 @@ An action record has `kind: "action"`, as before. A span record is written when 
 | `n` | The number of this stage within the task, from 1 |
 | other fields | Per stage, as in the table above |
 
-Records are written in the order the stages end. Sort by `t` for the order they began. A log from before the ledger has no `v` and no spans, and `localdive report` reads it without complaint. A span with a newer `v` than this version knows is skipped.
+Records are written in the order the stages end. Sort by `t` for the order they began. A log from before the ledger has no `v` and no spans, and `ydev-pilot report` reads it without complaint. A span with a newer `v` than this version knows is skipped.

@@ -1,12 +1,12 @@
 extensions:
-  localdive:
-    name: localdive
+  ydev-pilot:
+    name: ydev-pilot
     type: stdio
     cmd: uvx
     args:
       - --from
-      - localdive @ git+https://github.com/EschatiaLabs/localdive
-      - localdive
+      - ydev-pilot @ git+https://github.com/EschatiaLabs/localdive
+      - ydev-pilot
       - mcp
     enabled: true
     timeout: 300

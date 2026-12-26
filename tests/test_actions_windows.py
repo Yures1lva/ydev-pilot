@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from localdive.actions import input as input_module
+from ydev_pilot.actions import input as input_module
 
 
 class FakeKey(enum.Enum):

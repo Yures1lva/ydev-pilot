@@ -13,16 +13,16 @@ import pytest
 from PIL import Image
 
 from fake_desktop import Clock, Control, Desktop, Pane
-from localdive import api
-from localdive.a11y.types import Snapshot
-from localdive.agent.result import AgentResult, CommandFailed, ConfirmationUnavailable
-from localdive.decide.types import Decision, FieldResult
-from localdive.grounding.grounder import MAX_SIDE
-from localdive.interfaces import BrainReply, ModelError, Point, Shot
-from localdive.perception.windows import NoWindows, Window
-from localdive.providers import OllamaBrain
-from localdive.safety import question
-from localdive.voice.setup import VoiceUnavailable
+from ydev_pilot import api
+from ydev_pilot.a11y.types import Snapshot
+from ydev_pilot.agent.result import AgentResult, CommandFailed, ConfirmationUnavailable
+from ydev_pilot.decide.types import Decision, FieldResult
+from ydev_pilot.grounding.grounder import MAX_SIDE
+from ydev_pilot.interfaces import BrainReply, ModelError, Point, Shot
+from ydev_pilot.perception.windows import NoWindows, Window
+from ydev_pilot.providers import OllamaBrain
+from ydev_pilot.safety import question
+from ydev_pilot.voice.setup import VoiceUnavailable
 
 
 class FakeScreen:
@@ -194,7 +194,7 @@ def test_a_direct_action_without_an_effect_is_no_success(
     assert (gated["ok"], gated["code"]) == (False, "needs_user")
     assert (
         gated["reason"]
-        == 'Click "300,300" in Letter? This clicks a place localdive could not identify.'
+        == 'Click "300,300" in Letter? This clicks a place Ydev Pilot could not identify.'
     )
 
     with api._with_task_confirmer(lambda prompt: True):
@@ -282,7 +282,7 @@ class FakeVoice:
 
 
 def voice_runtime(monkeypatch: pytest.MonkeyPatch, reason: str = "") -> api.Runtime:
-    monkeypatch.setattr("localdive.voice.setup.VoiceSetup", FakeVoice)
+    monkeypatch.setattr("ydev_pilot.voice.setup.VoiceSetup", FakeVoice)
     monkeypatch.setattr(FakeVoice, "made", 0)
     monkeypatch.setattr(FakeVoice, "reason", reason)
     runtime = api.Runtime({}, screen=FakeScreen(), windows=NO_WINDOWS)
@@ -303,7 +303,7 @@ def test_the_voice_is_loaded_when_it_is_needed(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_a_missing_voice_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
-    reason = "The speech models are missing: Piper. Run 'localdive models pull voice' to get them."
+    reason = "The speech models are missing: Piper. Run 'ydev-pilot models pull voice' to get them."
     runtime = voice_runtime(monkeypatch, reason)
 
     for result in (api.say("Done"), api.listen()):
@@ -353,7 +353,7 @@ def test_risky_action_is_refused_without_confirmation(
         declined = api.click(target="Send")
 
     assert (result["ok"], result["code"]) == (False, "needs_user")
-    assert result["error"] == "localdive needs your answer to go on, and nothing more was done."
+    assert result["error"] == "Ydev Pilot needs your answer to go on, and nothing more was done."
     assert result["reason"] == 'Click "Send" in Letter? This sends something to other people.'
     assert "allow_risky" in result["fix"]
     assert declined["code"] == "declined"
@@ -871,8 +871,8 @@ def test_the_decision_loop_stops_at_the_action_limit(
 def test_a_followup_runs_the_remembered_command_without_a_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdive.agent import followup, instant
-    from localdive.agent.commands import Command
+    from ydev_pilot.agent import followup, instant
+    from ydev_pilot.agent.commands import Command
 
     install_runtime(tmp_path)
     monkeypatch.setattr(followup, "_last", None)
@@ -897,7 +897,7 @@ def test_a_followup_runs_the_remembered_command_without_a_model(
 def test_a_failed_instant_command_is_not_remembered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdive.agent import followup, instant
+    from ydev_pilot.agent import followup, instant
 
     install_runtime(tmp_path)
     monkeypatch.setattr(followup, "_last", None)
@@ -1162,7 +1162,7 @@ def test_the_conversation_reaches_the_models_and_never_the_eyes(
 
     desk = desktop_runtime(tmp_path, monkeypatch, planner=planner)
     grounder, brain, decider = SeenGrounder(desk), ClickThenDone(), ActionThenComplete()
-    context = "User: open the report of May\nlocaldive: It is open."
+    context = "User: open the report of May\nYdev Pilot: It is open."
     runtime = api._get_runtime()
     runtime._brain, runtime._grounder, runtime._decider = brain, grounder, decider
 
@@ -1204,7 +1204,7 @@ def test_standing_wishes_reach_the_language_model_and_allow_nothing(tmp_path: Pa
 def test_every_run_is_logged_and_reported_even_when_it_cannot_start(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    monkeypatch.setattr("ydev_pilot.report.log_path", lambda: tmp_path / "last-run.log")
     runtime = task_runtime(tmp_path, config={"planner": "wrong"})
     ended: list[dict[str, Any]] = []
     runtime.bus.on("done", lambda **data: ended.append(data))
@@ -1222,7 +1222,7 @@ def test_every_run_is_logged_and_reported_even_when_it_cannot_start(
 def test_a_plain_request_needs_no_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planner: str
 ) -> None:
-    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    monkeypatch.setattr("ydev_pilot.report.log_path", lambda: tmp_path / "last-run.log")
     desk = desktop_runtime(tmp_path, monkeypatch, planner=planner)
     runtime = api._get_runtime()
     runtime._brain, runtime._decider = BrokenBrain(MISSING), BrokenDecider(MISSING)
@@ -1301,8 +1301,8 @@ def test_a_pause_starts_the_step_again_from_a_fresh_look(
 
 
 def test_the_default_action_log_is_kept_in_the_folder_of_the_test(tmp_path: Path) -> None:
-    """conftest.py sends every folder localdive keeps for the user into the folder of the test."""
-    expected = tmp_path / "home" / "data" / "localdive" / "actions.jsonl"
+    """conftest.py sends every folder Ydev Pilot keeps for the user into the folder of the test."""
+    expected = tmp_path / "home" / "data" / "ydev-pilot" / "actions.jsonl"
 
     assert api._log_path(api.Runtime({}, screen=FakeScreen(), windows=NO_WINDOWS)) == expected
 
@@ -1310,7 +1310,7 @@ def test_the_default_action_log_is_kept_in_the_folder_of_the_test(tmp_path: Path
 def test_a_task_scoped_to_an_app_works_in_it_while_another_app_is_in_front(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    monkeypatch.setattr("ydev_pilot.report.log_path", lambda: tmp_path / "last-run.log")
     desk = desktop_runtime(tmp_path, monkeypatch)
     desk.add(Pane(2, "Start Page", app="Browser"))
 
@@ -1325,7 +1325,7 @@ def test_a_task_scoped_to_an_app_works_in_it_while_another_app_is_in_front(
 def test_a_task_scoped_to_an_app_without_a_window_does_nothing_and_names_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    monkeypatch.setattr("ydev_pilot.report.log_path", lambda: tmp_path / "last-run.log")
     desk = desktop_runtime(tmp_path, monkeypatch)
 
     for goal in ("Click OK", "Get the letter ready"):
@@ -1340,8 +1340,8 @@ def test_a_task_scoped_to_an_app_without_a_window_does_nothing_and_names_it(
 _PERSON_ASKED_ELSEWHERE = """
 import os
 import sys
-from localdive import api
-from localdive.safety import question
+from ydev_pilot import api
+from ydev_pilot.safety import question
 
 question.user_runtime_dir = lambda *args, **kwargs: sys.argv[1]
 with api._question_open():
@@ -1379,10 +1379,10 @@ def _asking_process(folder: Path, launcher: bool = False) -> "subprocess.Popen[s
     return child
 
 
-def test_a_question_in_another_localdive_process_refuses_input_and_speech_here(
+def test_a_question_in_another_ydev_pilot_process_refuses_input_and_speech_here(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """localdive mcp runs apart from localdive up, and its tools must wait for that question too."""
+    """ydev-pilot mcp runs apart from the app, and its tools must wait for that question too."""
     desk = desktop_runtime(tmp_path, monkeypatch)
     tts = FakeTTS()
     api._get_runtime().tts = tts
@@ -1457,7 +1457,7 @@ class AskingBrain:
 
 
 class QuestionOverlay:
-    """The overlay of localdive up. While its question is open, it tries to act once more."""
+    """The overlay of ydev-pilot up. While its question is open, it tries to act once more."""
 
     def __init__(self) -> None:
         self.while_open: list[dict[str, Any]] = []
@@ -1511,7 +1511,7 @@ def test_input_that_was_already_on_its_way_stops_at_the_next_press_once_a_questi
     runtime._actuator = None
     runtime.config["cursor_speed"] = 0
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("localdive.actions.input.make_backend", lambda: keys)
+        patch.setattr("ydev_pilot.actions.input.make_backend", lambda: keys)
         actuator = runtime.get_actuator()
     opened, answered = threading.Event(), threading.Event()
 
@@ -1547,9 +1547,9 @@ def test_input_that_was_already_on_its_way_stops_at_the_next_press_once_a_questi
 def test_task_replays_provider_replies_on_mock_desktop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdive.decide import make_decider
-    from localdive.providers import make_brain
     from model_http_fixture import ReplayFixture
+    from ydev_pilot.decide import make_decider
+    from ydev_pilot.providers import make_brain
 
     settings = {"runtime": "ollama", "model": "test:1b", "base_url": "http://synthetic.invalid"}
     cassette = Path(__file__).parent / "fixtures" / "decide" / "mock_desktop_http_replay.json"

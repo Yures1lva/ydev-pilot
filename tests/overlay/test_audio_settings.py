@@ -24,17 +24,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdive import config
-from localdive.overlay import audio_settings, strings, theme
-from localdive.overlay.audio_settings import (
+from ydev_pilot import config
+from ydev_pilot.overlay import audio_settings, strings, theme
+from ydev_pilot.overlay.audio_settings import (
     AudioSettingsPanel,
     deduplicate_devices,
     rms_to_percent,
     vad_rms_gate,
 )
-from localdive.overlay.model_settings import ModelSettingsDialog
-from localdive.overlay.settings_controls import ContentHeightFrame
-from localdive.providers.detect import RuntimeInfo
+from ydev_pilot.overlay.model_settings import ModelSettingsDialog
+from ydev_pilot.overlay.settings_controls import ContentHeightFrame
+from ydev_pilot.providers.detect import RuntimeInfo
 
 
 @dataclass(frozen=True)

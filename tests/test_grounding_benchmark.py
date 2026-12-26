@@ -13,15 +13,15 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
-import localdive
-from localdive.benchmark.grounding import (
+import ydev_pilot
+from ydev_pilot.benchmark.grounding import (
     default_dataset_dir,
     load_grounding_dataset,
     point_in_box,
     run_grounding_benchmark,
 )
-from localdive.cli import app
-from localdive.interfaces import BrainReply, Point, Shot
+from ydev_pilot.cli import app
+from ydev_pilot.interfaces import BrainReply, Point, Shot
 
 
 class _FakeEyesBrain:
@@ -79,7 +79,7 @@ def test_cli_benchmark_grounding_runs_with_fake_brain_and_writes_json(
         ],
     )
 
-    config_file = tmp_path / "home" / "config" / "localdive" / "config.toml"
+    config_file = tmp_path / "home" / "config" / "ydev-pilot" / "config.toml"
     config_file.parent.mkdir(parents=True, exist_ok=True)
     config_file.write_text(
         'profile = "balanced"\n\n[eyes]\nmodel = "fake/eyes:1b"\nadapter = "deixis"\n',
@@ -94,7 +94,7 @@ def test_cli_benchmark_grounding_runs_with_fake_brain_and_writes_json(
         '{"x": 10, "y": 20}',
         '{"not_found": true}',
     )
-    monkeypatch.setattr("localdive.api.make_brain", lambda *a, **kw: fake_brain)
+    monkeypatch.setattr("ydev_pilot.api.make_brain", lambda *a, **kw: fake_brain)
 
     out_json = tmp_path / "report.json"
     result = CliRunner().invoke(
@@ -110,7 +110,7 @@ def test_cli_benchmark_grounding_runs_with_fake_brain_and_writes_json(
     report = json.loads(out_json.read_text(encoding="utf-8"))
     assert report["model"] == "fake/eyes:1b"
     assert report["adapter"] == "deixis"
-    assert report["localdive_version"] == localdive.__version__
+    assert report["localdive_version"] == ydev_pilot.__version__
     assert "os" in report["system"]
     assert "packages" in report["system"]
 
@@ -199,7 +199,7 @@ def _build_wheel(repo_root: Path, out_dir: Path) -> Path:
             str(repo_root),
         ]
     subprocess.run(cmd, cwd=repo_root, check=True, capture_output=True, text=True)
-    wheels = list(out_dir.glob("localdive-*.whl"))
+    wheels = list(out_dir.glob("ydev_pilot-*.whl"))
     assert len(wheels) == 1
     return wheels[0]
 
@@ -212,8 +212,8 @@ def test_built_wheel_runs_grounding_benchmark_outside_checkout(tmp_path: Path) -
 
     with zipfile.ZipFile(wheel_path) as zf:
         names = set(zf.namelist())
-        assert "localdive/benchmark/grounding_data/01_settings_dialog.png" in names
-        assert "localdive/benchmark/grounding_data/01_settings_dialog.json" in names
+        assert "ydev_pilot/benchmark/grounding_data/01_settings_dialog.png" in names
+        assert "ydev_pilot/benchmark/grounding_data/01_settings_dialog.json" in names
         site_dir = tmp_path / "site"
         zf.extractall(site_dir)
 
@@ -233,12 +233,12 @@ def test_built_wheel_runs_grounding_benchmark_outside_checkout(tmp_path: Path) -
             "    if p and Path(p).resolve() not in (repo_src, repo_root)",
             "]",
             "sys.path.insert(0, str(site_dir))",
-            "import localdive",
-            "import localdive.api as api",
-            "import localdive.cli as cli",
-            "from localdive.interfaces import BrainReply",
+            "import ydev_pilot",
+            "import ydev_pilot.api as api",
+            "import ydev_pilot.cli as cli",
+            "from ydev_pilot.interfaces import BrainReply",
             "from typer.testing import CliRunner",
-            "assert Path(localdive.__file__).resolve().is_relative_to(site_dir)",
+            "assert Path(ydev_pilot.__file__).resolve().is_relative_to(site_dir)",
             "class _StubBrain:",
             "    def step(self, messages, tools, *, schema=None, max_tokens=None):",
             "        return BrainReply(content=json.dumps({'not_found': True}))",

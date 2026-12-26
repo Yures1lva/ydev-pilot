@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
-from localdive import hotkeys
-from localdive.hotkeys import GlobalHotkeys
-from localdive.overlay import strings
+from ydev_pilot import hotkeys
+from ydev_pilot.hotkeys import GlobalHotkeys
+from ydev_pilot.overlay import strings
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="presses keys on this desktop"
+    os.environ.get("YDEV_PILOT_DESKTOP") != "1", reason="presses keys on this desktop"
 )
 
 
@@ -54,7 +54,7 @@ class User:
     """Presses keys like a person, one after the other, while the overlay keeps running."""
 
     def __init__(self, application: object) -> None:
-        from localdive.actions.input import PynputActuator
+        from ydev_pilot.actions.input import PynputActuator
 
         self._application = application
         self._keyboard = XTestKeyboard() if sys.platform == "linux" else PynputActuator().backend
@@ -64,7 +64,7 @@ class User:
         return lambda: self.events.put(event)
 
     def press(self, shortcut: str, seconds: float = 0.08, times: int = 1) -> list[str]:
-        """Returns what localdive got until one second after the last release."""
+        """Returns what Ydev Pilot got until one second after the last release."""
 
         def press() -> None:
             keys = shortcut.split("+")
@@ -197,7 +197,7 @@ class Events:
     """What the session published so far, by kind."""
 
     def __init__(self, session: Any) -> None:
-        from localdive.session.events import Event
+        from ydev_pilot.session.events import Event
 
         self._queue: queue.SimpleQueue[Event] = session.bus.subscribe()
         self._got: list[Event] = []
@@ -225,7 +225,7 @@ MOVED = {
 
 def test_the_session_tells_which_keys_work_once_the_defaults_are_taken(user: User) -> None:
     """The tray shows what the session publishes: the keys that work and what was replaced."""
-    from localdive.session.duplex import DuplexSession
+    from ydev_pilot.session.duplex import DuplexSession
 
     first = another_program(user)
     session = DuplexSession(
@@ -266,12 +266,12 @@ def test_the_session_tells_which_keys_work_once_the_defaults_are_taken(user: Use
         first.stop()
 
 
-def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None:
-    """The real bar of localdive up: another program has both default keys."""
-    from localdive.actions.input import PynputActuator
-    from localdive.config import load_config
-    from localdive.overlay import app as overlay_app
-    from localdive.session import duplex
+def test_ydev_pilot_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None:
+    """The real bar of ydev-pilot up: another program has both default keys."""
+    from ydev_pilot.actions.input import PynputActuator
+    from ydev_pilot.config import load_config
+    from ydev_pilot.overlay import app as overlay_app
+    from ydev_pilot.session import duplex
 
     first = another_program(user)
     session = duplex.create_local_session(
@@ -288,7 +288,7 @@ def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None
             (defaults["ptt"], "ctrl+alt+shift+space"),
             (defaults["textbox"], "ctrl+shift+space"),
         ]
-        tip = f'{strings.text(bar.locale, "show_localdive")} (Ctrl+Shift+Space)'
+        tip = f'{strings.text(bar.locale, "show_ydev_pilot")} (Ctrl+Shift+Space)'
         assert user.until(lambda: bar.pill._orb.toolTip() == tip)
         assert bar.tray.show_action.toolTip() == tip
         if bar.tray.icon is not None:

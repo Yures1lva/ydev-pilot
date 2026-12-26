@@ -6,7 +6,7 @@ import sys
 import pytest
 from PySide6.QtCore import Qt
 
-from localdive.overlay import strings
+from ydev_pilot.overlay import strings
 
 
 def test_every_overlay_locale_has_every_string() -> None:
@@ -77,9 +77,9 @@ def test_linux_lang_localizes_the_bar_reply_card_and_tray() -> None:
     code = """
 import json
 from PySide6.QtWidgets import QApplication
-from localdive.overlay.app import FakeSession, OverlayApp
-from localdive.overlay.pill import Pill
-from localdive.overlay.pointer import PointerOverlay
+from ydev_pilot.overlay.app import FakeSession, OverlayApp
+from ydev_pilot.overlay.pill import Pill
+from ydev_pilot.overlay.pointer import PointerOverlay
 
 qapp = QApplication([])
 pill = Pill()
@@ -114,6 +114,6 @@ overlay.close()
         "status": "Düşünüyor",
         "placeholder": "Bir istek yazın",
         "route": "Eylem",
-        "reply_accessible": "localdive yanıtı. Son konuşmaları açın",
+        "reply_accessible": "Ydev Pilot yanıtı. Son konuşmaları açın",
         "tray": "Çubuğu göster",
     }

@@ -9,7 +9,7 @@ if sys.platform != "darwin":
 
 import Quartz
 
-import localdive.perception.macos as macos
+import ydev_pilot.perception.macos as macos
 
 
 def test_window_order_is_used_without_querying_keyboard_focus(

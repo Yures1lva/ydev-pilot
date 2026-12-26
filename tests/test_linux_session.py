@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from localdive import linux_session
-from localdive.report import fix_for
+from ydev_pilot import linux_session
+from ydev_pilot.report import fix_for
 
 
 @pytest.fixture(autouse=True)
@@ -48,4 +48,4 @@ def test_the_only_display_is_used_and_two_are_not_a_guess(tmp_path: Path) -> Non
 def test_a_missing_display_error_gets_the_fix() -> None:
     error = "Cannot connect to display: display is unset or invalid (check $DISPLAY)"
 
-    assert "env of localdive" in fix_for({"ok": False, "error": error, "code": "error", "fix": ""})
+    assert "env of Ydev Pilot" in fix_for({"ok": False, "error": error, "code": "error", "fix": ""})

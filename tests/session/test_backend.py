@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from localdive import api
-from localdive.a11y.types import Element, Snapshot
-from localdive.events import EventBus
-from localdive.interfaces import BrainReply, ModelError, Point
-from localdive.safety.killswitch import KillSwitch
-from localdive.session.backend import LocalBackend, context_text
+from ydev_pilot import api
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import BrainReply, ModelError, Point
+from ydev_pilot.safety.killswitch import KillSwitch
+from ydev_pilot.session.backend import LocalBackend, context_text
 
 TURNS = ({"request": "What is open?", "response": "Two windows.", "route": "answer"},)
 
@@ -112,7 +112,7 @@ def test_the_agent_gets_the_request_and_the_conversation_apart(
     backend = LocalBackend(runtime)
     run(backend)
     run(backend, "show")
-    context = "User: What is open?\nlocaldive: Two windows."
+    context = "User: What is open?\nYdev Pilot: Two windows."
     assert calls == [
         ("Click the second one", {"mode": "do", "max_steps": 7, "context": context}),
         ("Click the second one", {"mode": "show", "max_steps": 7, "context": context}),
@@ -130,7 +130,7 @@ def test_routing_is_the_one_of_the_agent(
 
     monkeypatch.setattr(api, "route", route, raising=False)
     assert LocalBackend(runtime).route("Where is Save?", TURNS) == "show"
-    assert asked == [("Where is Save?", "User: What is open?\nlocaldive: Two windows.")]
+    assert asked == [("Where is Save?", "User: What is open?\nYdev Pilot: Two windows.")]
 
 
 def test_progress_of_the_agent_becomes_commands_results_and_pointers(
@@ -253,7 +253,7 @@ def test_without_a_language_model_it_says_what_is_possible(runtime: FakeRuntime)
 
 def test_long_turns_are_clipped() -> None:
     text = context_text([{"request": "a" * 900, "response": "b", "route": "act"}])
-    assert text == f"User: {'a' * 397}...\nlocaldive: b"
+    assert text == f"User: {'a' * 397}...\nYdev Pilot: b"
 
 
 def test_a_new_request_clears_a_previous_stop(runtime: FakeRuntime) -> None:

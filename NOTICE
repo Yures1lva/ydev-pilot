@@ -1,0 +1,17 @@
+Ydev Pilot
+
+This project is based on localdive 0.3.0 by Mert Kaya / Eschatia Labs,
+https://github.com/EschatiaLabs/localdive
+commit cbc2d696a7ad99f3d3e57b7aecab61d6def90f85,
+licensed under the Apache License, Version 2.0. See LICENSE.
+
+Ydev Pilot is a separate project. It is not affiliated with or endorsed by
+Eschatia Labs.
+
+Changes made to the original:
+- Renamed the program, package, command and data folders to Ydev Pilot.
+- Added approve_all, on by default: every action needs a yes, and a last lock
+  blocks any action without one (safety/consent.py).
+- Fixed searches that could repeat their two questions without end.
+- Removed the workflows that published the original project.
+- Replaced the README.

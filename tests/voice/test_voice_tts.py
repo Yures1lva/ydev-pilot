@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from localdive.voice import tts as tts_module
-from localdive.voice.models import ModelInfo
-from localdive.voice.tts import (
+from ydev_pilot.voice import tts as tts_module
+from ydev_pilot.voice.models import ModelInfo
+from ydev_pilot.voice.tts import (
     SherpaTTS,
     TTSError,
     build_tts,

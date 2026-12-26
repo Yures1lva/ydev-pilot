@@ -1,4 +1,4 @@
-"""Use localdive the way other programs and the bar do. run.py starts this file as its own process.
+"""Use Ydev Pilot the way other programs and the bar do. run.py starts this file as its own process.
 
 Usage: python drivers.py config|api|mcp|bar|spoken JSON
 The last line of output is one JSON object with the answer. The bar and the spoken test write
@@ -17,7 +17,7 @@ from typing import Any
 
 def write_config(wish: dict[str, Any]) -> None:
     """Save the preset with the wanted changes as the user's configuration."""
-    from localdive.config import profile_config, save_config
+    from ydev_pilot.config import profile_config, save_config
 
     config = profile_config(wish["preset"])
     for key, value in wish["changes"].items():
@@ -29,8 +29,8 @@ def write_config(wish: dict[str, Any]) -> None:
 
 
 def through_api(wish: dict[str, Any]) -> None:
-    from localdive import api
-    from localdive.config import load_config
+    from ydev_pilot import api
+    from ydev_pilot.config import load_config
 
     api.configure(load_config())
     if wish["call"]:
@@ -58,7 +58,7 @@ def through_mcp(wish: dict[str, Any]) -> None:
         import os
 
         server = StdioServerParameters(
-            command=sys.executable, args=["-m", "localdive", "mcp"], env=dict(os.environ)
+            command=sys.executable, args=["-m", "ydev_pilot", "mcp"], env=dict(os.environ)
         )
         async with (
             stdio_client(server) as (read, write),
@@ -81,7 +81,7 @@ def through_mcp(wish: dict[str, Any]) -> None:
 
 def record_session(log: Path) -> Callable[..., None]:
     """Write every event of the next session to log. Returns the function that adds a line."""
-    from localdive.session import duplex
+    from ydev_pilot.session import duplex
 
     lock = threading.Lock()
     started = time.monotonic()
@@ -111,7 +111,7 @@ def record_session(log: Path) -> Callable[..., None]:
 
 
 def through_bar(wish: dict[str, Any]) -> None:
-    """Run the real `localdive up` and note its session events, the input focus and its buttons."""
+    """Run the real `ydev-pilot up` and note its session events, the input focus and its buttons."""
     from PySide6.QtCore import QObject, QTimer
     from PySide6.QtWidgets import (
         QAbstractButton,
@@ -121,7 +121,7 @@ def through_bar(wish: dict[str, Any]) -> None:
         QTextEdit,
     )
 
-    from localdive.overlay import app as overlay_app
+    from ydev_pilot.overlay import app as overlay_app
 
     note = record_session(Path(wish["events"]))
 
@@ -161,7 +161,7 @@ def through_bar(wish: dict[str, Any]) -> None:
 
     overlay_app.OverlayApp.start = start_and_watch
 
-    from localdive.cli import app
+    from ydev_pilot.cli import app
 
     app(["up", "--listen", "off", "--no-voice"])
 
@@ -170,12 +170,12 @@ def through_talk_key(wish: dict[str, Any]) -> None:
     """Run the real bar, session and talk key. Only the microphone and the models are fakes."""
     import numpy as np
 
-    from localdive import api, hotkeys, report
-    from localdive.config import profile_config
-    from localdive.overlay.app import run_up
-    from localdive.voice import listener
-    from localdive.voice.audio import BLOCK, SAMPLE_RATE
-    from localdive.voice.setup import VoiceSetup
+    from ydev_pilot import api, hotkeys, report
+    from ydev_pilot.config import profile_config
+    from ydev_pilot.overlay.app import run_up
+    from ydev_pilot.voice import listener
+    from ydev_pilot.voice.audio import BLOCK, SAMPLE_RATE
+    from ydev_pilot.voice.setup import VoiceSetup
 
     class Microphone:
         """Delivers a steady sound at the pace of a real device."""

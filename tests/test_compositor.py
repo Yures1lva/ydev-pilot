@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from localdive.overlay import compositor
-from localdive.overlay.compositor import _screen_number, x11_compositor_running
+from ydev_pilot.overlay import compositor
+from ydev_pilot.overlay.compositor import _screen_number, x11_compositor_running
 
 
 @pytest.mark.parametrize(

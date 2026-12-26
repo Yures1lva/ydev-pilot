@@ -1,22 +1,22 @@
 # Hermes Agent preset
 
-There are two independent connections. Use the plugin to give Hermes localdive tools, or use the
-`hermes` profile to make a Hermes model localdive's brain. They can be used together.
+There are two independent connections. Use the plugin to give Hermes Ydev Pilot tools, or use the
+`hermes` profile to make a Hermes model Ydev Pilot's brain. They can be used together.
 
-## Give Hermes the localdive tools (plugin)
+## Give Hermes the Ydev Pilot tools (plugin)
 
-1. Install localdive on the same machine:
+1. Install Ydev Pilot on the same machine:
 
    ```sh
    uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
-   localdive setup
+   ydev-pilot setup
    ```
 
 2. Install the plugin. From a clone of this repository:
 
    ```sh
-   cp -r integrations/hermes ~/.hermes/plugins/localdive
-   hermes plugins enable localdive
+   cp -r integrations/hermes ~/.hermes/plugins/ydev-pilot
+   hermes plugins enable Ydev Pilot
    ```
 
 3. Check that Hermes lists the plugin as enabled:
@@ -26,27 +26,27 @@ There are two independent connections. Use the plugin to give Hermes localdive t
    ```
 
 4. Ask Hermes to take a screenshot or click something. It calls
-   `mcp__localdive__screenshot`, `mcp__localdive__click` and the other tools.
+   `mcp__ydev_pilot__screenshot`, `mcp__ydev_pilot__click` and the other tools.
 
-## Give Hermes the localdive tools (MCP)
+## Give Hermes the Ydev Pilot tools (MCP)
 
 If you prefer the MCP server instead of the plugin:
 
 ```sh
-hermes mcp add localdive --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
+hermes mcp add ydev-pilot --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" ydev-pilot mcp
 hermes mcp list
 ```
 
-## Use a Hermes model as localdive's brain
+## Use a Hermes model as Ydev Pilot's brain
 
 The `hermes` profile uses a Nous Research Hermes model as the brain.
 
 ```sh
-localdive models list
-localdive models pull hermes
-localdive doctor
-localdive do "open the download page and scroll to the summary" --profile hermes
+ydev-pilot models list
+ydev-pilot models pull hermes
+ydev-pilot doctor
+ydev-pilot do "open the download page and scroll to the summary" --profile hermes
 ```
 
-`localdive models list` prints the exact model tags for this machine and profile before anything is
+`ydev-pilot models list` prints the exact model tags for this machine and profile before anything is
 downloaded.

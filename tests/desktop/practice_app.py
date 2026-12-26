@@ -1,6 +1,6 @@
 """A small desktop app with known controls. After every event it writes its true state to a file.
 
-The real desktop tests let localdive work on the window and read the file to see what happened.
+The real desktop tests let Ydev Pilot work on the window and read the file to see what happened.
 Usage: python practice_app.py STATE_FILE [--screen NAME] [--lang en|tr|de] [--set KEY=VALUE]
 """
 

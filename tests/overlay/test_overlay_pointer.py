@@ -8,10 +8,10 @@ from PySide6.QtGui import QGuiApplication, QPolygonF
 from PySide6.QtTest import QTest
 
 from conftest import wait_for  # same directory, placed on sys.path by pytest
-from localdive import cli
-from localdive.interfaces import Point
-from localdive.overlay import theme
-from localdive.overlay.pointer import PointerLayer, PointerOverlay, exclude_from_capture
+from ydev_pilot import cli
+from ydev_pilot.interfaces import Point
+from ydev_pilot.overlay import theme
+from ydev_pilot.overlay.pointer import PointerLayer, PointerOverlay, exclude_from_capture
 
 
 class FakeScreen:
@@ -140,7 +140,7 @@ def test_every_mark_comes_to_the_front_on_x11_only(
     """Nothing else keeps an unmanaged window on top. On macOS raising would take the focus."""
     monkeypatch.setattr(QGuiApplication, "platformName", staticmethod(lambda: platform))
     # The faked platform name would send the offscreen window id to the native capture API.
-    monkeypatch.setattr("localdive.overlay.pointer.exclude_from_capture", lambda widget: False)
+    monkeypatch.setattr("ydev_pilot.overlay.pointer.exclude_from_capture", lambda widget: False)
     raised: list[bool] = []
     monkeypatch.setattr(PointerLayer, "raise_", lambda self: raised.append(self.isVisible()))
     layer = PointerLayer(screens[0])
@@ -346,7 +346,7 @@ def test_ghost_paint_does_not_rebuild_its_polygon(
         builds += 1
         return real_polygon(*args)
 
-    monkeypatch.setattr("localdive.overlay.pointer.QPolygonF", counting_polygon)
+    monkeypatch.setattr("ydev_pilot.overlay.pointer.QPolygonF", counting_polygon)
     layer.repaint()
 
     assert builds == 0

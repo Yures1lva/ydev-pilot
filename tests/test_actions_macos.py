@@ -11,8 +11,8 @@ if sys.platform != "darwin":
 
 import Quartz
 
-import localdive.actions.macos as macos
-from localdive.actions.macos import MacBackend
+import ydev_pilot.actions.macos as macos
+from ydev_pilot.actions.macos import MacBackend
 
 COMMAND, SHIFT = Quartz.kCGEventFlagMaskCommand, Quartz.kCGEventFlagMaskShift
 FN = Quartz.kCGEventFlagMaskSecondaryFn

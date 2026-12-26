@@ -1,8 +1,8 @@
 mcpServers:
-  - name: localdive
+  - name: ydev-pilot
     command: uvx
     args:
       - --from
-      - localdive @ git+https://github.com/EschatiaLabs/localdive
-      - localdive
+      - ydev-pilot @ git+https://github.com/EschatiaLabs/localdive
+      - ydev-pilot
       - mcp

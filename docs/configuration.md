@@ -1,32 +1,32 @@
 # Configuration
 
-localdive reads TOML from the platform-specific user config directory. Print the exact path on your system:
+Ydev Pilot reads TOML from the platform-specific user config directory. Print the exact path on your system:
 
 ```sh
-localdive config path
+ydev-pilot config path
 ```
 
 Inspect the effective configuration after profile defaults and your overrides are merged:
 
 ```sh
-localdive config show
+ydev-pilot config show
 ```
 
-If the TOML is invalid or the profile is unknown, `localdive config show` prints the file path and the error on stderr and exits with status 1. The same message appears when `up`, `do`, `run`, `point`, `models pull voice` or `benchmark duplex --real` loads the file. Correct the file or run `localdive setup --yes` to write a new one.
+If the TOML is invalid or the profile is unknown, `ydev-pilot config show` prints the file path and the error on stderr and exits with status 1. The same message appears when `up`, `do`, `run`, `point`, `models pull voice` or `benchmark duplex --real` loads the file. Correct the file or run `ydev-pilot setup --yes` to write a new one.
 
 Create or edit the file with:
 
 ```sh
-localdive config edit
+ydev-pilot config edit
 ```
 
 The edit command uses `EDITOR`, splitting its value into a command and arguments. If unset, it uses `notepad` on Windows and `vi` elsewhere.
 
-With the desktop UI installed, open **Model settings** from the pill's menu button or the system-tray menu. The **Models** tab lets you choose a profile, models for the language, screen/game and decision roles, and the grounding adapter. The dialog lists models reported by each role's current local runtime and flags model tags it cannot find. The **Audio & Microphone** tab lets you pick input and output devices, test the microphone with a live level meter, and configure listening mode, barge-in, spoken replies, software AGC, input gain, VAD sensitivity and echo cancellation. **Save and check** saves the selection, then checks each configured model once and reports answer timing and memory placement without capturing or controlling the desktop. It is a quick diagnostic, not a task-success benchmark. Install a selected model in that runtime before using it; saved changes take effect after restarting localdive.
+With the desktop UI installed, open **Model settings** from the pill's menu button or the system-tray menu. The **Models** tab lets you choose a profile, models for the language, screen/game and decision roles, and the grounding adapter. The dialog lists models reported by each role's current local runtime and flags model tags it cannot find. The **Audio & Microphone** tab lets you pick input and output devices, test the microphone with a live level meter, and configure listening mode, barge-in, spoken replies, software AGC, input gain, VAD sensitivity and echo cancellation. **Save and check** saves the selection, then checks each configured model once and reports answer timing and memory placement without capturing or controlling the desktop. It is a quick diagnostic, not a task-success benchmark. Install a selected model in that runtime before using it; saved changes take effect after restarting Ydev Pilot.
 
 ## Example
 
-This example selects the balanced profile and shows its shipped model values. You can keep only the keys you want to override. Missing profile sections and values come from `src/localdive/models.toml` and `src/localdive/config.py`.
+This example selects the balanced profile and shows its shipped model values. You can keep only the keys you want to override. Missing profile sections and values come from `src/ydev_pilot/models.toml` and `src/ydev_pilot/config.py`.
 
 ```toml
 profile = "balanced"
@@ -91,14 +91,15 @@ stop = "escape escape"
 | `lookahead_steps` | Integer, `1` | Maximum actions the `llm` planner may return in one response. Each queued action runs after a fresh screenshot; `1` disables lookahead |
 | `act_min_confidence` | Float, `0.6` | Act at or above this decision probability; ask below it |
 | `max_side` | Integer, `1280` | Longest screenshot side sent to a model, in pixels |
-| `max_steps` | Integer, `25` | Maximum agent steps for `localdive do`, and for MCP `run_task` when the client omits `max_steps` |
-| `max_seconds` | Number, `0` | Seconds a task may run. No step starts after that, and the task ends with the code `limit` (exit code `8`). `0` sets no time limit. Applies to `localdive do` and `localdive run` when `--max-seconds` is not given, and to MCP `run_task` when the client omits `max_seconds` |
-| `max_actions` | Integer, `0` | Actions a task may do: clicks, typing, key presses, scrolling, dragging, and opening, switching or closing a window. The next one is refused, and the task ends with the code `limit` (exit code `8`). An action that fails counts too, typing and then pressing Enter are two, and waiting and pointing are free. Unlike `max_steps`, it also counts commands that run without a model. `0` sets no limit. Applies to `localdive do` and `localdive run` when `--max-actions` is not given, and to MCP `run_task` when the client omits `max_actions` |
+| `max_steps` | Integer, `25` | Maximum agent steps for `ydev-pilot do`, and for MCP `run_task` when the client omits `max_steps` |
+| `max_seconds` | Number, `0` | Seconds a task may run. No step starts after that, and the task ends with the code `limit` (exit code `8`). `0` sets no time limit. Applies to `ydev-pilot do` and `ydev-pilot run` when `--max-seconds` is not given, and to MCP `run_task` when the client omits `max_seconds` |
+| `max_actions` | Integer, `0` | Actions a task may do: clicks, typing, key presses, scrolling, dragging, and opening, switching or closing a window. The next one is refused, and the task ends with the code `limit` (exit code `8`). An action that fails counts too, typing and then pressing Enter are two, and waiting and pointing are free. Unlike `max_steps`, it also counts commands that run without a model. `0` sets no limit. Applies to `ydev-pilot do` and `ydev-pilot run` when `--max-actions` is not given, and to MCP `run_task` when the client omits `max_actions` |
 | `cursor_speed` | Float, `0.2` | Seconds the mouse pointer takes to its target. `0` moves it at once |
 | `monitor` | Integer, `0` | Display used for screenshots and grounding. `0` follows the display under the cursor; `1` to `N` pins that display |
 | `takeover` | Boolean, `true` | Pause the task automatically when you move the mouse and resume once still |
 | `a11y_actions` | String, `"auto"` | Direct accessibility control execution (`AT-SPI2` `DoAction`, `EditableText`, `Value` on Linux, always gated by pre-send visual occlusion checks, `SafetyPolicy` and post-action verification): `"auto"` (prefer on Wayland and fall back when pointer/keyboard input fails), `"always"` (try direct accessibility actions first everywhere with standard settle/proof waits and pointer/keyboard fallback), `"turbo"` (hybrid fast path: skip pointer glide and hover-settle on direct accessibility actions with immediate verification and automatic pointer/keyboard fallback for unsupported controls), or `"off"` |
 | `dry_run` | Boolean, `false` | Plan actions without sending mouse or keyboard input |
+| `approve_all` | Boolean, `true` | Ask before every action that touches the computer, risky or not. It wins over `allow_risky`, `--yolo` and `--allow-risky`. `false` asks only before risky actions. See [approve everything](safety.md#approve-everything) |
 | `allow_risky` | Boolean, `false` | Allow actions that would otherwise need confirmation |
 | `yolo` | Boolean, unset | Additional risk override used by the CLI and policy |
 | `action_log` | String, platform data path | Overrides the JSONL action log location |
@@ -108,7 +109,7 @@ stop = "escape escape"
 
 Use `allow_risky` for a persistent configuration choice. The CLI sets `yolo` for the current invocation when you pass `--yolo`. Both are false by default. See [safety](safety.md) before enabling either one.
 
-The default action log is `actions.jsonl` below the `localdive` directory in the platformdirs user data directory. It stays on your machine.
+The default action log is `actions.jsonl` below the `ydev-pilot` directory in the platformdirs user data directory. It stays on your machine.
 
 ## Duplex keys
 
@@ -131,7 +132,7 @@ The default action log is `actions.jsonl` below the `localdive` directory in the
 | `reply.voice_name` | String, model default | Optional TTS speaker name |
 | `reply.output_device` | String or integer, `""` (system default) | PortAudio output device name or index; empty uses the system default speaker |
 
-The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these values for one process. `--no-voice` disables both speech output and microphone input unless `--listen` is given; text replies remain enabled. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
+The CLI flags `ydev-pilot up --listen`, `--voice` and `--no-voice` override these values for one process. `--no-voice` disables both speech output and microphone input unless `--listen` is given; text replies remain enabled. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
 
 ## Decider keys
 
@@ -168,8 +169,8 @@ The `brain` section configures the language client. With the default decision pl
 | `brain.context` | Integer, `8192` | Requested context window in tokens |
 | `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the language client |
 | `brain.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
-| `brain.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`; masked in `config show`, provider errors and `localdive logs`). It is read from the file but dropped when the configuration is re-saved, so prefer `api_key_env` |
-| `brain.api_key_env` | String, unset | Environment variable name holding the Bearer token (preferred over storing `api_key` in TOML; also masked in provider errors and `localdive logs`) |
+| `brain.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`; masked in `config show`, provider errors and `ydev-pilot logs`). It is read from the file but dropped when the configuration is re-saved, so prefer `api_key_env` |
+| `brain.api_key_env` | String, unset | Environment variable name holding the Bearer token (preferred over storing `api_key` in TOML; also masked in provider errors and `ydev-pilot logs`) |
 | `brain.prefer_ipv4` | Boolean, `false` | Bind outbound HTTP sockets to IPv4 (`0.0.0.0`) to avoid IPv6 connect-timeout stalls on dual-stack hosts with unreachable AAAA records |
 | `brain.timeout` | Float, `60.0` | Request timeout in seconds |
 
@@ -194,7 +195,7 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm`, `vllm` and
 
 See [models](models.md) for a custom server example. The runtime API can also reuse the brain with `generic-json` when it receives an empty eyes mapping directly.
 
-The context window is the maximum token budget for one model request, not long-term memory. These are localdive's requested defaults; the model and runtime must also support the requested size, and larger contexts use more memory.
+The context window is the maximum token budget for one model request, not long-term memory. These are Ydev Pilot's requested defaults; the model and runtime must also support the requested size, and larger contexts use more memory.
 
 Ollama's global context setting does not replace these request-specific values. To use 4K for every role, set `context = 4096` in the relevant `[brain]`, `[eyes]` and `[decider]` sections. The settings quick check uses the saved per-role values.
 
@@ -204,7 +205,7 @@ The `verified` key appears inside `brain`, `eyes`, `stt` and `tts` in shipped pr
 
 ## Voice keys
 
-With the default `sherpa-onnx` engine, localdive resolves speech models from `language`, `listen.model`, `reply.model`, and `reply.voice_name`.
+With the default `sherpa-onnx` engine, Ydev Pilot resolves speech models from `language`, `listen.model`, `reply.model`, and `reply.voice_name`.
 
 | Key | Type and default | Meaning |
 |---|---|---|

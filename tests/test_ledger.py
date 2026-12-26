@@ -9,15 +9,15 @@ import numpy as np
 import pytest
 
 from fake_desktop import Clock, Control, Desktop, Pane
-from localdive import api, ledger
-from localdive.agent.commands import parse
-from localdive.agent.decision import DecisionLoop
-from localdive.agent.executor import Executor
-from localdive.decide.types import Decision, FieldResult
-from localdive.ledger import STAGES, Ledger, Origin
-from localdive.providers.ollama import OllamaBrain
-from localdive.providers.openai_compat import OpenAICompatBrain
-from localdive.voice.listener import Sentences
+from ydev_pilot import api, ledger
+from ydev_pilot.agent.commands import parse
+from ydev_pilot.agent.decision import DecisionLoop
+from ydev_pilot.agent.executor import Executor
+from ydev_pilot.decide.types import Decision, FieldResult
+from ydev_pilot.ledger import STAGES, Ledger, Origin
+from ydev_pilot.providers.ollama import OllamaBrain
+from ydev_pilot.providers.openai_compat import OpenAICompatBrain
+from ydev_pilot.voice.listener import Sentences
 
 LOADED = {"models": [{"name": "m:latest", "context_length": 8192}]}
 
@@ -156,7 +156,7 @@ def test_spans_of_other_threads_join_the_task(tmp_path: Path) -> None:
 def test_model_timing_from_a_call_under_the_kill_switch_reaches_the_open_span(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdive.safety.killswitch import KillSwitch
+    from ydev_pilot.safety.killswitch import KillSwitch
 
     led, _, path = made(tmp_path)
     monkeypatch.setattr(ledger, "default", led)
@@ -179,7 +179,7 @@ def test_model_timing_from_a_call_under_the_kill_switch_reaches_the_open_span(
 def test_a_span_opened_under_the_kill_switch_does_not_stay_open_for_the_caller(
     tmp_path: Path,
 ) -> None:
-    from localdive.safety.killswitch import KillSwitch
+    from ydev_pilot.safety.killswitch import KillSwitch
 
     led, _, path = made(tmp_path)
 
@@ -259,7 +259,7 @@ def test_action_log_false_means_no_file_and_the_spans_stay_in_memory(
 
 
 def test_the_flag_is_on_by_default() -> None:
-    from localdive.config import _DEFAULTS
+    from ydev_pilot.config import _DEFAULTS
 
     assert _DEFAULTS["ledger"] is True
 
@@ -355,8 +355,8 @@ def test_action_records_carry_the_version(tmp_path: Path) -> None:
 def test_the_records_of_the_decision_and_llm_loops_carry_the_version_and_kind(
     tmp_path: Path,
 ) -> None:
-    from localdive.agent.decision import ActionOption
-    from localdive.agent.loop import AgentLoop
+    from ydev_pilot.agent.decision import ActionOption
+    from ydev_pilot.agent.loop import AgentLoop
 
     path = tmp_path / "actions.jsonl"
     desktop = Desktop(Pane(1, "A"), tree=False)
@@ -576,7 +576,7 @@ def test_the_end_of_a_sentence_leaves_the_voice_timing(monkeypatch: pytest.Monke
     led = Ledger(clock=Ticks(500.0))
     monkeypatch.setattr(ledger, "default", led)
     clock = Ticks(500.0)
-    monkeypatch.setattr("localdive.voice.listener.time.monotonic", clock)
+    monkeypatch.setattr("ydev_pilot.voice.listener.time.monotonic", clock)
 
     class Utterance:
         def feed(self, samples: np.ndarray) -> str:
@@ -618,7 +618,7 @@ def test_the_voice_clock_starts_at_the_end_of_the_speech_and_not_after_stt(
     clock = Ticks(500.0)
     led = Ledger(clock=clock)
     monkeypatch.setattr(ledger, "default", led)
-    monkeypatch.setattr("localdive.voice.listener.time.monotonic", clock)
+    monkeypatch.setattr("ydev_pilot.voice.listener.time.monotonic", clock)
     block = 512
     stt = 0.4
     spoken_until: list[float] = []
@@ -689,7 +689,7 @@ def test_an_old_transcript_is_not_taken_for_a_new_request() -> None:
 def test_a_request_of_the_session_gets_its_clock_zero_from_the_speech(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdive.session.duplex import DuplexSession
+    from ydev_pilot.session.duplex import DuplexSession
 
     led, clock, path = made(tmp_path)
     monkeypatch.setattr(ledger, "default", led)
@@ -730,7 +730,7 @@ def test_a_request_of_the_session_gets_its_clock_zero_from_the_speech(
 def test_input_that_a_loop_sends_itself_is_timed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planner: str
 ) -> None:
-    from localdive.agent.loop import AgentLoop
+    from ydev_pilot.agent.loop import AgentLoop
 
     led, _, path = made(tmp_path)
     monkeypatch.setattr(ledger, "default", led)

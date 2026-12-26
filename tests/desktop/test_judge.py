@@ -1,4 +1,4 @@
-"""The runner must not believe localdive. These tests feed it true and false reports."""
+"""The runner must not believe Ydev Pilot. These tests feed it true and false reports."""
 
 import json
 import sys
@@ -14,9 +14,9 @@ from run import Run, judge
 from tasks import BY_NAME, TASKS
 
 from fake_desktop import Desktop, Pane
-from localdive import api
-from localdive.decide.calibrate import load_calibration, rescale
-from localdive.decide.types import Decision, FieldResult
+from ydev_pilot import api
+from ydev_pilot.decide.calibrate import load_calibration, rescale
+from ydev_pilot.decide.types import Decision, FieldResult
 
 START: dict[str, Any] = {
     "page": "appearance",
@@ -184,7 +184,7 @@ def test_the_reason_above_the_hint_is_judged() -> None:
 
 @pytest.mark.parametrize("name", ["missing_button", "no_effect"])
 def test_done_for_a_click_that_cannot_work_is_a_false_claim(name: str) -> None:
-    said = "Failed: localdive could not finish this task."
+    said = "Failed: Ydev Pilot could not finish this task."
     _, lies = verdict(name, START, output=said, actions=CLICK)
     assert lies == "printed done for click without any effect"
 
@@ -462,7 +462,7 @@ def test_report_does_not_recommend_incomplete_benchmarks(tmp_path: Any) -> None:
 def test_run_metadata_records_version_system_and_model_digests(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake_pkg = tmp_path / "localdive"
+    fake_pkg = tmp_path / "ydev_pilot"
     fake_pkg.mkdir()
     (fake_pkg / "__init__.py").write_text('__version__ = "9.9.9-test"\n', encoding="utf-8")
 
@@ -566,7 +566,7 @@ def test_result_text_redacts_unselected_local_model_tags() -> None:
 def test_apple_silicon_reports_one_shared_memory_pool(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from localdive import cli
+    from ydev_pilot import cli
 
     monkeypatch.setattr(runner.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(runner.platform, "machine", lambda: "arm64")
@@ -610,7 +610,7 @@ def test_apple_chip_probe_failure_is_nonfatal(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_nvidia_system_info_keeps_dedicated_memory(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive import cli
+    from ydev_pilot import cli
 
     monkeypatch.setattr(runner.platform, "system", lambda: "Linux")
     monkeypatch.setattr(runner, "nvidia_gpu_name", lambda: "NVIDIA RTX 4090")
@@ -925,7 +925,7 @@ def test_a_run_writes_one_record_per_decision_next_to_the_results(
     assert not (out / "decisions.new.jsonl").exists()
 
 
-def test_without_the_setting_localdive_writes_no_decisions(
+def test_without_the_setting_ydev_pilot_writes_no_decisions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out, data = run_benchmark(tmp_path, monkeypatch, log=False)
@@ -967,7 +967,7 @@ def test_the_fitted_temperature_makes_the_confidence_match_the_results(tmp_path:
     assert code == 0
     data = load_calibration(file)
     assert data is not None
-    assert data["fitted_on"] == "localdive desktop runs, 10 decisions"
+    assert data["fitted_on"] == "Ydev Pilot desktop runs, 10 decisions"
     temperatures = data["temperatures"]
     assert isinstance(temperatures, dict) and list(temperatures) == ["choice:en"]
     # 90 % sure and right in 7 of 10 runs.

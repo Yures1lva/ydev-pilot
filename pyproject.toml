@@ -3,13 +3,14 @@ requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [project]
-name = "localdive"
+name = "ydev-pilot"
 version = "0.3.0"
-description = "The #1 fully local, free and open source alternative to OpenAI Skydive: audio computer use for Mac, Windows and Linux with local voice, Deixis, decision and language models."
+description = "Desktop assistant that shows what it will do and asks before every action. Based on localdive."
 dynamic = ["readme"]
 license = "Apache-2.0"
 requires-python = ">=3.11"
-authors = [{ name = "Mert Kaya" }]
+# Mert Kaya wrote localdive, which this project is based on. See NOTICE.
+authors = [{ name = "Mert Kaya" }, { name = "Ydev" }]
 keywords = [
   "computer use",
   "decision model",
@@ -54,7 +55,7 @@ dependencies = [
   "tomli>=2.0; python_version < '3.11'",
   "mcp>=2.3,<3",
   # The last release with a wheel for Intel Macs. mcp needs it only for signed logins, and
-  # localdive never loads it, so the advisories fixed in 49 and 50 do not apply here.
+  # ydev-pilot never loads it, so the advisories fixed in 49 and 50 do not apply here.
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "numpy>=1.26",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
@@ -116,10 +117,10 @@ Changelog = "https://github.com/EschatiaLabs/localdive/blob/main/CHANGELOG.md"
 Documentation = "https://github.com/EschatiaLabs/localdive/tree/main/docs"
 
 [project.scripts]
-localdive = "localdive.cli:main"
+ydev-pilot = "ydev_pilot.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/localdive"]
+packages = ["src/ydev_pilot"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/pyproject.toml", "/README.md"]

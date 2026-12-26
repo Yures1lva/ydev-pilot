@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from localdive.benchmark.records import (
+from ydev_pilot.benchmark.records import (
     RecordError,
     checksum,
     detect_hardware,
@@ -16,7 +16,7 @@ from localdive.benchmark.records import (
     verify,
     write_record,
 )
-from localdive.cli import app
+from ydev_pilot.cli import app
 
 HARDWARE = {
     "os": "TestOS 1",
@@ -276,7 +276,7 @@ def test_docs_do_not_claim_the_checksum_proves_a_record_was_not_edited() -> None
     root = Path(__file__).parent.parent
     texts = [
         (root / "docs" / "benchmark.md").read_text(encoding="utf-8"),
-        (root / "src" / "localdive" / "benchmark" / "records.py").read_text(encoding="utf-8"),
+        (root / "src" / "ydev_pilot" / "benchmark" / "records.py").read_text(encoding="utf-8"),
     ]
     for text in texts:
         assert "was not edited after it was written" not in text
@@ -386,7 +386,7 @@ MATCHING = {"a": "practice", "b": "practice", "c": "heldout", "d": "heldout"}
 
 
 def test_verify_against_the_job_set_accepts_matching_splits(tmp_path: Path) -> None:
-    from localdive.benchmark.jobs import load_jobset
+    from ydev_pilot.benchmark.jobs import load_jobset
 
     folder, sha = jobset_dir(tmp_path, MATCHING)
     path = written(tmp_path, jobset_sha256=sha)
@@ -406,7 +406,7 @@ def test_verify_against_the_job_set_accepts_matching_splits(tmp_path: Path) -> N
 def test_verify_against_the_job_set_rejects_a_wrong_split_or_set(
     tmp_path: Path, splits: dict[str, str], use_set_sha: bool, message: str
 ) -> None:
-    from localdive.benchmark.jobs import load_jobset
+    from ydev_pilot.benchmark.jobs import load_jobset
 
     folder, sha = jobset_dir(tmp_path, splits)
     path = written(tmp_path, jobset_sha256=sha if use_set_sha else "e" * 64)

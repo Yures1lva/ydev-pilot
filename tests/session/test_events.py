@@ -1,7 +1,7 @@
 import asyncio
 import time
 
-from localdive.session.events import Event, EventBus
+from ydev_pilot.session.events import Event, EventBus
 
 
 def test_event_uses_monotonic_time_and_subscribers_receive_every_event() -> None:

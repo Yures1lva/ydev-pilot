@@ -1,13 +1,13 @@
 """Render the README banner from docs/brand/banner/banner.html.
 
-Writes a light banner to docs/brand/png/localdive-banner.png and a dark banner
-to docs/brand/png/localdive-banner-dark.png. The README picks one with a
+Writes a light banner to docs/brand/png/ydev-pilot-banner.png and a dark banner
+to docs/brand/png/ydev-pilot-banner-dark.png. The README picks one with a
 <picture> element.
 
 Usage: python scripts/render_banner.py [--font-dir DIR]
 
 Needs Playwright with Chromium, or Google Chrome on PATH. Fonts default to the
-localdive site checkout, which is read only and never modified.
+Ydev Pilot site checkout, which is read only and never modified.
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_FONT_DIR = Path.home() / "projects" / "localdive-web" / "src" / "assets" / "fonts"
+DEFAULT_FONT_DIR = Path.home() / "projects" / "ydev-pilot-web" / "src" / "assets" / "fonts"
 
 PALETTES = {
     "light": {
-        "logo": "docs/brand/svg/localdive-logo-on-light.svg",
-        "out": "docs/brand/png/localdive-banner.png",
+        "logo": "docs/brand/svg/ydev-pilot-logo-on-light.svg",
+        "out": "docs/brand/png/ydev-pilot-banner.png",
         "vars": {
             "bg": "#F2F5F0",
             "ink": "#14231E",
@@ -38,8 +38,8 @@ PALETTES = {
         },
     },
     "dark": {
-        "logo": "docs/brand/svg/localdive-logo-on-dark.svg",
-        "out": "docs/brand/png/localdive-banner-dark.png",
+        "logo": "docs/brand/svg/ydev-pilot-logo-on-dark.svg",
+        "out": "docs/brand/png/ydev-pilot-banner-dark.png",
         "vars": {
             "bg": "#101915",
             "ink": "#EDF3EE",

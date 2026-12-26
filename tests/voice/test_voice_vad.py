@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from localdive.voice import vad as vad_module
-from localdive.voice.vad import SpeechDetector, VadError
+from ydev_pilot.voice import vad as vad_module
+from ydev_pilot.voice.vad import SpeechDetector, VadError
 
 
 class FakeVadModel:

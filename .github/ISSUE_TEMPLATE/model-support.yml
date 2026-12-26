@@ -1,5 +1,5 @@
 name: Model support
-description: Ask for a model or runtime to work with localdive.
+description: Ask for a model or runtime to work with Ydev Pilot.
 title: "[model]: "
 labels: ["model support"]
 body:
@@ -35,7 +35,7 @@ body:
   - type: textarea
     id: role
     attributes:
-      label: What it should do in localdive
+      label: What it should do in Ydev Pilot
       description: Brain, eyes (grounding), speech to text, text to speech, or several roles.
     validations:
       required: true

@@ -6,10 +6,10 @@ import time
 import pytest
 from PIL import Image
 
-from localdive.actions.input import PynputActuator
-from localdive.agent.loop import AgentLoop
-from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.windows import Window
+from ydev_pilot.actions.input import PynputActuator
+from ydev_pilot.agent.loop import AgentLoop
+from ydev_pilot.interfaces import BrainReply, Point, Shot
+from ydev_pilot.perception.windows import Window
 
 pytestmark = [
     pytest.mark.integration,
@@ -68,7 +68,7 @@ def test_real_pynput_click_fires_ok_button() -> None:
     root = tkinter.Tk()
     fired: list[str] = []
     try:
-        root.title("localdive integration")
+        root.title("Ydev Pilot integration")
         root.geometry("300x200+100+100")
         root.attributes("-topmost", True)
         frame = tkinter.Frame(root)

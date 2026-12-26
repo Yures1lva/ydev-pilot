@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from localdive import api
-from localdive.config import profile_config
-from localdive.events import EventBus
-from localdive.safety.killswitch import KillSwitch, PausedError
-from localdive.safety.takeover import TakeoverWatcher
+from ydev_pilot import api
+from ydev_pilot.config import profile_config
+from ydev_pilot.events import EventBus
+from ydev_pilot.safety.killswitch import KillSwitch, PausedError
+from ydev_pilot.safety.takeover import TakeoverWatcher
 
 
 class FakeClock:

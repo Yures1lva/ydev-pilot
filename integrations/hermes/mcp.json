@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "localdive": {"type": "stdio", "command": "localdive", "args": ["mcp"]}
+    "ydev-pilot": {"type": "stdio", "command": "ydev-pilot", "args": ["mcp"]}
   }
 }

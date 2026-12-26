@@ -8,10 +8,10 @@ import pytest
 import tomllib
 from typer.testing import CliRunner
 
-from localdive import cli, report
-from localdive import config as config_module
-from localdive.config import hosted_config, redact_secrets, require_hosted_consent
-from localdive.providers import OpenAICompatBrain, ProviderError, make_brain
+from ydev_pilot import cli, report
+from ydev_pilot import config as config_module
+from ydev_pilot.config import hosted_config, redact_secrets, require_hosted_consent
+from ydev_pilot.providers import OpenAICompatBrain, ProviderError, make_brain
 
 
 def test_hosted_setup_writes_variable_name_without_key(
@@ -152,7 +152,7 @@ def test_config_show_and_do_banner_do_not_print_key(monkeypatch: pytest.MonkeyPa
     assert run.exit_code == 0, run.output
     assert run.output.splitlines()[0] == (
         "hosted test mode: screen captures go to router.huggingface.co; "
-        "the aim of localdive is fully local"
+        "the aim of Ydev Pilot is fully local"
     )
     assert secret not in run.output
 
@@ -162,13 +162,13 @@ def test_consent_gate_accepts_saved_or_environment_consent(
 ) -> None:
     config = hosted_config("hf")
     config.pop("hosted_consent")
-    monkeypatch.delenv("LOCALDIVE_HOSTED_CONSENT", raising=False)
+    monkeypatch.delenv("YDEV_PILOT_HOSTED_CONSENT", raising=False)
 
-    with pytest.raises(ValueError, match="LOCALDIVE_HOSTED_CONSENT=1") as error:
+    with pytest.raises(ValueError, match="YDEV_PILOT_HOSTED_CONSENT=1") as error:
         require_hosted_consent(config)
     assert "\n" not in str(error.value)
 
-    monkeypatch.setenv("LOCALDIVE_HOSTED_CONSENT", "1")
+    monkeypatch.setenv("YDEV_PILOT_HOSTED_CONSENT", "1")
     require_hosted_consent(config)
     require_hosted_consent({**config, "hosted_consent": True})
 

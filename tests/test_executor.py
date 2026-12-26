@@ -12,14 +12,14 @@ from typing import Any
 import pytest
 
 from fake_desktop import Clock, Control, Desktop, Monitor, Pane
-from localdive.a11y.types import Element, Snapshot
-from localdive.agent.commands import Command, parse
-from localdive.agent.executor import _FIELD, _SWITCH, _VALUE, Executor, StepResult
-from localdive.agent.instant import carry_out
-from localdive.agent.result import AgentResult, ConfirmationUnavailable
-from localdive.interfaces import Bar, BrainReply, ModelError, Point
-from localdive.safety.killswitch import KillSwitch, StoppedError
-from localdive.safety.policy import SafetyPolicy
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.agent.commands import Command, parse
+from ydev_pilot.agent.executor import _FIELD, _SWITCH, _VALUE, Executor, StepResult
+from ydev_pilot.agent.instant import carry_out
+from ydev_pilot.agent.result import AgentResult, ConfirmationUnavailable
+from ydev_pilot.interfaces import Bar, BrainReply, ModelError, Point
+from ydev_pilot.safety.killswitch import KillSwitch, StoppedError
+from ydev_pilot.safety.policy import SafetyPolicy
 
 
 class Seer:
@@ -86,7 +86,7 @@ class Bench:
         return executor
 
     def say(self, request: str, *, show: bool = False) -> AgentResult:
-        """What 'localdive do' does with a request that the parser understands."""
+        """What 'ydev-pilot do' does with a request that the parser understands."""
         commands = parse(request)
         assert commands, request
         return carry_out(commands, self.executor(), show=show)
@@ -570,8 +570,8 @@ def test_no_effect_in_an_elevated_app_names_the_administrator_rights(bench: Any)
     assert (result.ok, result.code) == (False, "unverified")
     assert result.summary == "I clicked Back in Practice App, but nothing changed on the screen."
     assert result.reason == (
-        "Practice runs with administrator rights and localdive does not, "
-        "so Windows ignores the input localdive sends it."
+        "Practice runs with administrator rights and Ydev Pilot does not, "
+        "so Windows ignores the input Ydev Pilot sends it."
     )
     assert "Run as administrator" in result.fix
     assert "run Practice without administrator rights" in result.fix
@@ -849,7 +849,7 @@ def test_a_window_that_stays_on_top_is_named(bench: Any) -> None:
     assert desk.desktop.input() == []
 
 
-def test_the_terminal_that_started_localdive_gets_no_text(bench: Any) -> None:
+def test_the_terminal_that_started_ydev_pilot_gets_no_text(bench: Any) -> None:
     terminal = Pane(5, "bash", launcher=True)
     desk = bench(terminal)
 
@@ -1187,7 +1187,7 @@ def test_eyes_ignore_a_disabled_container_over_a_drawn_button(bench: Any) -> Non
 
 def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> None:
     pane = Pane(1, "Web page", app="Chrome")
-    localdive = Pane(2, "localdive", (700, 500, 60, 40), own=True)
+    own_window = Pane(2, "ydev-pilot", (700, 500, 60, 40), own=True)
     subscribed: list[bool] = []
 
     def subscribe() -> None:
@@ -1195,7 +1195,7 @@ def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> N
         pane.typed = "subscribed"
 
     pane.button("Subscribe", subscribe)
-    desk = bench(pane, localdive)
+    desk = bench(pane, own_window)
     desk.desktop.snapshot = lambda *args, **kwargs: Snapshot(
         "Chrome",
         "Web page",
@@ -1207,11 +1207,11 @@ def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> N
 
     def lose_focus(*args: Any, **kwargs: Any) -> Any:
         point = locate(*args, **kwargs)
-        desk.desktop.raise_(localdive)
+        desk.desktop.raise_(own_window)
         return point
 
     def click_after_focus(x: int, y: int, button: str = "left", double: bool = False) -> None:
-        if desk.desktop.active is localdive:
+        if desk.desktop.active is own_window:
             desk.desktop.raise_(pane)
             return
         click(x, y, button, double)
@@ -1851,13 +1851,13 @@ def test_missing_permission_is_for_the_user(bench: Any) -> None:
     desk = bench(practice())
 
     def refuse(*_: Any) -> None:
-        raise PermissionError("macOS does not let localdive use the mouse. Allow it in Settings.")
+        raise PermissionError("macOS does not let Ydev Pilot use the mouse. Allow it in Settings.")
 
     desk.desktop.move = refuse
     result = desk.say("Click Settings")
 
     assert (result.ok, result.code) == (False, "needs_user")
-    assert result.summary == "macOS does not let localdive use the mouse. Allow it in Settings."
+    assert result.summary == "macOS does not let Ydev Pilot use the mouse. Allow it in Settings."
 
 
 def test_events_and_the_log_without_the_text(bench: Any) -> None:
@@ -1882,11 +1882,11 @@ def test_events_and_the_log_without_the_text(bench: Any) -> None:
 def test_changed_view_crops_to_compact_dirty_region_and_falls_back_on_large_changes() -> None:
     from PIL import Image, ImageDraw
 
-    from localdive.a11y.types import Snapshot
-    from localdive.agent.executor import _changed_view
-    from localdive.agent.scene import Scene
-    from localdive.interfaces import Shot
-    from localdive.perception.windows import Window
+    from ydev_pilot.a11y.types import Snapshot
+    from ydev_pilot.agent.executor import _changed_view
+    from ydev_pilot.agent.scene import Scene
+    from ydev_pilot.interfaces import Shot
+    from ydev_pilot.perception.windows import Window
 
     win = Window(1, title="Editor", app="editor", box=(0, 0, 1200, 800), focused=True)
     snap = Snapshot(source="test", app="editor", window="Editor", elements=())
@@ -1910,10 +1910,10 @@ def test_changed_view_crops_to_compact_dirty_region_and_falls_back_on_large_chan
 def test_finder_records_compact_dirty_change_and_drops_stale_context(bench: Any) -> None:
     from PIL import Image, ImageDraw
 
-    from localdive.a11y.types import Snapshot
-    from localdive.agent.scene import Scene
-    from localdive.interfaces import Shot
-    from localdive.perception.windows import Window
+    from ydev_pilot.a11y.types import Snapshot
+    from ydev_pilot.agent.scene import Scene
+    from ydev_pilot.interfaces import Shot
+    from ydev_pilot.perception.windows import Window
 
     desk = bench(practice())
     finder = desk.executor().finder
@@ -1975,7 +1975,7 @@ def test_clicking_at_a_bare_coordinate_asks_first(bench: Any) -> None:
 
     assert (result.ok, result.code) == (False, "declined")
     assert desk.questions == [
-        'Click "200,150" in Downloads? This clicks a place localdive could not identify.'
+        'Click "200,150" in Downloads? This clicks a place Ydev Pilot could not identify.'
     ]
 
 
@@ -1984,7 +1984,7 @@ def test_clicking_at_a_bare_coordinate_asks_first(bench: Any) -> None:
     [
         ((0, 0, 800, 640), (0, 560, 800, 80), True),
         ((0, 0, 800, 640), (0, 0, 800, 640), False),
-        # Another window of localdive, such as its settings, takes the click.
+        # Another window of Ydev Pilot, such as its settings, takes the click.
         ((500, 500, 300, 100), (500, 500, 300, 100), False),
     ],
     ids=["see-through part", "visible part", "other window"],
@@ -1998,13 +1998,13 @@ def test_the_bar_blocks_only_the_clicks_it_takes(
     executor.finder.bar = lambda: Bar(window, (part,))
     scene = executor.finder.look()
     spot = executor.finder.named("Back", scene)
-    desk.desktop.panes.insert(0, Pane(9, "localdive", (0, 0, 800, 640), own=True))
+    desk.desktop.panes.insert(0, Pane(9, "ydev-pilot", (0, 0, 800, 640), own=True))
     desk.desktop.raise_ = lambda pane: None
 
     if clicked:
         assert executor.finder.window_at(spot.place).title == pane.title
     else:
-        assert executor.finder.window_at(spot.place).title == "localdive"
+        assert executor.finder.window_at(spot.place).title == "ydev-pilot"
 
 
 class _DirectA11yAdapter:

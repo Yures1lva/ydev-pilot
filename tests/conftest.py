@@ -21,28 +21,28 @@ def _run_log_outside_the_home_folder(tmp_path_factory: pytest.TempPathFactory) -
     """Every task writes a log of its run. A test must not overwrite the one of the user."""
     path = tmp_path_factory.mktemp("log") / "last-run.log"
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("localdive.report.log_path", lambda: path)
+        patch.setattr("ydev_pilot.report.log_path", lambda: path)
         yield
 
 
 _USER_FOLDERS = (
-    ("localdive.api", "user_data_dir", "data", str),
-    ("localdive.config", "user_config_dir", "config", str),
-    ("localdive.history", "user_data_dir", "data", str),
-    ("localdive.hotkeys", "user_data_dir", "data", str),
-    ("localdive.report", "user_data_dir", "data", str),
-    ("localdive.safety.question", "user_runtime_dir", "runtime", str),
-    ("localdive.session.instance", "user_state_path", "state", Path),
-    ("localdive.voice.models", "user_cache_dir", "cache", str),
+    ("ydev_pilot.api", "user_data_dir", "data", str),
+    ("ydev_pilot.config", "user_config_dir", "config", str),
+    ("ydev_pilot.history", "user_data_dir", "data", str),
+    ("ydev_pilot.hotkeys", "user_data_dir", "data", str),
+    ("ydev_pilot.report", "user_data_dir", "data", str),
+    ("ydev_pilot.safety.question", "user_runtime_dir", "runtime", str),
+    ("ydev_pilot.session.instance", "user_state_path", "state", Path),
+    ("ydev_pilot.voice.models", "user_cache_dir", "cache", str),
 )
 
 
 @pytest.fixture(autouse=True)
 def _user_folders_of_the_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every folder localdive keeps for the user lies in the folder of the test, on every system.
+    """Every folder Ydev Pilot keeps for the user lies in the folder of the test, on every system.
 
     The environment does not reach platformdirs on Windows, so this replaces the functions that
-    localdive imported from it, each with the kind of result it gives. A test that sets its own
+    Ydev Pilot imported from it, each with the kind of result it gives. A test that sets its own
     path replaces one of them once more.
     """
     home = tmp_path / "home"
@@ -58,7 +58,7 @@ def _user_folders_of_the_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 _REAL_DESKTOP_NOTE = (
     "This test reached the real desktop of this machine. Give it a fake screen and a fake "
-    "window source instead. The desktop tests opt in with LOCALDIVE_DESKTOP=1, and the "
+    "window source instead. The desktop tests opt in with YDEV_PILOT_DESKTOP=1, and the "
     "integration job runs tests/integration against a real X server."
 )
 
@@ -89,12 +89,12 @@ def _blocked_input(*_: object, **__: object) -> None:
 def _no_real_desktop(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """A test that reaches the real windows, screen capture, mouse or keyboard fails at once.
 
-    Only the desktop tests may do that, and they are selected instead: with LOCALDIVE_DESKTOP=1,
+    Only the desktop tests may do that, and they are selected instead: with YDEV_PILOT_DESKTOP=1,
     or under tests/integration where the x11 job runs them against a real X server.
     """
-    if os.environ.get("LOCALDIVE_DESKTOP") == "1" or "integration" in request.node.path.parts:
+    if os.environ.get("YDEV_PILOT_DESKTOP") == "1" or "integration" in request.node.path.parts:
         return
-    monkeypatch.setattr("localdive.perception.windows._platform_windows", _BlockedWindows)
+    monkeypatch.setattr("ydev_pilot.perception.windows._platform_windows", _BlockedWindows)
     monkeypatch.setattr(mss, "mss", _blocked_screen)
     monkeypatch.setattr(mss, "MSS", _blocked_screen)
-    monkeypatch.setattr("localdive.actions.input.make_backend", _blocked_input)
+    monkeypatch.setattr("ydev_pilot.actions.input.make_backend", _blocked_input)

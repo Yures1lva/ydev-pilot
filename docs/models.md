@@ -1,6 +1,6 @@
 # Models
 
-localdive gives your Mac, Windows or Linux computer audio computer use on your own machine. You talk, it listens, looks at the screen, clicks and types, and talks back.
+Ydev Pilot gives your Mac, Windows or Linux computer audio computer use on your own machine. You talk, it listens, looks at the screen, clicks and types, and talks back.
 
 Four local parts are swappable, and you can use any subset:
 
@@ -13,7 +13,7 @@ Use all four as a voice assistant that works your computer, or run only the clic
 
 ## Hardware profiles
 
-The tags below come directly from `src/localdive/models.toml`.
+The tags below come directly from `src/ydev_pilot/models.toml`.
 
 | Profile | Hardware guide | Brain | Default decider | Brain vision | Eyes | Adapter |
 |---|---|---|---|---|---|---|
@@ -35,44 +35,44 @@ The same memory tiers exist for LM Studio and for mlx-vlm on Apple Silicon. Each
 | `mlx-balanced` | Apple Silicon with 16 GB RAM | mlx-vlm | `mlx-community/Qwen3.5-4B-MLX-4bit` | `mlx-community/Holo-3.1-4B-4bit` | `holo` |
 | `mlx-max` | Apple Silicon with 32 GB RAM | mlx-vlm | `mlx-community/Qwen3.5-27B-4bit` | `mlx-community/Holo-3.1-4B-4bit` | `holo` |
 
-`models pull` cannot download for these runtimes. Download and load the models in LM Studio, or let mlx-vlm fetch them from Hugging Face into its cache. `localdive models pull lmstudio-balanced` then saves the profile, and when a model is missing it names the ones to load. See the [LM Studio](../integrations/presets/lm-studio.md) and [MLX](../integrations/presets/mlx.md) guides.
+`models pull` cannot download for these runtimes. Download and load the models in LM Studio, or let mlx-vlm fetch them from Hugging Face into its cache. `ydev-pilot models pull lmstudio-balanced` then saves the profile, and when a model is missing it names the ones to load. See the [LM Studio](../integrations/presets/lm-studio.md) and [MLX](../integrations/presets/mlx.md) guides.
 
 List the profiles before downloading anything:
 
 ```sh
-localdive models list
+ydev-pilot models list
 ```
 
 Pull both Ollama models and select a profile in one step:
 
 ```sh
-localdive models pull balanced
+ydev-pilot models pull balanced
 ```
 
-`localdive setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. It asks `nvidia-smi` for the GPU size, and without it reads the display driver: the registry on Windows and the amdgpu driver on Linux. `localdive setup --yes` approves the displayed pulls and saves the recommendation.
+`ydev-pilot setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. It asks `nvidia-smi` for the GPU size, and without it reads the display driver: the registry on Windows and the amdgpu driver on Linux. `ydev-pilot setup --yes` approves the displayed pulls and saves the recommendation.
 
 ## Select and check models
 
-Open **Model settings** from the menu button on the floating pill or the system tray. Select a hardware profile, then choose the language, screen/game and decision models and the grounding adapter. **Save and check** saves the selection and runs one local check per model. The report includes each model's load and answer time and, when all checks pass, whether the selected Ollama models stay in memory together. The check does not capture the screen or move the mouse; it is a quick model diagnostic, not a desktop-task benchmark. Restart localdive to apply the selected models to the running session.
+Open **Model settings** from the menu button on the floating pill or the system tray. Select a hardware profile, then choose the language, screen/game and decision models and the grounding adapter. **Save and check** saves the selection and runs one local check per model. The report includes each model's load and answer time and, when all checks pass, whether the selected Ollama models stay in memory together. The check does not capture the screen or move the mouse; it is a quick model diagnostic, not a desktop-task benchmark. Restart Ydev Pilot to apply the selected models to the running session.
 
 The same model-only check is available from a terminal:
 
 ```sh
-localdive doctor --models-only
+ydev-pilot doctor --models-only
 ```
 
 ## Recommended models by RAM
 
 The profiles above are the defaults. Use these lists to pick another open model for your machine. The brain plans and calls tools, the eyes find a control on a screenshot, and one vision model can do both. The [source list](notes/models-sources.md) has the page and the license of every tag.
 
-The tested models ran in Ollama 0.40.24 on Hugging Face Jobs with localdive's own prompts, tools and parsers:
+The tested models ran in Ollama 0.40.24 on Hugging Face Jobs with Ydev Pilot's own prompts, tools and parsers:
 
 - `plan`: the model sees a small editor window and the goal "Click the Export button". It passes when it answers with one click on that button.
 - `point`: the model looks for five controls in two screenshots. The score counts the answers that land inside the control.
 
-To benchmark an eyes model locally on labeled screenshots, run `localdive benchmark grounding` (see the [grounding benchmark guide](grounding-benchmark.md)).
+To benchmark an eyes model locally on labeled screenshots, run `ydev-pilot benchmark grounding` (see the [grounding benchmark guide](grounding-benchmark.md)).
 
-`plan` uses the tool-call loop (`planner = "llm"`). The default decision planner was not part of these tests. The Vision and Tool calls columns show what Ollama reports for the tag. The role follows the tests: a brain passed `plan`, and eyes hit at least four of the five controls. For a tag that is not tested yet, the role follows what Ollama reports. A tag is in the 8 GB list when its download and the memory Ollama reported for it both stay under 3 GB, and in the 16 GB list when both stay under 10 GB. That leaves room for the system, a browser and localdive's speech models.
+`plan` uses the tool-call loop (`planner = "llm"`). The default decision planner was not part of these tests. The Vision and Tool calls columns show what Ollama reports for the tag. The role follows the tests: a brain passed `plan`, and eyes hit at least four of the five controls. For a tag that is not tested yet, the role follows what Ollama reports. A tag is in the 8 GB list when its download and the memory Ollama reported for it both stay under 3 GB, and in the 16 GB list when both stay under 10 GB. That leaves room for the system, a browser and Ydev Pilot's speech models.
 
 ### 8 GB RAM
 
@@ -122,7 +122,7 @@ For one model in both roles, start with `qwen3.5:0.8b` or `lfm3-vl:2b`, which pa
 
 ### Use a model from the lists
 
-Pull the tag first, for example `ollama pull lfm3-vl:2b`. Then run `localdive config edit` and set the model. This example gives one vision model both roles:
+Pull the tag first, for example `ollama pull lfm3-vl:2b`. Then run `ydev-pilot config edit` and set the model. This example gives one vision model both roles:
 
 ```toml
 [brain]
@@ -143,7 +143,7 @@ On an 8 GB machine, keep one model loaded: use the same model for both roles as 
 
 ### Initial local LFM3 checks
 
-These are model-only checks, not a desktop-task benchmark. On Windows 10 with a Xeon X5670, GTX 1080 8 GB and Ollama 0.40.19, each configuration used an explicit 4K context. The checks made one tool-call request, one two-option decision and one visual-pointing request against localdive's bundled test image; they did not inspect or control the desktop.
+These are model-only checks, not a desktop-task benchmark. On Windows 10 with a Xeon X5670, GTX 1080 8 GB and Ollama 0.40.19, each configuration used an explicit 4K context. The checks made one tool-call request, one two-option decision and one visual-pointing request against Ydev Pilot's bundled test image; they did not inspect or control the desktop.
 
 The post-run NVIDIA sample reported a 280 W power limit (250 W default), 9% utilization and a 139 MHz graphics clock; this was not sampled during inference and is not an under-load clock measurement. The operator reports about 4 GHz CPU under full load, but the model checks did not record CPU clock telemetry.
 
@@ -173,7 +173,7 @@ The expanded desktop run used Windows 10.0.19045, an Intel Xeon X5670, 24 GB RAM
 
 ## Decision models and calibration
 
-A decider receives labeled options and returns first-token logprobs. localdive converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
+A decider receives labeled options and returns first-token logprobs. Ydev Pilot converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
 
 The decider catalog contains these entries:
 
@@ -213,11 +213,11 @@ Override the resolved sherpa-onnx models with `listen.model`, `reply.model`, and
 
 VoxCPM from OpenBMB is the other TTS option (`tts.engine = "voxcpm"`): `voxcpm` 2.0.3 on PyPI, Apache-2.0, with `openbmb/VoxCPM2` as its default model and PyTorch required. When enabled, VoxCPM reads `tts.model` plus its synthesis and voice-cloning options (`tts.prompt_wav`, `tts.prompt_text`, `tts.reference_wav`, `tts.cfg_value`, `tts.inference_timesteps`, `tts.device`, etc.). The lighter sherpa-onnx path uses Kokoro or Supertonic 3 (or Piper via `reply.model = "light"`) to speak and Moonshine, Parakeet, Whisper, or SenseVoice to listen. See [voice](voice.md) for the downloadable registry and first-use behavior.
 
-The separate Ollama model [`lfm3-audio:2b`](https://ollama.com/library/lfm3-audio:2b) transcribed three locally generated English speech samples exactly, with a 0.49 s median warm response through Ollama's `/v1/audio/transcriptions` endpoint. This is a small synthetic smoke test, not a speech benchmark; the current localdive voice path does not use this Ollama endpoint. LFM3 weights use the LFM Open License v1.0, separate from this repository's Apache-2.0 license, and are not bundled.
+The separate Ollama model [`lfm3-audio:2b`](https://ollama.com/library/lfm3-audio:2b) transcribed three locally generated English speech samples exactly, with a 0.49 s median warm response through Ollama's `/v1/audio/transcriptions` endpoint. This is a small synthetic smoke test, not a speech benchmark; the current Ydev Pilot voice path does not use this Ollama endpoint. LFM3 weights use the LFM Open License v1.0, separate from this repository's Apache-2.0 license, and are not bundled.
 
 ## Use an OpenAI-compatible server
 
-localdive detects these loopback servers:
+Ydev Pilot detects these loopback servers:
 
 | Runtime | Endpoint |
 |---|---|
@@ -228,9 +228,9 @@ localdive detects these loopback servers:
 | vLLM | `http://127.0.0.1:8000/v1` |
 | Rapid-MLX | `http://127.0.0.1:8000/v1` |
 
-vLLM and Rapid-MLX share port `8000`; localdive tells them apart by the `owned_by` field of `/v1/models`. Start Rapid-MLX with `rapid-mlx --no-telemetry serve <model> --port 8000`. `--no-telemetry` turns off its anonymous usage metadata for that run.
+vLLM and Rapid-MLX share port `8000`; Ydev Pilot tells them apart by the `owned_by` field of `/v1/models`. Start Rapid-MLX with `rapid-mlx --no-telemetry serve <model> --port 8000`. `--no-telemetry` turns off its anonymous usage metadata for that run.
 
-For another server, open the configuration with `localdive config edit` and set `base_url` explicitly. The model value must match the identifier served by that endpoint.
+For another server, open the configuration with `ydev-pilot config edit` and set `base_url` explicitly. The model value must match the identifier served by that endpoint.
 
 ```toml
 [brain]
@@ -261,7 +261,7 @@ Use a loopback endpoint to keep screenshots and prompts on your machine. A remot
 llama-server -m Terminus-1-Q4_K_M.gguf --alias Terminus-1 --jinja --port 8080
 ```
 
-Then open the configuration with `localdive config edit` and point the brain at it. The `model` value must match the identifier that `http://127.0.0.1:8080/v1/models` lists.
+Then open the configuration with `ydev-pilot config edit` and point the brain at it. The `model` value must match the identifier that `http://127.0.0.1:8080/v1/models` lists.
 
 ```toml
 [brain]
@@ -272,15 +272,15 @@ vision = false
 
 The default decider depends on the profile. To keep the decider on a profile's own model, set the top-level `[decider]` table in `config.toml`, for example `runtime = "ollama"` and `model = "qwen3.5:2b"` for `tiny`.
 
-This run used localdive 0.2.3 with `llama-server` from llama.cpp b13171 and `compactintelligence-ai/Terminus-1-GGUF:Q4_K_M` (1.30 GB), on 4 CPU threads of an 8 vCPU Intel Xeon VM with 16 GB RAM and no GPU:
+This run used Ydev Pilot 0.2.3 with `llama-server` from llama.cpp b13171 and `compactintelligence-ai/Terminus-1-GGUF:Q4_K_M` (1.30 GB), on 4 CPU threads of an 8 vCPU Intel Xeon VM with 16 GB RAM and no GPU:
 
 | Check | Result |
 |---|---|
-| `localdive doctor` | Language model OK, decision model OK |
+| `ydev-pilot doctor` | Language model OK, decision model OK |
 | Generation speed (`llama-bench`, `tg128`, 4 threads) | 23.39 tok/s |
 | Prompt processing (`llama-bench`, `pp256`, 4 threads) | 264.35 tok/s |
 | Peak memory (`llama-server`, 4096 context) | About 2.49 GiB RSS |
-| Hindi questions (`localdive run`) | 5 of 5 answered correctly |
+| Hindi questions (`ydev-pilot run`) | 5 of 5 answered correctly |
 
 Ollama was not running during this test, so Terminus 1 also served as the decider. The Hindi result covers text answers, for example `भारत की राजधानी क्या है?` returned `भारत की राजधानी नई दिल्ली है।`. Screen actions requested in Hindi were not verified.
 
@@ -299,7 +299,7 @@ Adapters map model coordinates back through image downscaling, monitor origin an
 
 ### Game-screen grounding
 
-[Deixis-4B-Games](https://ollama.com/mertkayacs/deixis-4b-games) and [Deixis-0.8B-Games](https://ollama.com/mertkayacs/deixis-0.8b-games) are visual grounding models for board-game controls and app screens. Their model documentation reports evaluation tracks for Fourfall, Stickrows, Threefold and Minefield, separating target-pointing, boxes, absent-target refusal and move choice. They are grounding models, not general game-playing agents: localdive's decision model still chooses actions.
+[Deixis-4B-Games](https://ollama.com/mertkayacs/deixis-4b-games) and [Deixis-0.8B-Games](https://ollama.com/mertkayacs/deixis-0.8b-games) are visual grounding models for board-game controls and app screens. Their model documentation reports evaluation tracks for Fourfall, Stickrows, Threefold and Minefield, separating target-pointing, boxes, absent-target refusal and move choice. They are grounding models, not general game-playing agents: Ydev Pilot's decision model still chooses actions.
 
 Install one explicitly, then select it as the **Screen and game model** in **Model settings**, available from the pill's menu button or the tray. Keep the `deixis` adapter selected. The 4B and 0.8B variants have different memory needs; use **Save and check** to check model placement before running them alongside the brain and decision model.
 
@@ -311,6 +311,6 @@ ollama pull mertkayacs/deixis-0.8b-games
 
 ## Downloads and offline use
 
-`localdive models pull` and `localdive setup --yes` download Ollama models only after you ask. Voice models have a separate sherpa-onnx registry with SHA-256 verification and a platform-specific cache.
+`ydev-pilot models pull` and `ydev-pilot setup --yes` download Ollama models only after you ask. Voice models have a separate sherpa-onnx registry with SHA-256 verification and a platform-specific cache.
 
 After the application and required models are downloaded, local endpoints can work without internet access. Model weights and voice assets retain their own licenses. Check those terms before redistribution or commercial deployment.

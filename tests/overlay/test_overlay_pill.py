@@ -8,8 +8,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel, QStyle, QWidget
 
 from conftest import wait_for  # same directory, placed on sys.path by pytest
-from localdive.overlay import strings, theme
-from localdive.overlay.pill import (
+from ydev_pilot.overlay import strings, theme
+from ydev_pilot.overlay.pill import (
     BOTTOM_GAP,
     MIC_BARS_GAP,
     PILL_MAX_WIDTH,
@@ -47,8 +47,8 @@ def test_bar_has_the_duplex_controls_and_accessible_names(pill: Pill) -> None:
     assert pill._settings.accessibleName() == strings.text(pill._locale, "settings_models")
     assert pill._settings.toolTip() == strings.text(pill._locale, "settings_title")
     assert not pill._settings.icon().isNull()
-    assert pill._field.accessibleName() == "Message localdive"
-    assert pill._close.accessibleName() == "Close localdive"
+    assert pill._field.accessibleName() == "Message Ydev Pilot"
+    assert pill._close.accessibleName() == "Close Ydev Pilot"
     assert pill._stop.accessibleName() == "Stop task"
     assert not pill._stop.icon().isNull()
     assert pill._field.placeholderText() == "Type a request"
@@ -216,7 +216,7 @@ def test_reply_stream_actions_results_and_history(pill: Pill) -> None:
 
 def test_reply_uses_four_collapsed_lines_and_longer_answer_retention(pill: Pill) -> None:
     pill.begin_response("r1", "answer")
-    pill.append_response_text("A streamed answer that stays readable while localdive is speaking.")
+    pill.append_response_text("A streamed answer that stays readable while Ydev Pilot is speaking.")
     pill.finish_response("completed")
 
     assert pill.reply.collapsed_line_limit == 4

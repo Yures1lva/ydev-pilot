@@ -1,10 +1,10 @@
-# localdive and other computer-use tools
+# Ydev Pilot and other computer-use tools
 
-This comparison was checked on December 25, 2026. Products and licenses change, so follow the linked sources when making a decision. localdive is independent and has no affiliation with OpenAI or the other projects listed here. The Skydive section and the Skydive-style projects were read on December 25, 2026. The rows for Clicky, Agent S, Browser Use, Windows-MCP and Self-Operating Computer were last checked on December 14, 2026.
+This comparison was checked on December 25, 2026. Products and licenses change, so follow the linked sources when making a decision. Ydev Pilot is independent and has no affiliation with OpenAI or the other projects listed here. The Skydive section and the Skydive-style projects were read on December 25, 2026. The rows for Clicky, Agent S, Browser Use, Windows-MCP and Self-Operating Computer were last checked on December 14, 2026.
 
 ## OpenAI Skydive
 
-| | localdive | OpenAI Skydive |
+| | Ydev Pilot | OpenAI Skydive |
 |---|---|---|
 | Launch | Windows, macOS and Linux | macOS on December 14, 2026; Windows added on December 18, 2026 ([announcement](https://openai.com/index/meet-skydive/)) |
 | Linux | Supported on X11 | No Linux client is listed ([help page](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)) |
@@ -19,7 +19,7 @@ This comparison was checked on December 25, 2026. Products and licenses change, 
 | Agent integration | MCP server and Hermes Agent plugin | No MCP interface is listed |
 | Interaction | Do, Show me, text and local voice | Screen control by voice or typing; the stop controls are an on-screen button and Escape twice |
 
-Choose Skydive when you have an eligible account and want OpenAI's managed Mac or Windows app. Choose localdive when local execution, Linux support, an open license or agent integration matter more. No speed or task-quality comparison is made, because localdive has no matched test against Skydive yet.
+Choose Skydive when you have an eligible account and want OpenAI's managed Mac or Windows app. Choose Ydev Pilot when local execution, Linux support, an open license or agent integration matter more. No speed or task-quality comparison is made, because Ydev Pilot has no matched test against Skydive yet.
 
 Sources: [OpenAI's Skydive announcement](https://openai.com/index/meet-skydive/), [Using Skydive on Mac and Windows](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) and [the ChatGPT rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business). The rows marked "None is listed" or "No ... is listed" describe what those pages do not mention.
 
@@ -37,7 +37,7 @@ These projects target the same job as Skydive. Licenses and star counts were rea
 | [FlashCUA](https://github.com/Pranjal2041/FlashCUA) | Apache-2.0 | 349 | Research project from Carnegie Mellon for real-time computer use with open vision-language models |
 | [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) | Apache-2.0 | 1,299 | Skydive-style desktop agent for macOS, Windows, Linux and Android; macOS has the complete experience and the other systems are previews |
 
-Two curated lists include localdive. [awesome-skydive-alternatives](https://github.com/manuelpaulo/awesome-skydive-alternatives) names it as its "Fully local / privacy" pick, and [awesome-skydive-agents](https://github.com/RealtimeAgents/awesome-skydive-agents) lists it with "Local only (Ollama)". Both were opened on December 25, 2026.
+Two curated lists include Ydev Pilot. [awesome-skydive-alternatives](https://github.com/manuelpaulo/awesome-skydive-alternatives) names it as its "Fully local / privacy" pick, and [awesome-skydive-agents](https://github.com/RealtimeAgents/awesome-skydive-agents) lists it with "Local only (Ollama)". Both were opened on December 25, 2026.
 
 UI-TARS Desktop and Bytebot are archived on GitHub as of December 25, 2026 and are no longer listed on this page.
 
@@ -53,18 +53,18 @@ A local executor can still call a cloud model. An MCP client also has a differen
 | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | MIT; Windows 10 and 11 | Caller supplies the model | MCP tools for Windows screenshots, UI state and input |
 | [Self-Operating Computer](https://github.com/OthersideAI/self-operating-computer) | MIT; macOS, Windows and Linux with X server | LLaVA through Ollama | Early visual computer-use project; its repository warns about LLaVA error rates |
 
-## How localdive differs from Clicky
+## How Ydev Pilot differs from Clicky
 
-The open source Clicky repository centers on a voice companion that teaches with screen context. localdive combines that style of visual guidance with autonomous Do tasks, local STT and TTS, three desktop platforms, an MCP server and a native Hermes plugin. Clicky's documented external speech and model services create a different privacy and offline boundary.
+The open source Clicky repository centers on a voice companion that teaches with screen context. Ydev Pilot combines that style of visual guidance with autonomous Do tasks, local STT and TTS, three desktop platforms, an MCP server and a native Hermes plugin. Clicky's documented external speech and model services create a different privacy and offline boundary.
 
 This comparison does not describe every feature of the separate HeyClicky product.
 
 ## Selection guide
 
-- For local native computer use with several sandbox choices, evaluate Agent S alongside localdive.
+- For local native computer use with several sandbox choices, evaluate Agent S alongside Ydev Pilot.
 - For a browser-only workflow, Browser Use has a narrower surface than a desktop agent.
 - For a Windows-only MCP toolset supplied by your own agent, Windows-MCP is a direct option.
 - For computer-use drivers and sandbox infrastructure, evaluate Cua and its component licenses.
-- For local models, Do and Show me modes, voice, MCP and Hermes in one package, try localdive.
+- For local models, Do and Show me modes, voice, MCP and Hermes in one package, try Ydev Pilot.
 
 Read each project's current documentation and test the exact workflow you need. Feature names alone do not establish task reliability, offline behavior or license compatibility.

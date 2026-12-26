@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from localdive.a11y import ax
-from localdive.perception.windows import Window
+from ydev_pilot.a11y import ax
+from ydev_pilot.perception.windows import Window
 
 
 class FakeValueRef:

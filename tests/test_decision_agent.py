@@ -10,25 +10,25 @@ import pytest
 from PIL import Image
 
 from fake_desktop import Clock, Desktop, Pane
-from localdive.a11y.types import Element, Snapshot
-from localdive.agent.commands import Command
-from localdive.agent.decision import (
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.agent.commands import Command
+from ydev_pilot.agent.decision import (
     ActionOption,
     DecisionLoop,
     _relevance,
     build_options,
     rank_elements,
 )
-from localdive.agent.executor import Executor, StepResult
-from localdive.agent.scope import ScopedWindows
-from localdive.decide.engine import MAX_OPTIONS
-from localdive.decide.log import DecisionLog
-from localdive.decide.types import Decision, FieldResult
-from localdive.events import EventBus
-from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.windows import Window
-from localdive.safety.killswitch import KillSwitch
-from localdive.safety.policy import SafetyPolicy
+from ydev_pilot.agent.executor import Executor, StepResult
+from ydev_pilot.agent.scope import ScopedWindows
+from ydev_pilot.decide.engine import MAX_OPTIONS
+from ydev_pilot.decide.log import DecisionLog
+from ydev_pilot.decide.types import Decision, FieldResult
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import BrainReply, Point, Shot
+from ydev_pilot.perception.windows import Window
+from ydev_pilot.safety.killswitch import KillSwitch
+from ydev_pilot.safety.policy import SafetyPolicy
 
 
 class FakeDecider:
@@ -1228,7 +1228,7 @@ def test_rank_elements_and_build_options_match_reference_on_edge_cases() -> None
     import difflib
     import re
 
-    from localdive.agent.targets import normal
+    from ydev_pilot.agent.targets import normal
 
     words_re = re.compile(r"[a-z0-9]+")
 
@@ -1307,7 +1307,7 @@ def test_rank_elements_and_build_options_match_reference_on_edge_cases() -> None
 
 
 def test_build_options_scores_each_unique_label_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    import localdive.agent.decision as decision_mod
+    import ydev_pilot.agent.decision as decision_mod
 
     calls = 0
     original = decision_mod._label_relevance

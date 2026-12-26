@@ -12,10 +12,10 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from localdive import cli, config, install
-from localdive.config import load_config, profile_config, save_config
-from localdive.doctor import Check
-from localdive.providers import OllamaClient, RuntimeInfo, detect
+from ydev_pilot import cli, config, install
+from ydev_pilot.config import load_config, profile_config, save_config
+from ydev_pilot.doctor import Check
+from ydev_pilot.providers import OllamaClient, RuntimeInfo, detect
 
 BALANCED = ["qwen3.5:4b", "mertkayacs/deixis-4b:q4_k_m"]
 runner = CliRunner()
@@ -235,13 +235,13 @@ def test_a_profile_that_does_not_fit_gets_a_warning(pulled: list[str]) -> None:
     result = runner.invoke(cli.app, ["models", "pull", "max"])
 
     assert "Warning: max needs more memory than this computer has (16 GB" in result.stdout
-    assert "localdive models pull balanced" in result.stdout
+    assert "ydev-pilot models pull balanced" in result.stdout
     lmstudio = install.too_large("lmstudio-max", 16.0, 0.0, False)
     mlx = install.too_large("mlx-max", 16.0, 0.0, True)
     assert "lmstudio-max needs more memory" in lmstudio
-    assert "localdive models pull lmstudio-balanced" in lmstudio
+    assert "ydev-pilot models pull lmstudio-balanced" in lmstudio
     assert "mlx-max needs more memory" in mlx
-    assert "localdive models pull mlx-balanced" in mlx
+    assert "ydev-pilot models pull mlx-balanced" in mlx
 
 
 def test_an_unknown_profile_names_the_known_ones(pulled: list[str]) -> None:
@@ -336,7 +336,7 @@ def test_a_llama_cpp_that_still_loads_its_model_says_so(
 
 
 @pytest.mark.parametrize("command", [["setup", "--yes"], ["models", "pull", "balanced"]])
-def test_models_that_localdive_cannot_download_are_named(
+def test_models_that_ydev_pilot_cannot_download_are_named(
     pulled: list[str], monkeypatch: pytest.MonkeyPatch, command: list[str]
 ) -> None:
     monkeypatch.setattr(cli, "detect_runtimes", lambda: [lmstudio("a-model", "another-model")])

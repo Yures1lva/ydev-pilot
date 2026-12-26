@@ -1,6 +1,6 @@
 # Architecture
 
-localdive separates screen capture, accessibility snapshots, action decisions, visual grounding, language generation, policy and input. The Python API connects those parts to the CLI and the MCP server.
+Ydev Pilot separates screen capture, accessibility snapshots, action decisions, visual grounding, language generation, policy and input. The Python API connects those parts to the CLI and the MCP server.
 
 ```mermaid
 flowchart LR
@@ -42,19 +42,19 @@ flowchart LR
 
 | Path | Responsibility |
 |---|---|
-| `src/localdive/api.py` | Shared Python facade for the CLI and the MCP server |
-| `src/localdive/agent/` | Decision-loop orchestration and the older language-model planner |
-| `src/localdive/decide/` | Labeled option decisions, first-token probabilities and calibration |
-| `src/localdive/a11y/` | UI Automation, AX and AT-SPI element snapshots and direct AT-SPI2 actions |
-| `src/localdive/perception/` | Monitor capture and display metadata |
-| `src/localdive/grounding/` | Model-specific target parsing and coordinate mapping |
-| `src/localdive/providers/` | Decision requests with logprobs, language and grounding requests, runtime discovery and Ollama model management |
-| `src/localdive/actions/` | Native application, pointer and keyboard input |
-| `src/localdive/safety/` | Risk policy, confirmation decisions and stop state |
-| `src/localdive/overlay/` | Qt bar (`Pill`), pointer layers and confirmation dialog |
-| `src/localdive/voice/` | Audio, push-to-talk, speech recognition and speech output |
-| `src/localdive/interfaces.py` | Shared data classes and protocols |
-| `src/localdive/events.py` | Thread-safe event subscriptions and delivery |
+| `src/ydev_pilot/api.py` | Shared Python facade for the CLI and the MCP server |
+| `src/ydev_pilot/agent/` | Decision-loop orchestration and the older language-model planner |
+| `src/ydev_pilot/decide/` | Labeled option decisions, first-token probabilities and calibration |
+| `src/ydev_pilot/a11y/` | UI Automation, AX and AT-SPI element snapshots and direct AT-SPI2 actions |
+| `src/ydev_pilot/perception/` | Monitor capture and display metadata |
+| `src/ydev_pilot/grounding/` | Model-specific target parsing and coordinate mapping |
+| `src/ydev_pilot/providers/` | Decision requests with logprobs, language and grounding requests, runtime discovery and Ollama model management |
+| `src/ydev_pilot/actions/` | Native application, pointer and keyboard input |
+| `src/ydev_pilot/safety/` | Risk policy, confirmation decisions and stop state |
+| `src/ydev_pilot/overlay/` | Qt bar (`Pill`), pointer layers and confirmation dialog |
+| `src/ydev_pilot/voice/` | Audio, push-to-talk, speech recognition and speech output |
+| `src/ydev_pilot/interfaces.py` | Shared data classes and protocols |
+| `src/ydev_pilot/events.py` | Thread-safe event subscriptions and delivery |
 | `integrations/` | MCP client examples and the Hermes plugin |
 
 ## Request path
@@ -62,15 +62,15 @@ flowchart LR
 1. The CLI, overlay or MCP server calls the Python API with a goal. The runtime creates the screen, accessibility source, decider, language client, grounder, actuator and policy from the effective configuration.
 2. The agent captures a monitor and takes an accessibility snapshot of the active window. The snapshot contains element names, roles, values and boxes from UI Automation, AX or AT-SPI. Screenshots are downscaled to `max_side`, whose default longest side is 1280 pixels.
 3. The agent offers up to 20 actions for the current step. It reserves space for actions such as scrolling and waiting, then fills the remaining slots with the highest-ranked enabled controls. The decision model also receives the goal, recent history and active window.
-4. The decision model scores the options in one forward pass. localdive reads the probabilities from the first answer token's logprobs and selects an option. A fitted temperature is applied when calibration is configured.
-5. The confidence gate compares the chosen option's probability with `act_min_confidence`. At or above the threshold, the action continues to the safety policy. Below it, localdive asks the user and waits.
-6. For a described target, localdive uses the center of its accessible element box. Deixis supplies coordinates from the screenshot when the accessibility tree has nothing usable. The grounding adapter maps those coordinates through downscaling, monitor origin and display scale.
+4. The decision model scores the options in one forward pass. Ydev Pilot reads the probabilities from the first answer token's logprobs and selects an option. A fitted temperature is applied when calibration is configured.
+5. The confidence gate compares the chosen option's probability with `act_min_confidence`. At or above the threshold, the action continues to the safety policy. Below it, Ydev Pilot asks the user and waits.
+6. For a described target, Ydev Pilot uses the center of its accessible element box. Deixis supplies coordinates from the screenshot when the accessibility tree has nothing usable. The grounding adapter maps those coordinates through downscaling, monitor origin and display scale.
 7. The language client runs only when the chosen action needs words: an answer, text to type that was not quoted in the request, or a spoken status line. The safety policy then evaluates the action and its text against the active window. A risky action needs confirmation or an explicit override.
-8. The actuator performs the input and the event bus emits progress. localdive checks whether the screen changed, then captures the next state.
+8. The actuator performs the input and the event bus emits progress. Ydev Pilot checks whether the screen changed, then captures the next state.
 
 The loop stops on `done`, `fail`, the configured step limit, a stop event or three consecutive failures. Show mode limits decisions to pointing, speech, waiting, questions and completion. [Do and Show me](modes.md) lists the available actions and the request router.
 
-The older capture-and-tool-call loop remains available with `planner = "llm"` or `localdive do --planner llm`. In that loop, the language model returns a native tool call or a strict JSON action at each step. Recoverable executor misses and ambiguous control names return to the next model step with a fixed miss cap and a list of failed calls. The default is `planner = "decision"`.
+The older capture-and-tool-call loop remains available with `planner = "llm"` or `ydev-pilot do --planner llm`. In that loop, the language model returns a native tool call or a strict JSON action at each step. Recoverable executor misses and ambiguous control names return to the next model step with a fixed miss cap and a list of failed calls. The default is `planner = "decision"`.
 
 ## Runtime roles
 
@@ -90,7 +90,7 @@ The older capture-and-tool-call loop remains available with `planner = "llm"` or
 
 `Point` contains global input coordinates, a `found` flag, an optional bounding box and an optional note. Actuators consume these global coordinates directly.
 
-Each grounding adapter parses its model's output, including missing-target and malformed responses. It then reverses image downscaling, adds the monitor origin and applies the display scale. This keeps model-specific formats out of the agent loop and actuators. Accessibility element boxes use the same global input coordinates as the actuators. The shared `Screen`, `Grounder`, `Brain`, `Actuator`, `STT`, `TTS` and `Overlay` protocols live in `src/localdive/interfaces.py`. Decision and accessibility protocols live in `src/localdive/decide/types.py` and `src/localdive/a11y/types.py`.
+Each grounding adapter parses its model's output, including missing-target and malformed responses. It then reverses image downscaling, adds the monitor origin and applies the display scale. This keeps model-specific formats out of the agent loop and actuators. Accessibility element boxes use the same global input coordinates as the actuators. The shared `Screen`, `Grounder`, `Brain`, `Actuator`, `STT`, `TTS` and `Overlay` protocols live in `src/ydev_pilot/interfaces.py`. Decision and accessibility protocols live in `src/ydev_pilot/decide/types.py` and `src/ydev_pilot/a11y/types.py`.
 
 For example, take a Retina shot of 2000 by 1000 physical pixels on a monitor whose origin is `(3840, 0)`, with a display scale of `2.0`. The image is downscaled by half before the model sees it, so the model answers in the 1000 by 500 image it saw: say `(250, 100)`. Model coordinates are always relative to that downscaled image, never to the full shot or the global desktop. The adapter first undoes the downscale, then adds the origin, then divides by the scale:
 
@@ -105,7 +105,7 @@ The actuator therefore receives the global input point `(2170, 100)`. [`tests/te
 
 Provider discovery checks loopback services for Ollama, LM Studio, llama.cpp, vLLM, mlx-vlm and Rapid-MLX. The decision runtime needs first-token logprobs and requires Ollama 0.12.11 or newer with the shipped Ollama configuration. The OpenAI-compatible provider handles language generation, image data and the older planner's tool schemas. Ollama model downloads happen only through the explicit model-pull command.
 
-`src/localdive/models.toml` defines the `tiny`, `balanced`, `max` and `hermes` profiles for Ollama, and `lmstudio-tiny`, `lmstudio-balanced`, `lmstudio-max`, `mlx-tiny`, `mlx-balanced` and `mlx-max` for LM Studio and mlx-vlm. Each profile selects a brain, eyes and grounding adapter, plus speech recognition and speech output. `tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. Deem-4B is the trained option with built-in calibration. [Models](models.md) explains the hardware targets, calibration and selection commands.
+`src/ydev_pilot/models.toml` defines the `tiny`, `balanced`, `max` and `hermes` profiles for Ollama, and `lmstudio-tiny`, `lmstudio-balanced`, `lmstudio-max`, `mlx-tiny`, `mlx-balanced` and `mlx-max` for LM Studio and mlx-vlm. Each profile selects a brain, eyes and grounding adapter, plus speech recognition and speech output. `tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. Deem-4B is the trained option with built-in calibration. [Models](models.md) explains the hardware targets, calibration and selection commands.
 
 ## Voice
 
@@ -131,15 +131,15 @@ The MCP server calls the same API as the CLI. Risk checks are shared across thos
 
 ## Platform constraints
 
-Windows enables per-monitor DPI awareness at startup. Interacting with an elevated application requires an elevated localdive process.
+Windows enables per-monitor DPI awareness at startup. Interacting with an elevated application requires an elevated Ydev Pilot process.
 
-macOS needs Screen Recording, Accessibility and Microphone permissions for the application that starts localdive. The doctor names that application and the settings pane.
+macOS needs Screen Recording, Accessibility and Microphone permissions for the application that starts Ydev Pilot. The doctor names that application and the settings pane.
 
-Linux supports X11. On Linux desktops with AT-SPI2, localdive can also invoke native controls, edit text fields and set sliders directly over D-Bus (`Action.DoAction`, `EditableText`, `Value`, controlled by `a11y_actions`), preferring direct actions automatically on Wayland and falling back to pointer/keyboard input when a control does not expose them. Wayland screen capture and global input still have session-dependent limits, so the doctor command explains the X11 or XWayland options.
+Linux supports X11. On Linux desktops with AT-SPI2, Ydev Pilot can also invoke native controls, edit text fields and set sliders directly over D-Bus (`Action.DoAction`, `EditableText`, `Value`, controlled by `a11y_actions`), preferring direct actions automatically on Wayland and falling back to pointer/keyboard input when a control does not expose them. Wayland screen capture and global input still have session-dependent limits, so the doctor command explains the X11 or XWayland options.
 
 ## Local files
 
-The user config directory holds `config.toml`. The user data directory holds `actions.jsonl` by default, and `last-run.log` for `localdive logs`. The platformdirs cache holds downloaded voice models below `localdive/models`. Run `localdive config path` for the exact config location on your system.
+The user config directory holds `config.toml`. The user data directory holds `actions.jsonl` by default, and `last-run.log` for `ydev-pilot logs`. The platformdirs cache holds downloaded voice models below `ydev-pilot/models`. Run `ydev-pilot config path` for the exact config location on your system.
 
 ## Tests
 

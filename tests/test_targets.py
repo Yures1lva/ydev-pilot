@@ -2,8 +2,8 @@
 
 import pytest
 
-from localdive.a11y.types import Element
-from localdive.agent.targets import (
+from ydev_pilot.a11y.types import Element
+from ydev_pilot.agent.targets import (
     Reading,
     clean,
     close,
@@ -17,7 +17,7 @@ from localdive.agent.targets import (
     split_kind,
     window_named,
 )
-from localdive.perception.windows import Window
+from ydev_pilot.perception.windows import Window
 
 
 def controls(*names: str) -> tuple[Element, ...]:

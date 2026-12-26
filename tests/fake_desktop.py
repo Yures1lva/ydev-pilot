@@ -11,9 +11,9 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from localdive.a11y.types import Element, Snapshot
-from localdive.interfaces import Point, Shot
-from localdive.perception.windows import Window
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.interfaces import Point, Shot
+from ydev_pilot.perception.windows import Window
 
 Box = tuple[int, int, int, int]
 
@@ -48,7 +48,7 @@ class Pane:
     focused: Control | None = None
     own: bool = False
     launcher: bool = False
-    elevated: bool = False  # Runs as administrator: input from localdive has no effect.
+    elevated: bool = False  # Runs as administrator: input from ydev_pilot has no effect.
     typed: str = ""
     keys: list[tuple[str, ...]] = field(default_factory=list)
     on_key: Callable[[tuple[str, ...]], None] | None = None

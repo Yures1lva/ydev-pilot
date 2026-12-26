@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from localdive import cli, gpu
+from ydev_pilot import cli, gpu
 
 GIB = 1024**3
 

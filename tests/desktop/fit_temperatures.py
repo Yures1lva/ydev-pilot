@@ -20,8 +20,8 @@ from typing import Any
 
 from run import load
 
-from localdive.decide.calibrate import EPS, load_calibration, rescale
-from localdive.decide.types import UNKNOWN
+from ydev_pilot.decide.calibrate import EPS, load_calibration, rescale
+from ydev_pilot.decide.types import UNKNOWN
 
 LOWEST, HIGHEST = 0.1, 10.0
 # The probabilities of one decision, the place of the chosen option, and whether it was right.
@@ -98,7 +98,7 @@ def calibration(
             used += len(samples)
             before, after = loss(samples, 1.0), loss(samples, best)
             notes.append(f"{counts}, temperature {best:.4f}, log loss {before:.3f} -> {after:.3f}")
-    fitted_on = f"localdive desktop runs, {used} decisions"
+    fitted_on = f"Ydev Pilot desktop runs, {used} decisions"
     return {"temperatures": temperatures, "fitted_on": fitted_on}, notes
 
 

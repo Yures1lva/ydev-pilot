@@ -36,7 +36,7 @@ def test_the_expected_files_exist():
     relative = {path.relative_to(INTEGRATIONS).as_posix() for path in files(suffix_set)}
     assert {
         "hermes/mcp.json",
-        "hermes/plugin-catalog-localdive.yaml",
+        "hermes/plugin-catalog-ydev-pilot.yaml",
         "hermes/plugin.json",
         "mcp-clients/claude-desktop.json",
         "mcp-clients/cline.json",
@@ -110,7 +110,7 @@ def test_the_preset_files_exist():
 def test_mini_loader_reads_the_subset():
     document = _miniyaml.loads(
         "# comment\n"
-        "name: localdive\n"
+        "name: ydev-pilot\n"
         'version: "0.1.0"\n'
         "requires: '>=0.23.0'\n"
         "enabled: true\n"
@@ -127,7 +127,7 @@ def test_mini_loader_reads_the_subset():
         "  key: value\n"
     )
     assert document == {
-        "name": "localdive",
+        "name": "ydev-pilot",
         "version": "0.1.0",
         "requires": ">=0.23.0",
         "enabled": True,
@@ -145,14 +145,14 @@ def test_mini_loader_reads_the_subset():
 def test_mini_loader_reads_sequences_of_mappings():
     document = _miniyaml.loads(
         "mcpServers:\n"
-        "  - name: localdive\n"
+        "  - name: ydev-pilot\n"
         "    command: uvx\n"
         "    args:\n"
-        "      - localdive\n"
+        "      - ydev-pilot\n"
         "      - mcp\n"
     )
     assert document == {"mcpServers": [
-        {"name": "localdive", "command": "uvx", "args": ["localdive", "mcp"]}]}
+        {"name": "ydev-pilot", "command": "uvx", "args": ["ydev-pilot", "mcp"]}]}
 
 
 @pytest.mark.parametrize("text", [

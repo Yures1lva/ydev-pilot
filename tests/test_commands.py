@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from localdive.agent.commands import ACTIONS, Command, _language, parse
-from localdive.agent.phrases import LANGUAGES, LONG_KEYS
+from ydev_pilot.agent.commands import ACTIONS, Command, _language, parse
+from ydev_pilot.agent.phrases import LANGUAGES, LONG_KEYS
 
 ENGLISH = """
 open Settings                                        => open Settings
@@ -17,7 +17,7 @@ please open the Settings                             => open Settings
 Could you please open Settings for me?               => open Settings
 Can you open the settings app, please?               => open settings app
 Hey, open Firefox                                    => open Firefox
-OK localdive, open Firefox                           => open Firefox
+OK Ydev Pilot, open Firefox                           => open Firefox
 I want you to open Firefox                           => open Firefox
 I'd like you to open the calculator                  => open calculator
 Launch Firefox                                       => open Firefox
@@ -1079,7 +1079,7 @@ CHINESE = """
 点击退出登录                                               => click 退出登录
 点击等级                                                 => click 等级
 首先，打开设置，然后点击隐私                                       => open 设置 | click 隐私
-localdive，打开设置然后点击隐私                                 => open 设置 | click 隐私
+Ydev Pilot，打开设置然后点击隐私                                 => open 设置 | click 隐私
 下一个标签页                                               => press ctrl+tab
 下一个选项卡                                               => press ctrl+tab
 切换到上一个标签页                                            => press ctrl+shift+tab

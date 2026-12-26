@@ -8,10 +8,10 @@ from typing import Any
 import numpy as np
 import pytest
 
-from localdive.voice import models
-from localdive.voice import setup as voice_setup
-from localdive.voice.agc import AutoGainControl, clamp_gain_db
-from localdive.voice.setup import VoiceSetup
+from ydev_pilot.voice import models
+from ydev_pilot.voice import setup as voice_setup
+from ydev_pilot.voice.agc import AutoGainControl, clamp_gain_db
+from ydev_pilot.voice.setup import VoiceSetup
 
 
 def _sine(amplitude: float, length: int = 512, freq: float = 440.0) -> np.ndarray:
@@ -163,22 +163,22 @@ def test_voice_setup_wires_vad_threshold_aec_agc_and_devices(
 
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.stt",
+        "ydev_pilot.voice.stt",
         SimpleNamespace(load_stt=lambda key, **opts: object()),
     )
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.vad",
+        "ydev_pilot.voice.vad",
         SimpleNamespace(SpeechDetector=FakeDetector),
     )
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.audio",
+        "ydev_pilot.voice.audio",
         SimpleNamespace(AudioError=RuntimeError, AudioPlayer=FakePlayer),
     )
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.listener",
+        "ydev_pilot.voice.listener",
         SimpleNamespace(
             Listener=FakeListener,
             Sentences=lambda *args, **kwargs: object(),
@@ -186,7 +186,7 @@ def test_voice_setup_wires_vad_threshold_aec_agc_and_devices(
     )
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.tts",
+        "ydev_pilot.voice.tts",
         SimpleNamespace(make_tts=lambda settings, **opts: opts["player"]),
     )
 

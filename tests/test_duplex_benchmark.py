@@ -5,7 +5,7 @@ import time
 import pytest
 from typer.testing import CliRunner
 
-from localdive.benchmark.duplex import (
+from ydev_pilot.benchmark.duplex import (
     METRICS,
     fake_run,
     measure,
@@ -14,9 +14,9 @@ from localdive.benchmark.duplex import (
     stamp,
     summary,
 )
-from localdive.benchmark.live import collect, set_muted
-from localdive.cli import app
-from localdive.session.events import Event
+from ydev_pilot.benchmark.live import collect, set_muted
+from ydev_pilot.cli import app
+from ydev_pilot.session.events import Event
 
 
 def stamps(events):
@@ -36,7 +36,7 @@ def test_fake_run_separates_warmup_and_measured():
 
 
 def test_fake_run_measures_session_delays(monkeypatch):
-    from localdive.benchmark import simulated
+    from ydev_pilot.benchmark import simulated
 
     original = simulated._Backend.route
 
@@ -51,7 +51,7 @@ def test_fake_run_measures_session_delays(monkeypatch):
 
 
 def test_fake_run_reports_backend_failure(monkeypatch):
-    from localdive.benchmark import simulated
+    from ydev_pilot.benchmark import simulated
 
     def fail(self, text, shot=None):
         raise RuntimeError("backend unavailable")
@@ -179,7 +179,7 @@ def test_live_start_failure_writes_report(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("missing model")
 
-    monkeypatch.setattr("localdive.benchmark.live.live_run", fail)
+    monkeypatch.setattr("ydev_pilot.benchmark.live.live_run", fail)
     output = tmp_path / "failure.json"
     result = CliRunner().invoke(app, ["benchmark", "duplex", "--real", "--output", str(output)])
     assert result.exit_code == 1
@@ -225,12 +225,12 @@ def test_cli_writes_report_and_table(tmp_path):
 def test_live_run_reports_resolved_multilingual_voice_models(
     monkeypatch, overrides, expected_stt, expected_tts
 ):
-    from localdive import api
-    from localdive import config as config_mod
-    from localdive.benchmark import live as live_mod
-    from localdive.session import duplex as duplex_mod
-    from localdive.session.events import EventBus
-    from localdive.voice import models
+    from ydev_pilot import api
+    from ydev_pilot import config as config_mod
+    from ydev_pilot.benchmark import live as live_mod
+    from ydev_pilot.session import duplex as duplex_mod
+    from ydev_pilot.session.events import EventBus
+    from ydev_pilot.voice import models
 
     class StubSession:
         def __init__(self) -> None:
@@ -273,7 +273,7 @@ def test_live_run_reports_resolved_multilingual_voice_models(
 
 
 def test_report_carries_the_ledger_only_when_spans_are_given():
-    from localdive.benchmark.duplex import report
+    from ydev_pilot.benchmark.duplex import report
 
     spans = [
         {"kind": "span", "task": "a", "name": "capture", "t": 0.0, "dur": 0.2, "n": 1},

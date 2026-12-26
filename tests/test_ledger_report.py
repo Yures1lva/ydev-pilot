@@ -3,13 +3,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from localdive.ledger import Ledger
+from ydev_pilot.ledger import Ledger
 
 
 def test_the_report_command_prints_the_table_and_the_json(tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
-    from localdive.cli import app
+    from ydev_pilot.cli import app
 
     now = [100.0]
     path = tmp_path / "actions.jsonl"
@@ -33,7 +33,7 @@ def test_the_report_command_prints_the_table_and_the_json(tmp_path: Path) -> Non
 def test_the_report_command_says_so_when_nothing_was_run(tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
-    from localdive.cli import app
+    from ydev_pilot.cli import app
 
     shown = CliRunner().invoke(app, ["report", "--log", str(tmp_path / "none.jsonl")])
     assert shown.exit_code == 1

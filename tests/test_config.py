@@ -5,8 +5,8 @@ import pytest
 import tomli_w
 import tomllib
 
-from localdive import config as config_module
-from localdive.config import (
+from ydev_pilot import config as config_module
+from ydev_pilot.config import (
     find_model,
     load_config,
     profile_config,
@@ -17,7 +17,7 @@ from localdive.config import (
 
 
 def old_file(path: Path, **changes: dict[str, Any]) -> Path:
-    """A file as localdive 0.1.0 saved it: every value written out, decider included."""
+    """A file as Ydev Pilot 0.1.0 saved it: every value written out, decider included."""
     config = profile_config("balanced")
     config["decider"] = {"runtime": "ollama", "model": "qwen3.5:4b"}
     for section, values in changes.items():

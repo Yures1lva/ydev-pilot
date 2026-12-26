@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from localdive.actions.apps import (
+from ydev_pilot.actions.apps import (
     _default_desktop_entry_dirs,
     _default_start_menu_dirs,
     _lookup_app_path_registry,

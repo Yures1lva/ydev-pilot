@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import localdive.perception.windows as windows_module
-from localdive.perception.windows import DesktopWindows, NoWindows, Window, make_windows
-from localdive.perception.x11 import _seen
+import ydev_pilot.perception.windows as windows_module
+from ydev_pilot.perception.windows import DesktopWindows, NoWindows, Window, make_windows
+from ydev_pilot.perception.x11 import _seen
 
 
 def window(number: int, pid: int, title: str = "", *, focused: bool = False) -> Window:
@@ -46,9 +46,9 @@ def test_target_is_the_focused_window() -> None:
     assert desk.target().id == 2
 
 
-def test_target_is_the_front_window_behind_the_terminal_and_localdive() -> None:
+def test_target_is_the_front_window_behind_the_terminal_and_ydev_pilot() -> None:
     desk = Desk(
-        window(1, os.getpid(), "localdive", focused=True),
+        window(1, os.getpid(), "ydev-pilot", focused=True),
         window(2, 40),
         window(3, 100),
         window(4, 200),
@@ -66,8 +66,8 @@ def test_target_keeps_whether_its_app_runs_as_administrator() -> None:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="reads processes with the Win32 API")
-def test_own_process_does_not_run_elevated_unless_localdive_does() -> None:
-    from localdive.perception import win32
+def test_own_process_does_not_run_elevated_unless_ydev_pilot_does() -> None:
+    from ydev_pilot.perception import win32
 
     assert win32._runs_elevated(os.getpid()) == win32._self_elevated()
     assert not win32._runs_elevated(0)
@@ -103,8 +103,8 @@ def test_only_the_nearest_parent_with_a_window_is_the_launcher() -> None:
     assert [item.launcher for item in found] == [True, False]
 
 
-def test_overlay_of_another_localdive_process_is_own() -> None:
-    desk = Desk(window(1, 70, "localdive"), window(2, 100, "localdive"))
+def test_overlay_of_another_ydev_pilot_process_is_own() -> None:
+    desk = Desk(window(1, 70, "ydev-pilot"), window(2, 100, "ydev-pilot"))
     assert [found.own for found in desk.windows()] == [True, False]
 
 
@@ -155,7 +155,7 @@ def test_x11_ignores_helper_windows_outside_the_screens() -> None:
 
 
 @pytest.mark.skipif(
-    os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="lists the real desktop"
+    os.environ.get("YDEV_PILOT_DESKTOP") != "1", reason="lists the real desktop"
 )
 def test_real_desktop_can_be_listed() -> None:
     source = make_windows()

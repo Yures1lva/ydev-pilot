@@ -1,8 +1,8 @@
 # Hermes Agent
 
-Hermes Agent can connect to localdive in two independent ways:
+Hermes Agent can connect to Ydev Pilot in two independent ways:
 
-- Install the plugin, which starts the MCP server of your localdive installation.
+- Install the plugin, which starts the MCP server of your Ydev Pilot installation.
 - Add the MCP server to the Hermes configuration yourself.
 
 The `hermes` model profile is a separate option. It works with or without Hermes Agent. In the default decision loop, the decider chooses actions and the language client writes replies and text to type.
@@ -10,31 +10,31 @@ The `hermes` model profile is a separate option. It works with or without Hermes
 ## Requirements
 
 - Hermes Agent 1.0.0 or newer.
-- localdive installed on the same machine.
+- Ydev Pilot installed on the same machine.
 - A configured local model runtime and the OS permissions described in [install](install.md).
 
-Install localdive from GitHub:
+Install Ydev Pilot from GitHub:
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
-localdive setup
-localdive setup --yes
-localdive doctor
+ydev-pilot setup
+ydev-pilot setup --yes
+ydev-pilot doctor
 ```
 
 ## Plugin
 
-From the root of a localdive clone, copy the plugin and enable it:
+From the root of a Ydev Pilot clone, copy the plugin and enable it:
 
 ```sh
-cp -r integrations/hermes ~/.hermes/plugins/localdive
-hermes plugins enable localdive
+cp -r integrations/hermes ~/.hermes/plugins/ydev-pilot
+hermes plugins enable Ydev Pilot
 hermes plugins list
 ```
 
-The plugin starts `localdive mcp` from your installation. It contains no Python code, so it cannot conflict with the packages of Hermes. The tools, the questions before risky actions and the fixes for common problems are in the [plugin README](../integrations/hermes/README.md).
+The plugin starts `ydev-pilot mcp` from your installation. It contains no Python code, so it cannot conflict with the packages of Hermes. The tools, the questions before risky actions and the fixes for common problems are in the [plugin README](../integrations/hermes/README.md).
 
-The catalog draft is `integrations/hermes/plugin-catalog-localdive.yaml`. Its commit SHA and version still need publication values.
+The catalog draft is `integrations/hermes/plugin-catalog-ydev-pilot.yaml`. Its commit SHA and version still need publication values.
 
 ## MCP alternative
 
@@ -42,15 +42,15 @@ Merge this entry into `~/.hermes/config.yaml`:
 
 ```yaml
 mcp_servers:
-  localdive:
+  Ydev Pilot:
     command: "uvx"
-    args: ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+    args: ["--from", "Ydev Pilot @ git+https://github.com/EschatiaLabs/localdive", "ydev-pilot", "mcp"]
 ```
 
 The command-line equivalent is:
 
 ```sh
-hermes mcp add localdive --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
+hermes mcp add ydev-pilot --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" ydev-pilot mcp
 hermes mcp list
 ```
 
@@ -63,8 +63,8 @@ The `hermes` profile needs three models. Download any you don't already have wit
 - `mertkayacs/deixis-4b:q4_k_m` locates targets on screen.
 
 ```sh
-localdive models pull hermes
-localdive do "Open the download page and scroll to the summary" --profile hermes
+ydev-pilot models pull hermes
+ydev-pilot do "Open the download page and scroll to the summary" --profile hermes
 ```
 
 Hermes has no vision input in this profile, so Deixis supplies coordinates from screenshots.

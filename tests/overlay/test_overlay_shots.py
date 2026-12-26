@@ -7,9 +7,9 @@ from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QWidget
 
-from localdive.overlay import theme
-from localdive.overlay.pill import Pill
-from localdive.overlay.pointer import PointerLayer
+from ydev_pilot.overlay import theme
+from ydev_pilot.overlay.pill import Pill
+from ydev_pilot.overlay.pointer import PointerLayer
 
 
 class FakeScreen:
@@ -82,8 +82,8 @@ def apply_state(pill: Pill, pointer: PointerLayer, state: str) -> None:
 
 def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene, tmp_path: Path) -> None:
     theme.set_reduced_motion(True)
-    output = Path(os.environ.get("LOCALDIVE_SHOTS_DIR", tmp_path))
-    docs = os.environ.get("LOCALDIVE_DOCS_SHOTS_DIR")
+    output = Path(os.environ.get("YDEV_PILOT_SHOTS_DIR", tmp_path))
+    docs = os.environ.get("YDEV_PILOT_DOCS_SHOTS_DIR")
     pointer = PointerLayer(FakeScreen(), parent=desktop_scene)
 
     for mode in ("light", "dark"):

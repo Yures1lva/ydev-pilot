@@ -5,7 +5,7 @@ import pytest
 from typer.core import TyperGroup
 from typer.main import get_command
 
-from localdive.cli import app
+from ydev_pilot.cli import app
 
 _PATH = Path(__file__).parents[1] / "scripts" / "check_docs.py"
 _SPEC = importlib.util.spec_from_file_location("check_docs", _PATH)
@@ -32,19 +32,19 @@ def test_markdown_files_includes_translated_pages(
 
 
 def test_a_package_requirement_is_not_a_command() -> None:
-    requirement = "localdive @ git+https://github.com/EschatiaLabs/localdive"
+    requirement = "Ydev Pilot @ git+https://github.com/EschatiaLabs/localdive"
 
     assert check_docs.parse_command(requirement, "page.md") is None
 
 
 def test_an_unknown_command_is_still_reported() -> None:
-    assert check_docs.parse_command("localdive models pull tiny", "page.md") == (
+    assert check_docs.parse_command("ydev-pilot models pull tiny", "page.md") == (
         ("models", "pull"),
         (),
         "page.md",
     )
-    with pytest.raises(ValueError, match="unknown localdive command 'fly'"):
-        check_docs.parse_command("localdive fly @ home", "page.md")
+    with pytest.raises(ValueError, match="unknown Ydev Pilot command 'fly'"):
+        check_docs.parse_command("ydev-pilot fly @ home", "page.md")
 
 
 def test_command_lists_match_the_typer_app() -> None:

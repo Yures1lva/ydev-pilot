@@ -10,12 +10,12 @@ from PySide6.QtGui import QColor, QCursor, QFont, QLinearGradient, QPainter, QPe
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
-from localdive.overlay import theme  # noqa: E402
+from ydev_pilot.overlay import theme  # noqa: E402
 
 BUTTON = (640, 60, 740, 100)
 """Global rectangle of the blue button painted by the backdrop."""
 
-WIDE_FONT = os.environ.get("LOCALDIVE_TEST_WIDE_FONT") == "1"
+WIDE_FONT = os.environ.get("YDEV_PILOT_TEST_WIDE_FONT") == "1"
 
 
 @pytest.fixture(scope="session")
@@ -27,7 +27,7 @@ def qapp() -> QApplication:
 
 @pytest.fixture(autouse=True)
 def wide_font(qapp: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
-    """LOCALDIVE_TEST_WIDE_FONT=1 swaps in a wide font to reproduce wider system metrics."""
+    """YDEV_PILOT_TEST_WIDE_FONT=1 swaps in a wide font to reproduce wider system metrics."""
     if not WIDE_FONT:
         yield
         return
@@ -39,8 +39,8 @@ def wide_font(qapp: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
         result.setWeight(weight)
         return result
 
-    monkeypatch.setattr("localdive.overlay.pill.font", wider)
-    monkeypatch.setattr("localdive.overlay.pointer.font", wider)
+    monkeypatch.setattr("ydev_pilot.overlay.pill.font", wider)
+    monkeypatch.setattr("ydev_pilot.overlay.pointer.font", wider)
     yield
 
 

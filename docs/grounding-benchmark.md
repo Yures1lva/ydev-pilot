@@ -1,19 +1,19 @@
 # Grounding benchmark
 
-`localdive benchmark grounding` scores the configured `eyes` model and grounding adapter against a folder of labeled screenshots.
+`ydev-pilot benchmark grounding` scores the configured `eyes` model and grounding adapter against a folder of labeled screenshots.
 
 ## Run it
 
 Run against the bundled synthetic Apache-2.0 screenshots:
 
 ```sh
-localdive benchmark grounding
+ydev-pilot benchmark grounding
 ```
 
 Point at a custom folder and destination JSON report:
 
 ```sh
-localdive benchmark grounding --dataset path/to/screenshots --output grounding-benchmark.json
+ydev-pilot benchmark grounding --dataset path/to/screenshots --output grounding-benchmark.json
 ```
 
 Each evaluated target prints `hit` or `miss` along with its elapsed latency in milliseconds, followed by the overall hit rate and median target latency.
@@ -49,7 +49,7 @@ The written report records:
 
 - `model`: The configured `eyes` model tag.
 - `adapter`: The resolved grounding adapter name.
-- `localdive_version`: The running `localdive` version.
+- `localdive_version`: The running `ydev-pilot` version.
 - `system`: Platform, CPU and installed package details (`os`, `os_version`, `architecture`, `processor`, `logical_cpus`, `packages`).
 - `summary`: Overall `targets`, `hits`, `misses`, `hit_rate` and `median_ms`.
 - `images`: Per-screenshot hit counts, hit rates and median milliseconds.

@@ -8,12 +8,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from conftest import wait_for  # same directory, placed on sys.path by pytest
-from localdive.events import EventBus as ApplicationEventBus
-from localdive.interfaces import Point
-from localdive.overlay import model_settings, strings, theme
-from localdive.overlay.app import FakeSession, OverlayApp, SessionOverlay
-from localdive.overlay.pill import ActionState, Pill
-from localdive.overlay.pointer import PointerOverlay
+from ydev_pilot.events import EventBus as ApplicationEventBus
+from ydev_pilot.interfaces import Point
+from ydev_pilot.overlay import model_settings, strings, theme
+from ydev_pilot.overlay.app import FakeSession, OverlayApp, SessionOverlay
+from ydev_pilot.overlay.pill import ActionState, Pill
+from ydev_pilot.overlay.pointer import PointerOverlay
 
 
 class FakeScreen:
@@ -48,7 +48,7 @@ class FakeAutostart:
         self.calls.append("disable")
 
 
-REPLACED = "ctrl+alt+l is not free on this computer, so localdive uses ctrl+shift+space"
+REPLACED = "ctrl+alt+l is not free on this computer, so Ydev Pilot uses ctrl+shift+space"
 
 
 class FakeHotkeys:
@@ -530,7 +530,7 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump, monkeypa
     wait_for(lambda: bool(session.shortcuts), pump, "shortcut registration never arrived")
     assert session.shortcuts == [(hotkeys[0].active, [REPLACED])]
     session.emit("shortcuts", text_box="ctrl+shift+space")
-    shortcut_tip = f'{strings.text(app.locale, "show_localdive")} (Ctrl+Shift+Space)'
+    shortcut_tip = f'{strings.text(app.locale, "show_ydev_pilot")} (Ctrl+Shift+Space)'
     wait_for(lambda: pill._orb.toolTip() == shortcut_tip, pump, "the new key was not shown")
     assert app.tray.show_action.toolTip() == shortcut_tip
     if app.tray.icon is not None:
@@ -781,7 +781,7 @@ def test_late_hotkey_start_does_not_touch_a_closed_overlay(
         threads.append(thread)
         return thread
 
-    monkeypatch.setattr("localdive.overlay.app.threading.Thread", capture_thread)
+    monkeypatch.setattr("ydev_pilot.overlay.app.threading.Thread", capture_thread)
     session = FakeSession()
     app = OverlayApp(
         session,
@@ -1043,9 +1043,9 @@ def test_explicit_locale_overrides_system_locale_across_overlay_surfaces(
 
 
 def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
-    from localdive import api
-    from localdive.overlay import app as overlay_app
-    from localdive.session import duplex
+    from ydev_pilot import api
+    from ydev_pilot.overlay import app as overlay_app
+    from ydev_pilot.session import duplex
 
     captured: dict[str, object] = {}
 
@@ -1197,8 +1197,8 @@ def test_takeover_wakes_collapsed_pill_and_resets_on_new_run_and_close(
 
 
 def test_takeover_watcher_thread_delivers_safely_via_application_bus(qapp, backdrop, pump) -> None:
-    from localdive.safety.killswitch import KillSwitch
-    from localdive.safety.takeover import TakeoverWatcher
+    from ydev_pilot.safety.killswitch import KillSwitch
+    from ydev_pilot.safety.takeover import TakeoverWatcher
 
     theme.set_reduced_motion(True)
     bus = ApplicationEventBus()
@@ -1301,11 +1301,11 @@ def test_takeover_application_bus_clears_on_done_and_survives_concurrent_close(
 def test_takeover_end_to_end_from_watcher_through_duplex_session_to_overlay(
     qapp, backdrop, pump, monkeypatch
 ) -> None:
-    from localdive import api
-    from localdive.safety.killswitch import KillSwitch
-    from localdive.safety.takeover import TakeoverWatcher
-    from localdive.session.backend import LocalBackend
-    from localdive.session.duplex import DuplexSession
+    from ydev_pilot import api
+    from ydev_pilot.safety.killswitch import KillSwitch
+    from ydev_pilot.safety.takeover import TakeoverWatcher
+    from ydev_pilot.session.backend import LocalBackend
+    from ydev_pilot.session.duplex import DuplexSession
 
     theme.set_reduced_motion(True)
     runtime_bus = ApplicationEventBus()

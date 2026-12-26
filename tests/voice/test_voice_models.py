@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from localdive.voice import models
-from localdive.voice.models import (
+from ydev_pilot.voice import models
+from ydev_pilot.voice.models import (
     ChecksumError,
     ModelError,
     ModelInfo,

@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 
 from fake_desktop import Desktop, Pane
-from localdive import report
-from localdive.agent.result import CommandFailed
-from localdive.agent.scope import ActionBudget, ScopedWindows, scoped
+from ydev_pilot import report
+from ydev_pilot.agent.result import CommandFailed
+from ydev_pilot.agent.scope import ActionBudget, ScopedWindows, scoped
 
 
 def two_apps() -> tuple[Desktop, Pane, Pane]:
@@ -23,8 +23,8 @@ def test_target_is_the_window_of_the_app_even_when_another_app_is_in_front() -> 
 
 
 def test_own_and_launcher_windows_never_count_as_the_app() -> None:
-    terminal = Pane(1, "localdive", app="Notes", launcher=True)
-    bar = Pane(2, "localdive", app="Notes", own=True)
+    terminal = Pane(1, "ydev-pilot", app="Notes", launcher=True)
+    bar = Pane(2, "ydev-pilot", app="Notes", own=True)
     desktop = Desktop(terminal, bar)
 
     assert ScopedWindows(desktop, "Notes").target() is None

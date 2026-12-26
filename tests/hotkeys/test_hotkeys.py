@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from localdive import hotkeys
-from localdive.hotkeys import GlobalHotkeys, Hotkey, HotkeyError, parse_hotkey
+from ydev_pilot import hotkeys
+from ydev_pilot.hotkeys import GlobalHotkeys, Hotkey, HotkeyError, parse_hotkey
 
 
 @pytest.mark.parametrize(
@@ -79,7 +79,7 @@ class FakeRegistration:
 
 @pytest.fixture(autouse=True)
 def folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Where localdive remembers what the user has read already."""
+    """Where Ydev Pilot remembers what the user has read already."""
     monkeypatch.setattr(hotkeys, "user_data_dir", lambda name: str(tmp_path / name))
     return tmp_path
 
@@ -235,7 +235,7 @@ def test_wayland_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DISPLAY", ":0")  # XWayland sees the keys of its own programs only
     (problem,), active = run_once()
     assert problem.code == "hotkeys_wayland"
-    assert "localdive up" in str(problem)
+    assert "ydev-pilot up" in str(problem)
     assert run_once() == ([], active) == ([], {})
 
 
@@ -266,7 +266,7 @@ def test_a_missing_display_is_explained(monkeypatch: pytest.MonkeyPatch) -> None
 def test_windows_registers_the_modifiers_that_punctuation_needs(
     monkeypatch: pytest.MonkeyPatch, text: str, scan: int, modifiers: int, code: int
 ) -> None:
-    from localdive.hotkeys import windows
+    from ydev_pilot.hotkeys import windows
 
     registered: list[tuple[int, int]] = []
 

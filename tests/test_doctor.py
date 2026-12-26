@@ -9,13 +9,13 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
-from localdive import api, cli, doctor
-from localdive.a11y.types import Element, Snapshot
-from localdive.config import profile_config
-from localdive.decide.types import Decision, FieldResult
-from localdive.interfaces import BrainReply, ModelError, Point, Shot
-from localdive.perception.windows import NoWindows, Window
-from localdive.providers.detect import RuntimeInfo
+from ydev_pilot import api, cli, doctor
+from ydev_pilot.a11y.types import Element, Snapshot
+from ydev_pilot.config import profile_config
+from ydev_pilot.decide.types import Decision, FieldResult
+from ydev_pilot.interfaces import BrainReply, ModelError, Point, Shot
+from ydev_pilot.perception.windows import NoWindows, Window
+from ydev_pilot.providers.detect import RuntimeInfo
 
 
 class Screen:
@@ -287,7 +287,7 @@ def test_quick_names_missing_models_without_asking_one(monkeypatch: pytest.Monke
 
     assert result.exit_code == 1
     assert "FIX Model of the eyes: mertkayacs/deixis-4b:q4_k_m is not installed" in result.output
-    assert "localdive models pull balanced" in result.output
+    assert "ydev-pilot models pull balanced" in result.output
     assert "Model of the brain" not in result.output
     assert "NOT CHECKED Language model" in result.output
 
@@ -341,8 +341,8 @@ def test_doctor_names_a_qt_problem(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_doctor_names_an_audio_problem(monkeypatch: pytest.MonkeyPatch) -> None:
-    audio = pytest.importorskip("localdive.voice.audio")
-    from localdive.voice.setup import VoiceSetup
+    audio = pytest.importorskip("ydev_pilot.voice.audio")
+    from ydev_pilot.voice.setup import VoiceSetup
 
     def fail() -> None:
         raise audio.AudioError("audio is unavailable (PulseAudio_Initialize failed)")
@@ -446,8 +446,8 @@ def test_doctor_json_is_machine_readable(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_doctor_json_records_only_for_audio_latency(
     monkeypatch: pytest.MonkeyPatch, option: str
 ) -> None:
-    from localdive.voice import audio
-    from localdive.voice.setup import VoiceSetup
+    from ydev_pilot.voice import audio
+    from ydev_pilot.voice.setup import VoiceSetup
 
     monkeypatch.setattr(VoiceSetup, "missing", lambda self: [])
     monkeypatch.setattr(audio, "list_devices", lambda: [audio.Device(0, "Mic", 1, 1, 48_000)])
@@ -485,21 +485,21 @@ def test_doctor_ping_and_quick_do_not_fit(monkeypatch: pytest.MonkeyPatch) -> No
 def test_key_checks_name_the_environment_variable_but_never_the_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("LOCALDIVE_DOCTOR_TEST_KEY", "a-secret-value")
+    monkeypatch.setenv("YDEV_PILOT_DOCTOR_TEST_KEY", "a-secret-value")
     config = profile_config("balanced")
-    config["brain"] = {**config["brain"], "api_key_env": "LOCALDIVE_DOCTOR_TEST_KEY"}
+    config["brain"] = {**config["brain"], "api_key_env": "YDEV_PILOT_DOCTOR_TEST_KEY"}
 
     found = list(cli._key_checks(config))
 
     assert found[0].name == "Key of qwen3.5:4b"
-    assert found[0].status == "ok" and "LOCALDIVE_DOCTOR_TEST_KEY" in found[0].detail
+    assert found[0].status == "ok" and "YDEV_PILOT_DOCTOR_TEST_KEY" in found[0].detail
     assert "a-secret-value" not in str(found)
 
-    config["brain"]["api_key_env"] = "LOCALDIVE_DOCTOR_TEST_UNSET"
-    monkeypatch.delenv("LOCALDIVE_DOCTOR_TEST_UNSET", raising=False)
+    config["brain"]["api_key_env"] = "YDEV_PILOT_DOCTOR_TEST_UNSET"
+    monkeypatch.delenv("YDEV_PILOT_DOCTOR_TEST_UNSET", raising=False)
     missing = [check for check in cli._key_checks(config) if check.status == "fix"]
 
-    assert missing and "LOCALDIVE_DOCTOR_TEST_UNSET" in missing[0].detail
+    assert missing and "YDEV_PILOT_DOCTOR_TEST_UNSET" in missing[0].detail
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")

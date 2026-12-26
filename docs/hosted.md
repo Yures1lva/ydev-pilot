@@ -1,6 +1,6 @@
 # Hosted test mode
 
-Hosted test mode lets you try localdive with an API key when local inference is unavailable. It
+Hosted test mode lets you try Ydev Pilot with an API key when local inference is unavailable. It
 sends screenshots and typed text to the selected provider. Fully local inference remains the goal.
 
 ## Hugging Face
@@ -8,7 +8,7 @@ sends screenshots and typed text to the selected provider. Fully local inference
 Set `HF_TOKEN` in the environment, then save the preset:
 
 ```sh
-localdive setup --hosted hf --yes
+ydev-pilot setup --hosted hf --yes
 ```
 
 The preset uses `https://router.huggingface.co/v1`. The configuration stores `HF_TOKEN`, the
@@ -19,14 +19,14 @@ variable name. The token value stays in the environment.
 Set `OLLAMA_API_KEY` in the environment, then save the preset:
 
 ```sh
-localdive setup --hosted ollama --yes
+ydev-pilot setup --hosted ollama --yes
 ```
 
 The preset uses `https://ollama.com/v1`. The configuration stores `OLLAMA_API_KEY`, the variable
 name. The key value stays in the environment.
 
 Without `--yes`, setup asks before saving either preset. Each run prints the remote host. MCP and
-Hermes runs can record consent with `LOCALDIVE_HOSTED_CONSENT=1`.
+Hermes runs can record consent with `YDEV_PILOT_HOSTED_CONSENT=1`.
 
 ## Live verification
 

@@ -11,9 +11,9 @@ from typing import Any
 import pytest
 from jeepney import HeaderFields, Parser, new_error, new_method_return
 
-from localdive.a11y import atspi
-from localdive.a11y.types import Snapshot
-from localdive.perception.windows import Window
+from ydev_pilot.a11y import atspi
+from ydev_pilot.a11y.types import Snapshot
+from ydev_pilot.perception.windows import Window
 
 ROOT = "/org/a11y/atspi/accessible/root"
 REGISTRY = "org.a11y.atspi.Registry"

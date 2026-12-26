@@ -60,7 +60,7 @@
   description: Packaging, installers and setup.
 - name: model support
   color: "8a7f9a"
-  description: A model or runtime that should work with localdive.
+  description: A model or runtime that should work with Ydev Pilot.
 - name: needs repro
   color: "a98b5f"
   description: Waiting for a reproduction or more detail.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from localdive.voice.echo import EchoFilter
+from ydev_pilot.voice.echo import EchoFilter
 
 RATE, BLOCK = 16_000, 512
 
@@ -63,7 +63,7 @@ def test_the_user_is_understood_over_the_reply() -> None:
     assert loudness(said) - loudness(kept - said) > 10
 
 
-def test_nothing_is_changed_while_localdive_is_silent() -> None:
+def test_nothing_is_changed_while_ydev_pilot_is_silent() -> None:
     echo = EchoFilter()
     block = voice(0.032, seed=4)
     assert echo.clean(block, echo.reference(BLOCK))[0] is block

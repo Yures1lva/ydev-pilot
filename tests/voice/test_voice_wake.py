@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from localdive.voice import models, wake
-from localdive.voice.listener import Sentences
-from localdive.voice.wake import KeywordSpotter, PhraseError, WakeGate, phones
+from ydev_pilot.voice import models, wake
+from ydev_pilot.voice.listener import Sentences
+from ydev_pilot.voice.wake import KeywordSpotter, PhraseError, WakeGate, phones
 
 BLOCK = 512
 SECOND = 16_000 / BLOCK
@@ -352,7 +352,7 @@ def test_the_spotter_gets_the_phones_and_the_small_quick_files(
 
 
 def _folder() -> Path | None:
-    chosen = os.environ.get("LOCALDIVE_WAKE_MODEL")
+    chosen = os.environ.get("YDEV_PILOT_WAKE_MODEL")
     return Path(chosen) if chosen else models.model_path(models.DEFAULT_KWS)
 
 

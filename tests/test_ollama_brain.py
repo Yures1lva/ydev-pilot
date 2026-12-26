@@ -6,10 +6,10 @@ import httpx
 import pytest
 from PIL import Image
 
-from localdive.interfaces import ModelError
-from localdive.providers import make_brain
-from localdive.providers.ollama import OllamaBrain
-from localdive.providers.openai_compat import parse_tool_call, vision_message
+from ydev_pilot.interfaces import ModelError
+from ydev_pilot.providers import make_brain
+from ydev_pilot.providers.ollama import OllamaBrain
+from ydev_pilot.providers.openai_compat import parse_tool_call, vision_message
 
 MODEL = "qwen3.5:4b"
 USER = [{"role": "user", "content": "Hi"}]
@@ -164,7 +164,7 @@ def test_stream_yields_text() -> None:
             500,
             "model requires more system memory (9.1 GiB) than is available (4.0 GiB)",
             "error",
-            "localdive setup",
+            "ydev-pilot setup",
         ),
     ],
 )

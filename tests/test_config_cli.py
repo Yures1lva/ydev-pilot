@@ -15,10 +15,10 @@ from click import unstyle
 from PIL import Image
 from typer.testing import CliRunner
 
-from localdive import api, cli, report
-from localdive.a11y.types import Snapshot
-from localdive.agent.result import AgentResult
-from localdive.config import (
+from ydev_pilot import api, cli, report
+from ydev_pilot.a11y.types import Snapshot
+from ydev_pilot.agent.result import AgentResult
+from ydev_pilot.config import (
     available_deciders,
     available_profiles,
     config_path,
@@ -27,18 +27,18 @@ from localdive.config import (
     resolve_decider,
     save_config,
 )
-from localdive.events import EventBus
-from localdive.interfaces import Point, Shot
-from localdive.perception.windows import NoWindows, Window
-from localdive.providers.detect import RuntimeInfo
-from localdive.session.events import Event
-from localdive.session.events import EventBus as SessionEventBus
-from localdive.session.instance import InstanceControl
+from ydev_pilot.events import EventBus
+from ydev_pilot.interfaces import Point, Shot
+from ydev_pilot.perception.windows import NoWindows, Window
+from ydev_pilot.providers.detect import RuntimeInfo
+from ydev_pilot.session.events import Event
+from ydev_pilot.session.events import EventBus as SessionEventBus
+from ydev_pilot.session.instance import InstanceControl
 
 
 @pytest.fixture(autouse=True)
 def own_instance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Do not meet a localdive that runs for this user, another test run or the login start."""
+    """Do not meet a Ydev Pilot that runs for this user, another test run or the login start."""
     monkeypatch.setattr(cli, "_instance_control", lambda: InstanceControl(tmp_path / "run"))
     monkeypatch.setattr(cli, "_autostart_manager", lambda: SimpleNamespace(refresh=lambda: None))
 
@@ -251,11 +251,11 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
 
 
 def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice.audio import Device
+    from ydev_pilot.voice.audio import Device
 
     monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
     monkeypatch.setattr(
-        "localdive.voice.audio.list_devices",
+        "ydev_pilot.voice.audio.list_devices",
         lambda: [
             Device(0, "USB Mic", 1, 0, 48_000, "Core Audio"),
             Device(1, "Built-in Mic", 1, 0, 48_000, "Core Audio", True),
@@ -263,7 +263,7 @@ def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) 
     )
     measured: list[int] = []
     monkeypatch.setattr(
-        "localdive.voice.audio.measure_latency",
+        "ydev_pilot.voice.audio.measure_latency",
         lambda device: measured.append(device) or 4.0,
     )
 
@@ -301,7 +301,7 @@ def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) 
 def test_voice_doctor_lists_speakers_and_checks_the_output_device(
     monkeypatch: pytest.MonkeyPatch, device: int | str | None, status: str
 ) -> None:
-    from localdive.voice import audio
+    from ydev_pilot.voice import audio
 
     monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
     monkeypatch.setattr(
@@ -327,7 +327,7 @@ def test_voice_doctor_lists_speakers_and_checks_the_output_device(
 
 
 def test_voice_doctor_reports_no_speakers(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice import audio
+    from ydev_pilot.voice import audio
 
     monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
     monkeypatch.setattr(audio, "list_devices", lambda: [])
@@ -345,7 +345,7 @@ def test_voice_doctor_detects_a_silent_capture(
 ) -> None:
     import numpy as np
 
-    from localdive.voice import audio
+    from ydev_pilot.voice import audio
 
     samples = np.zeros((800, 1), dtype="float32")
     samples[-1, 0] = sample
@@ -662,7 +662,7 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
         raise PermissionError("read-only")
 
     monkeypatch.setattr(cli, "_autostart_manager", lambda: SimpleNamespace(refresh=refresh))
-    monkeypatch.setattr("localdive.session.duplex.create_local_session", create)
+    monkeypatch.setattr("ydev_pilot.session.duplex.create_local_session", create)
     monkeypatch.setattr(
         cli,
         "run_headless",
@@ -694,7 +694,7 @@ def test_no_voice_alone_turns_the_microphone_off(
     captured: dict[str, Any] = {}
     monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
     monkeypatch.setattr(
-        "localdive.session.duplex.create_local_session",
+        "ydev_pilot.session.duplex.create_local_session",
         lambda config, **kwargs: captured.update(kwargs) or FakeDuplexSession(),
     )
     monkeypatch.setattr(cli, "run_headless", lambda session, **kwargs: None)
@@ -744,7 +744,7 @@ def test_owned_instance_is_released_after_headless_exit(monkeypatch: pytest.Monk
     monkeypatch.setattr(cli, "_instance_control", lambda: control)
     monkeypatch.setattr(api, "configure", lambda config: None)
     monkeypatch.setattr(
-        "localdive.session.duplex.create_local_session",
+        "ydev_pilot.session.duplex.create_local_session",
         lambda *args, **kwargs: FakeDuplexSession(),
     )
     monkeypatch.setattr(cli, "run_headless", lambda *args, **kwargs: None)
@@ -770,7 +770,7 @@ class FakeAutostartManager:
 
     def enable(self) -> Path:
         self.enabled = True
-        return Path("/tmp/localdive.desktop")
+        return Path("/tmp/ydev-pilot.desktop")
 
     def disable(self) -> None:
         self.enabled = False
@@ -927,7 +927,7 @@ def test_point_without_running_overlay_uses_temporary_overlay(
         (20, 30, (10, 20, 30, 40))
     ]
     assert overlay.closed == [True]
-    assert "Run `localdive up`" not in result.stdout
+    assert "Run `ydev-pilot up`" not in result.stdout
 
 
 def test_point_glides_the_ghost_to_the_target(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -984,7 +984,7 @@ def test_point_headless_prints_coordinates_box_and_up_hint(
     assert result.exit_code == 0
     assert "Pointed at 20,30" in result.stdout
     assert "Target box: (10, 20, 30, 40)" in result.stdout
-    assert "Run `localdive up` to see the pointer on screen." in result.stdout
+    assert "Run `ydev-pilot up` to see the pointer on screen." in result.stdout
 
 
 def test_do_show_without_running_overlay_uses_temporary_overlay(
@@ -1013,7 +1013,7 @@ def test_do_show_without_running_overlay_uses_temporary_overlay(
     assert result.exit_code == 0
     assert len(overlay.points) == 1
     assert overlay.closed == [True]
-    assert "Run `localdive up`" not in result.stdout
+    assert "Run `ydev-pilot up`" not in result.stdout
 
 
 def test_do_show_headless_prints_box_and_up_hint(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1038,7 +1038,7 @@ def test_do_show_headless_prints_box_and_up_hint(monkeypatch: pytest.MonkeyPatch
     assert result.exit_code == 0
     assert "Grounded Save at 20,30" in result.stdout
     assert "Target box: (10, 20, 30, 40)" in result.stdout
-    assert "Run `localdive up` to see the pointer on screen." in result.stdout
+    assert "Run `ydev-pilot up` to see the pointer on screen." in result.stdout
 
 
 def fake_qt_import_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1128,7 +1128,7 @@ def test_up_qt_platform_failure_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(cli, "_qt_application", fail_start)
     monkeypatch.setitem(
         sys.modules,
-        "localdive.overlay.app",
+        "ydev_pilot.overlay.app",
         SimpleNamespace(run_up=lambda config: 0),
     )
 
@@ -1162,7 +1162,7 @@ def test_unreadable_config_reports_path_and_fix(
 ) -> None:
     monkeypatch.setattr(cli, "_autostart_manager", lambda: pytest.fail("touched autostart"))
     monkeypatch.setattr(
-        "localdive.benchmark.live.live_run", lambda *a, **kw: pytest.fail("ran live benchmark")
+        "ydev_pilot.benchmark.live.live_run", lambda *a, **kw: pytest.fail("ran live benchmark")
     )
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1173,7 +1173,7 @@ def test_unreadable_config_reports_path_and_fix(
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert f"{path} cannot be read: {reason}" in result.stderr
-    assert "Correct the file, or run 'localdive setup --yes' to write a new one." in result.stderr
+    assert "Correct the file, or run 'ydev-pilot setup --yes' to write a new one." in result.stderr
     assert "Traceback" not in result.output
 
 
@@ -1189,7 +1189,7 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
     assert str(tmp_path / "settings.toml") in path_result.stdout
     assert 'model = "qwen3.5:2b"' in show_result.stdout
-    assert version_result.stdout == f"localdive {cli.__version__}\n"
+    assert version_result.stdout == f"Ydev Pilot {cli.__version__}\n"
     assert flag_result.stdout == version_result.stdout
 
 
@@ -1223,7 +1223,7 @@ def test_config_edit_opens_only_the_differences_and_says_so(
     assert first.exit_code == 0, first.output
     assert path.read_text() == 'profile = "tiny"\n'
     assert "holds only what differs from the tiny profile" in first.output
-    assert "localdive config show" in first.output
+    assert "ydev-pilot config show" in first.output
     assert again.exit_code == 0, again.output
     assert "holds only" not in again.output
 
@@ -1320,7 +1320,7 @@ def test_a_failed_action_prints_its_reason_once(monkeypatch: pytest.MonkeyPatch)
         ("unverified", 4, "Look at the screen"),
         ("needs_user", 5, "in a terminal"),
         ("declined", 6, ""),
-        ("model_error", 7, "localdive doctor"),
+        ("model_error", 7, "ydev-pilot doctor"),
         ("limit", 8, "max_steps"),
         ("stopped", 130, ""),
         (None, 1, ""),
@@ -1344,7 +1344,7 @@ def test_a_failure_without_text_is_never_empty(monkeypatch: pytest.MonkeyPatch) 
 
     result = CliRunner().invoke(cli.app, ["do", "Click Save"])
 
-    assert "Failed: localdive gave no reason. Run 'localdive logs'" in result.output
+    assert "Failed: Ydev Pilot gave no reason. Run 'ydev-pilot logs'" in result.output
 
 
 def test_a_question_without_a_terminal_names_the_option(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1463,7 +1463,7 @@ def test_every_way_to_run_a_request_is_logged_once(
 ) -> None:
     from mcp import Client
 
-    from localdive.mcp_server import create_server
+    from ydev_pilot.mcp_server import create_server
 
     class Loop:
         def __init__(self, bus: EventBus) -> None:
@@ -1515,8 +1515,8 @@ def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice import models
-    from localdive.voice.setup import VoiceSetup
+    from ydev_pilot.voice import models
+    from ydev_pilot.voice.setup import VoiceSetup
 
     pulled: list[str] = []
 
@@ -1539,8 +1539,8 @@ def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.Mon
 
 
 def test_models_pull_voice_says_why_a_download_failed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice import models
-    from localdive.voice.setup import VoiceSetup
+    from ydev_pilot.voice import models
+    from ydev_pilot.voice.setup import VoiceSetup
 
     def ensure(key: str, progress: Any) -> None:
         raise OSError("No space left on device")
@@ -1561,7 +1561,7 @@ def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.setattr(cli, "_instance_control", FakeInstanceControl)
     monkeypatch.setattr(cli, "_qt_application", lambda: None)
-    monkeypatch.setitem(sys.modules, "localdive.overlay.app", SimpleNamespace(run_up=fail))
+    monkeypatch.setitem(sys.modules, "ydev_pilot.overlay.app", SimpleNamespace(run_up=fail))
 
     result = CliRunner().invoke(cli.app, ["up", "--no-voice"])
 
@@ -1572,7 +1572,7 @@ def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatc
 def test_config_path_is_absolute_and_does_not_create_files(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr("localdive.config.user_config_dir", lambda app: str(tmp_path / app))
+    monkeypatch.setattr("ydev_pilot.config.user_config_dir", lambda app: str(tmp_path / app))
 
     result = CliRunner().invoke(cli.app, ["config", "path"])
 

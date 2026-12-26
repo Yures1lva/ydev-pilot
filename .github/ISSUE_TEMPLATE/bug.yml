@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Run `localdive doctor` first and paste the full output below. It answers most setup questions.
+        Run `ydev-pilot doctor` first and paste the full output below. It answers most setup questions.
         Remove private text, user names and paths before posting.
   - type: dropdown
     id: os
@@ -62,9 +62,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: localdive version
-      description: Paste the output of `localdive version`.
-      placeholder: "e.g. localdive 0.1.0"
+      label: ydev-pilot version
+      description: Paste the output of `ydev-pilot version`.
+      placeholder: "e.g. Ydev Pilot 0.1.0"
     validations:
       required: true
   - type: dropdown
@@ -90,7 +90,7 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: localdive doctor output
+      label: ydev-pilot doctor output
       description: Paste the full output.
       render: shell
     validations:
@@ -115,6 +115,6 @@ body:
     id: actual
     attributes:
       label: Actual behavior
-      description: Include the error text, a screenshot, or the action log from the data dir printed by `localdive config path`.
+      description: Include the error text, a screenshot, or the action log from the data dir printed by `ydev-pilot config path`.
     validations:
       required: true

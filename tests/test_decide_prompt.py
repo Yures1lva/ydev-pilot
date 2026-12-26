@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from localdive.decide.prompt import (
+from ydev_pilot.decide.prompt import (
     DECISION_TOKEN,
     UNKNOWN_TEXT,
     compile_request,
     render_prompt,
 )
-from localdive.decide.types import Question
+from ydev_pilot.decide.types import Question
 
 
 def test_render_prompt_matches_jev_chatml() -> None:

@@ -6,8 +6,8 @@ import time
 import numpy as np
 import pytest
 
-from localdive.voice import audio
-from localdive.voice.audio import AudioError, AudioPlayer, Microphone, list_devices
+from ydev_pilot.voice import audio
+from ydev_pilot.voice.audio import AudioError, AudioPlayer, Microphone, list_devices
 
 
 class CallbackStop(Exception):
@@ -115,8 +115,8 @@ def blocked_import(name, *args, **kwargs):
     return original_import(name, *args, **kwargs)
 
 builtins.__import__ = blocked_import
-import localdive.voice.audio
-import localdive.voice.tts
+import ydev_pilot.voice.audio
+import ydev_pilot.voice.tts
 """
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -164,7 +164,7 @@ def test_missing_sounddevice_module_is_reported_plainly(monkeypatch: pytest.Monk
 
     with pytest.raises(AudioError) as info:
         list_devices()
-    assert "localdive[voice] from source" in str(info.value)
+    assert "ydev-pilot[voice] from source" in str(info.value)
     assert "https://github.com/EschatiaLabs/localdive#install" in str(info.value)
     assert "\n" not in str(info.value)
 

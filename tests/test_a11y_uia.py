@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from localdive.a11y import uia
-from localdive.perception.windows import Window
+from ydev_pilot.a11y import uia
+from ydev_pilot.perception.windows import Window
 
 DEFINITIONS = SimpleNamespace(
     UIA_NamePropertyId="name",

@@ -5,36 +5,36 @@ LM Studio serves local models over an OpenAI-compatible endpoint on `127.0.0.1:1
 1. In LM Studio, load a vision-capable model and start the local server. Keep the default port
    `1234`.
 
-2. Let localdive detect the server and write its config:
+2. Let Ydev Pilot detect the server and write its config:
 
    ```sh
-   localdive setup
+   ydev-pilot setup
    ```
 
 3. List the profiles and their model tags:
 
    ```sh
-   localdive models list
+   ydev-pilot models list
    ```
 
 4. If the active profile points at another runtime, open the config and point its brain and eyes at
    the LM Studio endpoint:
 
    ```sh
-   localdive config edit
+   ydev-pilot config edit
    ```
 
 5. Check the endpoint and permissions:
 
    ```sh
-   localdive doctor
+   ydev-pilot doctor
    ```
 
 6. Run a task, or start the overlay:
 
    ```sh
-   localdive do "open the report and scroll to the summary" --profile balanced
-   localdive up
+   ydev-pilot do "open the report and scroll to the summary" --profile balanced
+   ydev-pilot up
    ```
 
 ## Profiles for LM Studio
@@ -44,13 +44,13 @@ with models that LM Studio serves. `lmstudio-balanced` uses `qwen/qwen3.5-4b` as
 `mertkayaai/deixis-4b` as the eyes. The [model guide](../../docs/models.md#hardware-profiles) lists
 all three.
 
-`localdive models pull` cannot download into LM Studio. In LM Studio, download
+`ydev-pilot models pull` cannot download into LM Studio. In LM Studio, download
 `qwen/qwen3.5-4b` and `mertkayaai/deixis-4b` and load both, then select the profile:
 
    ```sh
-   localdive models pull lmstudio-balanced
-   localdive do "open the report and scroll to the summary" --profile lmstudio-balanced
+   ydev-pilot models pull lmstudio-balanced
+   ydev-pilot do "open the report and scroll to the summary" --profile lmstudio-balanced
    ```
 
-A model without native tool calls still works; localdive falls back to its strict JSON action
+A model without native tool calls still works; Ydev Pilot falls back to its strict JSON action
 format.

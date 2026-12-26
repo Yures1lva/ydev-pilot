@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from localdive.safety import question
+from ydev_pilot.safety import question
 
 
 def test_the_mark_stays_while_any_question_of_the_process_is_open() -> None:
@@ -36,7 +36,7 @@ def test_a_folder_that_cannot_be_written_reports_that_the_marker_was_not_acquire
 ) -> None:
     blocked = tmp_path / "file"
     blocked.write_text("")
-    monkeypatch.setattr(question, "folder", lambda: blocked / "localdive")
+    monkeypatch.setattr(question, "folder", lambda: blocked / "ydev-pilot")
 
     assert not question.opened()
 

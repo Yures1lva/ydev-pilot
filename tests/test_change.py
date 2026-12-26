@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from localdive.interfaces import Shot
-from localdive.perception.change import (
+from ydev_pilot.interfaces import Shot
+from ydev_pilot.perception.change import (
     APPROVAL_CHANGE_LIMIT,
     _pieces,
     changed_box,
@@ -17,7 +17,7 @@ from localdive.perception.change import (
     sign,
     wait_until_still,
 )
-from localdive.perception.windows import Window
+from ydev_pilot.perception.windows import Window
 
 
 def shot(
@@ -124,9 +124,9 @@ def test_wait_sees_a_slow_fade(monkeypatch: pytest.MonkeyPatch) -> None:
     level = [0]
     clock = [0.0]
 
-    monkeypatch.setattr("localdive.perception.change.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("ydev_pilot.perception.change.time.monotonic", lambda: clock[0])
     monkeypatch.setattr(
-        "localdive.perception.change.time.sleep",
+        "ydev_pilot.perception.change.time.sleep",
         lambda seconds: clock.__setitem__(0, clock[0] + seconds),
     )
 

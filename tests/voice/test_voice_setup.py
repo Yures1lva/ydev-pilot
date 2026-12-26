@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from localdive.voice import models, wake
-from localdive.voice import setup as voice_setup
-from localdive.voice.setup import VoiceSetup, VoiceUnavailable
+from ydev_pilot.voice import models, wake
+from ydev_pilot.voice import setup as voice_setup
+from ydev_pilot.voice.setup import VoiceSetup, VoiceUnavailable
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def test_voxcpm_needs_no_model_of_ours_to_speak(installed: set[str]) -> None:
 def test_using_a_part_without_its_models_names_them_and_the_command(installed: set[str]) -> None:
     voice = VoiceSetup({})
     for use in (voice.speaker, lambda: voice.hear(1)):
-        with pytest.raises(VoiceUnavailable, match="localdive models pull voice") as info:
+        with pytest.raises(VoiceUnavailable, match="ydev-pilot models pull voice") as info:
             use()
         assert info.value.code == "voice_models"
     assert "Moonshine tiny" in str(info.value)
@@ -121,7 +121,7 @@ def test_a_failed_download_says_why(installed: set[str], monkeypatch: pytest.Mon
 
 def fake_modules(monkeypatch: pytest.MonkeyPatch, **tts: Any) -> None:
     """Stand-ins for the modules that import sherpa-onnx."""
-    monkeypatch.setitem(sys.modules, "localdive.voice.tts", SimpleNamespace(**tts))
+    monkeypatch.setitem(sys.modules, "ydev_pilot.voice.tts", SimpleNamespace(**tts))
 
 
 def test_the_voice_is_loaded_once_and_reports_it(
@@ -188,7 +188,7 @@ def ears(installed: set[str], monkeypatch: pytest.MonkeyPatch) -> list[Any]:
             pass
 
     def module(name: str, **parts: Any) -> None:
-        monkeypatch.setitem(sys.modules, f"localdive.voice.{name}", SimpleNamespace(**parts))
+        monkeypatch.setitem(sys.modules, f"ydev_pilot.voice.{name}", SimpleNamespace(**parts))
 
     module("stt", load_stt=lambda *args, **options: object())
     module("vad", SpeechDetector=Detector)
@@ -334,7 +334,7 @@ def test_language_config_selects_matching_multilingual_voice_models(
     expected_tts: str,
     expected_lang: str,
 ) -> None:
-    from localdive.config import resolve_voice
+    from ydev_pilot.config import resolve_voice
 
     resolved = resolve_voice(config)
     assert resolved == {"language": expected_lang, "stt": expected_stt, "tts": expected_tts}
@@ -359,10 +359,10 @@ def test_speaker_and_recognizer_forward_resolved_language(
         return object()
 
     fake_modules(monkeypatch, make_tts=make_tts)
-    monkeypatch.setitem(sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=load_stt))
+    monkeypatch.setitem(sys.modules, "ydev_pilot.voice.stt", SimpleNamespace(load_stt=load_stt))
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.vad",
+        "ydev_pilot.voice.vad",
         SimpleNamespace(SpeechDetector=lambda _path, **_: object()),
     )
     monkeypatch.setattr(models, "ensure_model", lambda key, **_: key)
@@ -390,12 +390,12 @@ def test_default_english_path_keeps_single_thread(
     fake_modules(monkeypatch, make_tts=lambda settings, **opts: tts_calls.append(opts) or object())
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.stt",
+        "ydev_pilot.voice.stt",
         SimpleNamespace(load_stt=lambda key, **opts: stt_calls.append(opts) or object()),
     )
     monkeypatch.setitem(
         sys.modules,
-        "localdive.voice.vad",
+        "ydev_pilot.voice.vad",
         SimpleNamespace(SpeechDetector=lambda _path, **_: object()),
     )
     monkeypatch.setattr(models, "ensure_model", lambda key, **_: key)
@@ -424,8 +424,8 @@ def test_bad_language_code_falls_back_to_whisper_autodetect(
     expected_stt: str,
 ) -> None:
     """An unsupported language code must not reach sherpa-onnx Whisper raw (would exit -1)."""
-    from localdive.config import resolve_voice
-    from localdive.voice import stt as voice_stt
+    from ydev_pilot.config import resolve_voice
+    from ydev_pilot.voice import stt as voice_stt
 
     resolved = resolve_voice(config)
     assert resolved["stt"] == expected_stt
@@ -458,9 +458,9 @@ def test_models_toml_voice_presets_match_code_fallbacks_and_drive_resolve_voice(
 
     import tomllib
 
-    from localdive import config as config_mod
+    from ydev_pilot import config as config_mod
 
-    with files("localdive").joinpath("models.toml").open("rb") as handle:
+    with files("ydev_pilot").joinpath("models.toml").open("rb") as handle:
         toml_data = tomllib.load(handle)
 
     voice_table = toml_data["voice"]

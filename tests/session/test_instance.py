@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from localdive.session import instance
-from localdive.session.instance import InstanceControl, notify_instance
+from ydev_pilot.session import instance
+from ydev_pilot.session.instance import InstanceControl, notify_instance
 
 HOLD = """
 import sys, time
 from pathlib import Path
-from localdive.session.instance import InstanceControl
+from ydev_pilot.session.instance import InstanceControl
 assert InstanceControl(Path(sys.argv[1])).start(on_show=lambda: None, on_stop=lambda: None)
 print("running", flush=True)
 time.sleep(60)

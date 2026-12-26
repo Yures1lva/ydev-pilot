@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from localdive.decide.calibrate import load_calibration, rescale, temperature_for
-from localdive.decide.readout import answer_logits, softmax
-from localdive.providers.openai_compat import token_table
+from ydev_pilot.decide.calibrate import load_calibration, rescale, temperature_for
+from ydev_pilot.decide.readout import answer_logits, softmax
+from ydev_pilot.providers.openai_compat import token_table
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decide"
 

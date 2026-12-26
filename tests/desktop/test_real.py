@@ -1,6 +1,6 @@
 """Checks of a real desktop that need no model: windows, accessibility, input and the overlay.
 
-They move the mouse and type, so they only run when LOCALDIVE_DESKTOP=1.
+They move the mouse and type, so they only run when YDEV_PILOT_DESKTOP=1.
 """
 
 import os
@@ -15,7 +15,7 @@ from worlds import PracticeWindow, end, wait_for
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="needs a real desktop"),
+    pytest.mark.skipif(os.environ.get("YDEV_PILOT_DESKTOP") != "1", reason="needs a real desktop"),
 ]
 Opener = Callable[..., PracticeWindow]
 
@@ -55,13 +55,13 @@ def center(box: list[int]) -> tuple[int, int]:
 
 
 def actuator() -> Any:
-    from localdive.actions.input import PynputActuator
+    from ydev_pilot.actions.input import PynputActuator
 
     return PynputActuator()
 
 
 def test_front_window_is_the_target(practice: Opener) -> None:
-    from localdive.perception.windows import make_windows
+    from ydev_pilot.perception.windows import make_windows
 
     practice("--title", "Other App", "--at", "60,60")
     front = practice("--screen", "appearance")
@@ -76,7 +76,7 @@ def test_front_window_is_the_target(practice: Opener) -> None:
 
 
 def test_window_can_be_brought_to_the_front(practice: Opener) -> None:
-    from localdive.perception.windows import make_windows
+    from ydev_pilot.perception.windows import make_windows
 
     behind = practice("--title", "Other App", "--at", "60,60")
     practice()
@@ -87,7 +87,7 @@ def test_window_can_be_brought_to_the_front(practice: Opener) -> None:
 
 
 def test_accessibility_sees_every_control(practice: Opener) -> None:
-    from localdive.a11y import make_source
+    from ydev_pilot.a11y import make_source
 
     window = practice("--screen", "appearance", "--set", "dark=true")
     snapshot = make_source().snapshot()
@@ -125,7 +125,7 @@ def test_shortcut_reaches_the_app(practice: Opener) -> None:
 def test_overlay_lets_clicks_through(practice: Opener) -> None:
     from PySide6.QtWidgets import QApplication
 
-    from localdive.overlay.pointer import PointerOverlay
+    from ydev_pilot.overlay.pointer import PointerOverlay
 
     window = practice("--screen", "appearance")
     box = window.read()["boxes"]["Back"]
@@ -154,8 +154,8 @@ def test_overlay_lets_clicks_through(practice: Opener) -> None:
 
 
 def test_change_is_noticed(practice: Opener) -> None:
-    from localdive.perception.change import difference, wait_until_still
-    from localdive.perception.screen import MSSScreen
+    from ydev_pilot.perception.change import difference, wait_until_still
+    from ydev_pilot.perception.screen import MSSScreen
 
     window = practice("--screen", "appearance")
     screen = MSSScreen()

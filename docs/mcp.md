@@ -1,33 +1,33 @@
 # MCP server
 
-localdive runs a local [Model Context Protocol](https://modelcontextprotocol.io/) server. Other agents can use its screen, input and voice tools on the same machine. Stdio is the default transport.
+Ydev Pilot runs a local [Model Context Protocol](https://modelcontextprotocol.io/) server. Other agents can use its screen, input and voice tools on the same machine. Stdio is the default transport.
 
 ## Start the server
 
-To run the localdive release pinned by the npm package, use `npx`. You need Node.js 18 or newer and either `uv` or `pipx` on `PATH`.
+To run the Ydev Pilot release pinned by the npm package, use `npx`. You need Node.js 18 or newer and either `uv` or `pipx` on `PATH`.
 
 ```sh
 npx -y localdive mcp
 ```
 
-The `uvx` command runs localdive from the repository's `main` branch.
+The `uvx` command runs Ydev Pilot from the repository's `main` branch.
 
 ```sh
-uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
+uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" ydev-pilot mcp
 ```
 
-If localdive is already on your `PATH`, you can run that installed version directly.
+If Ydev Pilot is already on your `PATH`, you can run that installed version directly.
 
 ```sh
-localdive mcp
+ydev-pilot mcp
 ```
 
 Prepare the models and permissions on the same machine first:
 
 ```sh
-localdive setup
-localdive setup --yes
-localdive doctor
+ydev-pilot setup
+ydev-pilot setup --yes
+ydev-pilot doctor
 ```
 
 ## Tools
@@ -42,14 +42,14 @@ localdive doctor
 | `press_keys` | `keys` | Press a list of key names together |
 | `scroll` | `direction`, `amount=5`, `target=None` | Scroll up, down, left or right |
 | `open` | `what` | Open an app, URL or path |
-| `point` | `target`, `note=""` | Requires the overlay. The standalone `localdive mcp` server draws nothing. Run `localdive point "<target>"` in a terminal. |
+| `point` | `target`, `note=""` | Requires the overlay. The standalone `ydev-pilot mcp` server draws nothing. Run `ydev-pilot point "<target>"` in a terminal. |
 | `say` | `text` | Speak through the attached local voice |
 | `listen` | `seconds=8` | Record and transcribe the microphone |
 | `run_task` | `goal`, `mode="do"`, `max_steps` (defaults to configured `max_steps`), `max_seconds` (defaults to configured `max_seconds`, `0` for no time limit), `max_actions` (defaults to configured `max_actions`, `0` for no limit), `app` (optional) | Run the decision loop; modes are `do`, `show` and `auto`. With `app`, every step stays in the windows of that app |
 | `status` | None | `ok` (bool), `version` (str), `profile` (str or null), `stopped` (bool), `overlay` (bool), `voice` (bool) |
-| `last_run` | None | `log`: the last run as `localdive logs` prints it, without typed text and API keys. The request and the names on the screen are in it. An empty `log` with a `note` means nothing has been run yet |
+| `last_run` | None | `log`: the last run as `ydev-pilot logs` prints it, without typed text and API keys. The request and the names on the screen are in it. An empty `log` with a `note` means nothing has been run yet |
 
-Give `click` either a target or both coordinates. Use `mode="show"` to remove input actions from the decision options. Use `mode="auto"` to make one routing decision among `act`, `show`, `answer` and `ask` before localdive follows that route.
+Give `click` either a target or both coordinates. Use `mode="show"` to remove input actions from the decision options. Use `mode="auto"` to make one routing decision among `act`, `show`, `answer` and `ask` before Ydev Pilot follows that route.
 
 ## Client configuration
 
@@ -58,9 +58,9 @@ Claude Desktop, Cursor, LM Studio and similar clients use this JSON shape:
 ```json
 {
   "mcpServers": {
-    "localdive": {
+    "ydev-pilot": {
       "command": "uvx",
-      "args": ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+      "args": ["--from", "Ydev Pilot @ git+https://github.com/EschatiaLabs/localdive", "ydev-pilot", "mcp"]
     }
   }
 }
@@ -72,9 +72,9 @@ OpenCode takes one command array:
 {
   "mcp": {
     "servers": {
-      "localdive": {
+      "ydev-pilot": {
         "type": "local",
-        "command": ["uvx", "--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+        "command": ["uvx", "--from", "Ydev Pilot @ git+https://github.com/EschatiaLabs/localdive", "ydev-pilot", "mcp"]
       }
     }
   }
@@ -90,7 +90,7 @@ Risky actions use the overlay when it is attached. Without an overlay, the serve
 `--allow-risky` removes this refusal and elicitation boundary for actions accepted by the policy:
 
 ```sh
-localdive mcp --allow-risky
+ydev-pilot mcp --allow-risky
 ```
 
 Use it only for a client and task you trust. The safety policy still evaluates actions and dry-run behavior still applies.
@@ -100,13 +100,13 @@ Use it only for a client and task you trust. The safety policy still evaluates a
 Stdio is recommended for local clients. For a client that needs streamable HTTP, bind an explicit loopback address and port:
 
 ```sh
-localdive mcp --http 127.0.0.1:8765
+ydev-pilot mcp --http 127.0.0.1:8765
 ```
 
 The server rejects wildcard and non-loopback addresses. Keep the endpoint on your machine.
 
 ## Data boundary
 
-localdive executes tools and runs its configured models locally. The MCP client receives tool arguments and results, including screenshots and transcripts when those tools are called. A hosted client can send that content to its provider. Review the client's data policy before granting screen or microphone access.
+Ydev Pilot executes tools and runs its configured models locally. The MCP client receives tool arguments and results, including screenshots and transcripts when those tools are called. A hosted client can send that content to its provider. Review the client's data policy before granting screen or microphone access.
 
-localdive itself has no telemetry, hosted relay or account requirement.
+Ydev Pilot itself has no telemetry, hosted relay or account requirement.

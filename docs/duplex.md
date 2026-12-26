@@ -6,7 +6,7 @@ Run a duplex session with in-memory audio, transcription, speech and backend
 components. This exercises session event timing without models or a microphone.
 
 ```sh
-localdive benchmark duplex --warmup 1 --runs 3 --output duplex.json
+ydev-pilot benchmark duplex --warmup 1 --runs 3 --output duplex.json
 ```
 
 For a guided run using your configured models and microphone, install the voice
@@ -33,7 +33,7 @@ measured results exits unsuccessfully after writing the report. Phase status
 counts also show failures that occurred after an individual timing succeeded.
 
 
-localdive can listen while it answers and acts. A session accepts speech and typed requests, routes each request, streams reply text to the overlay, and keeps the microphone active during desktop actions. Reply speech is optional. Nothing leaves the machine unless you configure a remote model endpoint.
+Ydev Pilot can listen while it answers and acts. A session accepts speech and typed requests, routes each request, streams reply text to the overlay, and keeps the microphone active during desktop actions. Reply speech is optional. Nothing leaves the machine unless you configure a remote model endpoint.
 
 ## Request flow
 
@@ -44,13 +44,13 @@ localdive can listen while it answers and acts. A session accepts speech and typ
 5. An answer streams text as the language model produces it. TTS receives complete sentences while the remaining text continues to stream.
 6. Every response ends with `response.text.done` and `response.done`.
 
-There is no background screen sampler. A frame is captured each time localdive looks at the screen for a request, and the decider and Deixis use that frame. Quiet idle listening runs VAD only.
+There is no background screen sampler. A frame is captured each time Ydev Pilot looks at the screen for a request, and the decider and Deixis use that frame. Quiet idle listening runs VAD only.
 
 ## Long-lived sessions
 
-`localdive up` owns one private instance for the current user. A second `localdive up` brings the existing bar forward and exits instead of starting another microphone or agent. Requests share conversation context until the running process exits. A failed request publishes an `error` and a failed `response.done`; the session logs the exception and remains ready for the next request.
+`ydev-pilot up` owns one private instance for the current user. A second `ydev-pilot up` brings the existing bar forward and exits instead of starting another microphone or agent. Requests share conversation context until the running process exits. A failed request publishes an `error` and a failed `response.done`; the session logs the exception and remains ready for the next request.
 
-Run `localdive stop` to end the current instance. Instance commands use an authenticated loopback socket and a state file in a user-only directory. The socket never listens on a LAN interface.
+Run `ydev-pilot stop` to end the current instance. Instance commands use an authenticated loopback socket and a state file in a user-only directory. The socket never listens on a LAN interface.
 
 ## Interruptions and corrections
 
@@ -72,13 +72,13 @@ The actuator checks cancellation between actions. A blocking operating-system ca
 
 ## Echo handling
 
-localdive uses [software echo cancellation or optional macOS voice processing](voice.md#interruption-and-echo-handling). The software path subtracts reply audio from the microphone signal with a partitioned frequency-domain filter that covers a 0.4 second tail. In automatic mode, localdive compares partial and final transcripts with the reply and removes a matching prefix. With native macOS playback, a detected speech block must also reach −50 dBFS RMS to start a hands-free interruption. The listener keeps the preceding half-second of audio so the first word is preserved. Push-to-talk bypasses this level check.
+Ydev Pilot uses [software echo cancellation or optional macOS voice processing](voice.md#interruption-and-echo-handling). The software path subtracts reply audio from the microphone signal with a partitioned frequency-domain filter that covers a 0.4 second tail. In automatic mode, Ydev Pilot compares partial and final transcripts with the reply and removes a matching prefix. With native macOS playback, a detected speech block must also reach −50 dBFS RMS to start a hands-free interruption. The listener keeps the preceding half-second of audio so the first word is preserved. Push-to-talk bypasses this level check.
 
 Use headphones for the most reliable hands-free interruption. Speakers, room acoustics and microphone placement can still cause false interruptions or missed speech; set `listen.echo_cancellation = false` if you already use hardware echo cancellation or headphones.
 
 ## Event contract
 
-`localdive.session.events.Event` has three fields: `type`, `data` and `ts`. `ts` comes from `time.monotonic()`. `EventBus.subscribe()` returns a thread-safe `queue.SimpleQueue`. `EventBus.stream()` provides the same events to asyncio consumers.
+`ydev_pilot.session.events.Event` has three fields: `type`, `data` and `ts`. `ts` comes from `time.monotonic()`. `EventBus.subscribe()` returns a thread-safe `queue.SimpleQueue`. `EventBus.stream()` provides the same events to asyncio consumers.
 
 | Event | Data |
 |---|---|
@@ -119,7 +119,7 @@ Each item in `computer.command.results.results` has `id` and `ok`. Failed comman
 Run the session without Qt:
 
 ```sh
-localdive up --headless --listen always --voice
+ydev-pilot up --headless --listen always --voice
 ```
 
 Standard output contains one JSON event per line. This form is intended for local process supervision, tests and integrations. Instance control still uses its authenticated loopback-only socket.

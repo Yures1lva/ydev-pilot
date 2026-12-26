@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from localdive.benchmark import reaction
-from localdive.benchmark.reaction import (
+from ydev_pilot.benchmark import reaction
+from ydev_pilot.benchmark.reaction import (
     ReactionError,
     ReactionSession,
     SpokenSession,
@@ -16,8 +16,8 @@ from localdive.benchmark.reaction import (
     plan_targets,
     run_reaction,
 )
-from localdive.benchmark.records import RecordError, verify, write_record
-from localdive.cli import app
+from ydev_pilot.benchmark.records import RecordError, verify, write_record
+from ydev_pilot.cli import app
 
 SCREEN = {
     "display_width": 1920,
@@ -330,7 +330,7 @@ def test_docs_say_the_visual_time_includes_the_person() -> None:
     root = Path(__file__).parent.parent
     for text in (
         (root / "docs" / "benchmark.md").read_text(encoding="utf-8"),
-        (root / "src" / "localdive" / "benchmark" / "reaction.py").read_text(encoding="utf-8"),
+        (root / "src" / "ydev_pilot" / "benchmark" / "reaction.py").read_text(encoding="utf-8"),
     ):
         assert "It measures the input and paint path of the machine" not in text
         assert "human reaction time" in text

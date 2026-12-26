@@ -8,14 +8,14 @@ import httpx
 import pytest
 from PIL import Image
 
-from localdive.config import available_deciders, profile_config, resolve_decider, resolve_model
-from localdive.decide import DecisionLog, JevDecider, make_decider
-from localdive.decide.calibrate import rescale
-from localdive.decide.readout import softmax
-from localdive.decide.types import Question
-from localdive.interfaces import ModelError
-from localdive.providers import make_brain
-from localdive.providers.openai_compat import ProviderError
+from ydev_pilot.config import available_deciders, profile_config, resolve_decider, resolve_model
+from ydev_pilot.decide import DecisionLog, JevDecider, make_decider
+from ydev_pilot.decide.calibrate import rescale
+from ydev_pilot.decide.readout import softmax
+from ydev_pilot.decide.types import Question
+from ydev_pilot.interfaces import ModelError
+from ydev_pilot.providers import make_brain
+from ydev_pilot.providers.openai_compat import ProviderError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decide"
 OLLAMA_RESPONSE = json.loads((FIXTURES / "ollama_generate.json").read_text(encoding="utf-8"))

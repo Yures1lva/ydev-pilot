@@ -1,4 +1,4 @@
-from localdive.events import EventBus
+from ydev_pilot.events import EventBus
 
 
 def test_unsubscribing_twice_keeps_other_handler() -> None:

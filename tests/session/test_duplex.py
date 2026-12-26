@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from localdive.hotkeys import HotkeyError
-from localdive.interfaces import ModelError
-from localdive.session import duplex
-from localdive.session.duplex import HISTORY_TURNS, DuplexSession
-from localdive.session.events import Event
-from localdive.voice.models import ModelInfo
-from localdive.voice.setup import VoiceUnavailable
+from ydev_pilot.hotkeys import HotkeyError
+from ydev_pilot.interfaces import ModelError
+from ydev_pilot.session import duplex
+from ydev_pilot.session.duplex import HISTORY_TURNS, DuplexSession
+from ydev_pilot.session.events import Event
+from ydev_pilot.voice.models import ModelInfo
+from ydev_pilot.voice.setup import VoiceUnavailable
 
 
 def wait_for(condition: Callable[[], bool], timeout: float = 2.0) -> bool:

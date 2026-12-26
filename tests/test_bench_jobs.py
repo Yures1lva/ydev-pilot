@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from localdive.benchmark.jobs import JobSetError, load_jobset
+from ydev_pilot.benchmark.jobs import JobSetError, load_jobset
 
 JOB = {
     "id": "open-notes",

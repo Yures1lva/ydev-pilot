@@ -5,13 +5,13 @@ from typing import Any
 import pytest
 from PIL import Image, ImageDraw
 
-from localdive.grounding.answer import NOT_FOUND, point_from, read_answer
-from localdive.grounding.deixis import build_deixis_prompt
-from localdive.grounding.grounder import VLMLocator, adapter_for, clean_target, close_up
-from localdive.grounding.holo import build_holo_prompt
-from localdive.grounding.uitars import parse_uitars, smart_resize
-from localdive.interfaces import BrainReply, Shot
-from localdive.perception.windows import Window
+from ydev_pilot.grounding.answer import NOT_FOUND, point_from, read_answer
+from ydev_pilot.grounding.deixis import build_deixis_prompt
+from ydev_pilot.grounding.grounder import VLMLocator, adapter_for, clean_target, close_up
+from ydev_pilot.grounding.holo import build_holo_prompt
+from ydev_pilot.grounding.uitars import parse_uitars, smart_resize
+from ydev_pilot.interfaces import BrainReply, Shot
+from ydev_pilot.perception.windows import Window
 
 
 def shot() -> Shot:

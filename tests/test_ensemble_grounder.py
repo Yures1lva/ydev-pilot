@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from localdive.api import Runtime
-from localdive.grounding.ensemble import EnsembleGrounder
-from localdive.interfaces import BrainReply, ModelError, Point, Shot
+from ydev_pilot.api import Runtime
+from ydev_pilot.grounding.ensemble import EnsembleGrounder
+from ydev_pilot.interfaces import BrainReply, ModelError, Point, Shot
 
 
 def _shot(

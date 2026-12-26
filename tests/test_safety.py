@@ -3,11 +3,11 @@ import time
 
 import pytest
 
-from localdive.events import EventBus
-from localdive.overlay.strings import SUPPORTED_LOCALES
-from localdive.perception.windows import Window
-from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
-from localdive.safety.policy import SafetyPolicy, is_system_dialog, press_risk
+from ydev_pilot.events import EventBus
+from ydev_pilot.overlay.strings import SUPPORTED_LOCALES
+from ydev_pilot.perception.windows import Window
+from ydev_pilot.safety.killswitch import KillSwitch, PausedError, StoppedError
+from ydev_pilot.safety.policy import SafetyPolicy, is_system_dialog, press_risk
 
 # What buttons say, language by language: what needs a yes on the left, what does not on the right.
 BUTTONS = """
@@ -538,8 +538,8 @@ def test_compound_shortcuts_and_actuator_key_aliases_require_confirmation(
 
 
 def test_policy_key_aliases_stay_in_sync_with_actuator_key_names() -> None:
-    from localdive.actions.input import KEY_NAMES
-    from localdive.safety.policy import _KEY_ALIASES
+    from ydev_pilot.actions.input import KEY_NAMES
+    from ydev_pilot.safety.policy import _KEY_ALIASES
 
     guarded = {"ctrl", "alt", "alt_gr", "shift", "cmd", "win", "enter", "space", "delete"}
     expected = {spelling: name for spelling, name in KEY_NAMES.items() if name in guarded}

@@ -6,9 +6,9 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 import pytest
 
-from localdive.voice import tts as tts_module
-from localdive.voice.tts import TTSError, make_tts
-from localdive.voice.voxcpm import DEFAULT_MODEL, VoxCPMTTS
+from ydev_pilot.voice import tts as tts_module
+from ydev_pilot.voice.tts import TTSError, make_tts
+from ydev_pilot.voice.voxcpm import DEFAULT_MODEL, VoxCPMTTS
 
 
 class FakeModel:
@@ -180,7 +180,7 @@ def test_missing_package_names_the_install_command(monkeypatch: pytest.MonkeyPat
     with pytest.raises(TTSError) as error:
         VoxCPMTTS(player=FakePlayer()).speak("Hello")
 
-    assert "localdive[voxcpm] from source" in str(error.value)
+    assert "ydev-pilot[voxcpm] from source" in str(error.value)
     assert "https://github.com/EschatiaLabs/localdive#install" in str(error.value)
     assert "\n" not in str(error.value)
 

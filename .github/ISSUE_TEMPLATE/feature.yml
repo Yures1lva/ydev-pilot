@@ -7,7 +7,7 @@ body:
     id: problem
     attributes:
       label: The problem
-      description: What are you trying to do that localdive cannot do today?
+      description: What are you trying to do that Ydev Pilot cannot do today?
     validations:
       required: true
   - type: textarea

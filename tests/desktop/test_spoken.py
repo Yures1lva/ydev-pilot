@@ -1,6 +1,6 @@
 """One spoken request on a real desktop, from the talk key to the click. It needs no model.
 
-It presses keys and moves the mouse, so it only runs when LOCALDIVE_DESKTOP=1.
+It presses keys and moves the mouse, so it only runs when YDEV_PILOT_DESKTOP=1.
 """
 
 import contextlib
@@ -18,12 +18,12 @@ from worlds import HERE, NotReady, PracticeWindow, end, wait_for
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="needs a real desktop"),
+    pytest.mark.skipif(os.environ.get("YDEV_PILOT_DESKTOP") != "1", reason="needs a real desktop"),
 ]
 
 
 class Overlay:
-    """localdive with its bar in a process of its own, and the events of its session."""
+    """Ydev Pilot with its bar in a process of its own, and the events of its session."""
 
     def __init__(self, folder: Path, say: str) -> None:
         self.log = folder / "events.jsonl"
@@ -99,7 +99,7 @@ def test_a_spoken_request_clicks_the_button_once(
     # Another program can own the default shortcut. The bar shows the one that works.
     shortcut = overlay.wait("shortcuts", 60)["push_to_talk"]
     overlay.wait("session.state", 30, voice="ready", listening=False)
-    # The window of the bar is much larger than what it shows, and localdive does not click a
+    # The window of the bar is much larger than what it shows, and Ydev Pilot does not click a
     # control behind it. On a small screen only the left and right edges are free.
     practice.open("--screen", "appearance", "--at", "0,40")
     wait_for(lambda: practice.read()["active"], 10, "the practice app is not in front")

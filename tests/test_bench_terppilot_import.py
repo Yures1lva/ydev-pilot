@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from localdive.benchmark import terppilot_import
-from localdive.benchmark.jobs import load_jobset
-from localdive.benchmark.terppilot_import import (
+from ydev_pilot.benchmark import terppilot_import
+from ydev_pilot.benchmark.jobs import load_jobset
+from ydev_pilot.benchmark.terppilot_import import (
     REQUIRES,
     ImportFailure,
     import_terppilot,

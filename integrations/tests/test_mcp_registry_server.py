@@ -1,4 +1,4 @@
-"""The registry entry must match the vendored schema and describe `localdive mcp` over stdio."""
+"""The registry entry must match the vendored schema and describe `ydev-pilot mcp` over stdio."""
 
 from __future__ import annotations
 

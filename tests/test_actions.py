@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from localdive.actions.apps import open_target
-from localdive.actions.input import PynputActuator
-from localdive.safety.killswitch import KillSwitch, StoppedError
+from ydev_pilot.actions.apps import open_target
+from ydev_pilot.actions.input import PynputActuator
+from ydev_pilot.safety.killswitch import KillSwitch, StoppedError
 
 KEYS = {"ctrl", "shift", "alt", "alt_gr", "cmd", "win", "enter", "tab", "esc", "page_down", "f4"}
 
@@ -275,7 +275,7 @@ def test_open_target_per_os(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     open_target("https://example.com", platform="darwin", launcher=commands.append)
     open_target("Example App", platform="darwin", launcher=commands.append)
     open_target(str(local_file), platform="linux", launcher=commands.append)
-    monkeypatch.setattr("localdive.actions.apps.shutil.which", lambda name: "/usr/bin/example")
+    monkeypatch.setattr("ydev_pilot.actions.apps.shutil.which", lambda name: "/usr/bin/example")
     open_target("example", platform="linux", launcher=commands.append)
 
     assert commands == [
