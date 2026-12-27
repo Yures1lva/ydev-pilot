@@ -13,9 +13,11 @@ from ydev_pilot.events import EventBus
 class Decider:
     def __init__(self, says: str) -> None:
         self.says, self.asked = says, 0
+        self.choices: set[str] = set()
 
-    def decide(self, *_: Any) -> Any:
+    def decide(self, _: Any, questions: Any) -> Any:
         self.asked += 1
+        self.choices = set(questions["intent"].criteria)
         field = SimpleNamespace(value=self.says, probs={}, confidence=1.0)
         return SimpleNamespace(fields={"intent": field}, calibrated=False)
 
@@ -43,8 +45,10 @@ def test_a_clear_order_asks_no_model(request_text: str) -> None:
 @pytest.mark.parametrize(
     "request_text",
     [
-        "Como abre a calculadora?",
-        "como abre a calculadora",
+        "Como eu pedi, abre o Notas",
+        "como eu pedi abre o Notas",
+        "Como salvo o arquivo? Me mostra",
+        "Como abre a calculadora? Abre pra mim",
         "Abre a calculadora?",
         "Onde eu clico para salvar",
         "Quanto é 15 + 25",
@@ -54,7 +58,6 @@ def test_a_clear_order_asks_no_model(request_text: str) -> None:
         "Escreve um e-mail pedindo férias",
         "Faz um resumo do que está no Chrome",
         "Faz um resumo da tela",
-        "Não abre o Notas",
         "Abre o Notas mas não apaga nada",
         "Mostra onde fica o botão Salvar",
         "Abre",
@@ -68,3 +71,36 @@ def test_a_doubtful_request_goes_to_the_model(request_text: str) -> None:
     if request_text and not parse(request_text):  # the older parser reads some of them itself
         assert route(request_text, "", decider, EventBus()) == "answer"
         assert decider.asked == 1
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["Como abre a calculadora?", "como abre a calculadora", "Ei, como eu fecho a janela?"],
+)
+def test_asking_how_never_acts(request_text: str) -> None:
+    decider = Decider("act")
+    assert route(request_text, "", decider, EventBus()) == "answer"
+    assert decider.asked == 0
+
+
+def test_asking_how_without_a_model_for_answers_is_left_to_the_decider() -> None:
+    decider = Decider("show")
+    assert route("Como abre a calculadora?", "", decider, EventBus(), can_answer=False) == "show"
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["Não abre o Notas", "não clica em Salvar", "Por favor, não feche a janela", "Nunca abra isso"],
+)
+def test_a_forbidden_order_is_asked_about_and_never_done(request_text: str) -> None:
+    decider = Decider("act")
+    assert route(request_text, "", decider, EventBus()) == "ask"
+    assert decider.asked == 0
+
+
+def test_the_model_cannot_choose_to_act_after_a_no() -> None:
+    decider = Decider("answer")
+    assert route("Não consigo salvar o arquivo", "", decider, EventBus()) == "answer"
+    assert decider.choices == {"show", "answer", "ask"}
+    route("Arruma isso aqui", "", decider, EventBus())
+    assert "act" in decider.choices

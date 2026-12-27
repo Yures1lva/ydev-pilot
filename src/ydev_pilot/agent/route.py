@@ -40,13 +40,39 @@ _DOUBT = _set(
 )
 
 
-def clear_order(request: str) -> bool:
-    """Whether the request starts with an order for the computer. In doubt it is False."""
+#: "Como eu pedi, abre o Notas" is an order, and "como salvo? me mostra" wants to be shown.
+_NOT_HOW = _set(
+    "pedi falei disse mandei combinado sempre antes ontem mostra mostre mostrar aponta aponte "
+    "onde mim"
+)
+
+
+def asks_how(request: str) -> bool:
+    """Whether the request only asks how something is done. In doubt it is False."""
+    words = _after_greeting(request)
+    # A comma or a second sentence can bring an order after the question.
+    question = request.casefold().partition("como")[2].rstrip("?!. ")
+    one = not any(mark in question for mark in ",;.?!")
+    return len(words) > 1 and words[0] == "como" and one and not _NOT_HOW & set(words)
+
+
+def forbids(request: str) -> bool:
+    """Whether the request starts with a no, so that nothing may be done for it."""
+    return _after_greeting(request)[:1] in (["nao"], ["nunca"])
+
+
+def _after_greeting(request: str) -> list[str]:
     words = list(_words(request))
-    if any(mark in request for mark in QUESTION_MARKS) or _DOUBT & set(words):
-        return False
     while words and words[0] in _BEFORE:
         words.pop(0)
+    return words
+
+
+def clear_order(request: str) -> bool:
+    """Whether the request starts with an order for the computer. In doubt it is False."""
+    words = _after_greeting(request)
+    if any(mark in request for mark in QUESTION_MARKS) or _DOUBT & set(words):
+        return False
     if len(words) < 2:
         return False
     first, rest = words[0], words[1:]
@@ -84,12 +110,19 @@ def _route(
     can_answer: bool,
     decision_log: DecisionLog | None,
 ) -> str:
-    if steps := follow_up(request) or parse(request):
+    no = forbids(request)
+    if no and set(_after_greeting(request)[1:2]) & (_ORDERS | _SUMS | _TEXTS):
+        return "ask"
+    if not no and (steps := follow_up(request) or parse(request)):
         return "show" if all(step.action == "point" for step in steps) else "act"
     if clear_order(request):
         return "act"
+    if can_answer and asks_how(request):
+        return "answer"
     intents = {
-        name: text for name, text in INTENTS.items() if can_answer or name != "answer"
+        name: text
+        for name, text in INTENTS.items()
+        if (can_answer or name != "answer") and not (no and name == "act")
     }
     state: dict[str, object] = {"request": request}
     if context:

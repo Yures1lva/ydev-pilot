@@ -125,6 +125,8 @@ class _Request:
     told: set[str] = field(default_factory=set)
     reply: _Reply | None = None
     done: bool = False
+    #: Whether the last card of this request ran out of time without an answer.
+    unanswered: bool = False
     cancelled: threading.Event = field(default_factory=threading.Event)
     #: Set for what another assistant asks for: the work itself, who hears about it and its end.
     work: Callable[[], dict[str, Any]] | None = None
@@ -701,7 +703,9 @@ class DuplexSession:
 
                 ask = confirm if self.can_ask else None
                 run_call = self.backend.run_call  # type: ignore[attr-defined]
-                request.result = run_call(request.work, emit_and_tell, ask, cancelled)
+                request.result = _nobody_answered(
+                    request, run_call(request.work, emit_and_tell, ask, cancelled)
+                )
                 report(self._ran, request.result)
                 return
             with ledger.task(request.origin):
@@ -711,7 +715,8 @@ class DuplexSession:
                     pass
                 elif route in {"act", "show"}:
                     ask = confirm if self.can_ask else None
-                    report(self._ran, self.backend.run(text, route, turns, emit, ask, cancelled))
+                    result = self.backend.run(text, route, turns, emit, ask, cancelled)
+                    report(self._ran, _nobody_answered(request, result))
                 else:
                     for chunk in self.backend.answer(text, route, turns, cancelled):
                         if cancelled.is_set():
@@ -847,9 +852,13 @@ class DuplexSession:
         self._post(self._show_question, question)
         # Nobody answering is a no, and it frees the input that waits for the question.
         deadline = time.monotonic() + self.question_timeout
+        expired = False
         while not question.answered.wait(0.2):
-            if self._closing.is_set() or time.monotonic() >= deadline:
+            expired = time.monotonic() >= deadline
+            if self._closing.is_set() or expired:
                 break
+        if request is not None:
+            request.unanswered = expired and not question.choice
         self._post(self._drop_question, question)
         if question.choice:
             # The card slides away first. A click under it would hit the card.
@@ -962,6 +971,15 @@ class DuplexSession:
         self._speaking = None
         self._silent_since = time.monotonic()
         self._publish_state()
+
+
+def _nobody_answered(request: _Request, result: dict[str, Any]) -> dict[str, Any]:
+    """A card that ran out of time counts as a no, but the person never said one."""
+    if result.get("code") != "declined" or not request.unanswered:
+        return result
+    text = "Nobody answered the card in time, so nothing more was done."
+    told = {name: text for name in ("summary", "error") if result.get(name)}
+    return {**result, **told, "fix": "Ask again, and answer the card on the screen."}
 
 
 def _news(request: _Request, text: str) -> str:

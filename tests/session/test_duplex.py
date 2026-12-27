@@ -740,6 +740,41 @@ def test_a_confirmation_nobody_answers_ends_as_a_no() -> None:
         assert wait_for(lambda: [d["choice"] for d in log.of("confirm.closed")] == [""])
 
 
+@pytest.mark.parametrize("choice", ["", "Deny"])
+@pytest.mark.parametrize("outside", [False, True])
+def test_only_a_real_no_is_reported_as_one(choice: str, outside: bool) -> None:
+    said_no = "You said no, so nothing was done."
+    no = {"ok": False, "summary": said_no, "error": said_no, "code": "declined"}
+    backend = FakeBackend(route="act")
+    backend.question, backend.result = ("Delete the file?", ["Allow", "Deny"]), no
+    results: list[dict[str, Any]] = []
+
+    def run_call(work: Any, emit: Any, confirm: Any, cancelled: Any) -> dict[str, Any]:
+        confirm("Delete the file?", ["Allow", "Deny"])
+        return dict(no)
+
+    backend.run_call = run_call  # type: ignore[attr-defined]
+    with live(backend, question_timeout=5 if choice else 0.3) as (session, log, _):
+        if outside:
+            work = threading.Thread(
+                target=lambda: results.append(session.perform("Claude", lambda: dict(no)))
+            )
+            work.start()
+        else:
+            session.submit_text("Delete it")
+        assert wait_for(lambda: bool(log.of("confirm.request")))
+        if choice:
+            session.answer_confirm(log.of("confirm.request")[0]["response_id"], choice)
+        assert wait_for(lambda: log.statuses() == ["cancelled"])
+        text = log.of("response.text.done")[0]["text"]
+        assert ("Nobody answered" in text) is not bool(choice)
+        assert (said_no in text) is bool(choice)
+        if outside:
+            work.join(5)
+            assert ("Nobody answered" in results[0]["error"]) is not bool(choice)
+            assert results[0]["code"] == "declined"
+
+
 def test_a_confirmation_can_be_clicked_and_a_cancel_closes_it() -> None:
     backend = FakeBackend(route="act")
     backend.question = ("Delete the file?", ["Allow", "Deny"])
