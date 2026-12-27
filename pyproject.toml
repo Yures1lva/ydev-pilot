@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ydev-pilot"
 version = "0.3.0"
-description = "Desktop assistant that shows what it will do and asks before every action. Based on localdive."
+description = "Desktop assistant that shows what it does and asks before risky actions. Based on localdive."
 dynamic = ["readme"]
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -110,11 +110,11 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://localdive.info"
-Source = "https://github.com/EschatiaLabs/localdive"
-Issues = "https://github.com/EschatiaLabs/localdive/issues"
-Changelog = "https://github.com/EschatiaLabs/localdive/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/EschatiaLabs/localdive/tree/main/docs"
+Homepage = "https://github.com/Yures1lva/ydev-pilot"
+Source = "https://github.com/Yures1lva/ydev-pilot"
+Issues = "https://github.com/Yures1lva/ydev-pilot/issues"
+Changelog = "https://github.com/Yures1lva/ydev-pilot/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Yures1lva/ydev-pilot/tree/main/docs"
 
 [project.scripts]
 ydev-pilot = "ydev_pilot.cli:main"
@@ -134,11 +134,11 @@ path = "README.md"
 # PyPI shows the README outside the repository, so relative links and images need absolute URLs there.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\((?!https?://|#|mailto:)([^)\s]+)\)'
-replacement = '](https://github.com/EschatiaLabs/localdive/blob/main/\1)'
+replacement = '](https://github.com/Yures1lva/ydev-pilot/blob/main/\1)'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(src|srcset)="(?!https?://)([^"]+)"'
-replacement = '\1="https://raw.githubusercontent.com/EschatiaLabs/localdive/main/\2"'
+replacement = '\1="https://raw.githubusercontent.com/Yures1lva/ydev-pilot/main/\2"'
 
 [tool.uv]
 # voxcpm 2.0.3 asks for datasets below 4 and imports it only to train. Older releases have open
