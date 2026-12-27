@@ -6,6 +6,7 @@ from ydev_pilot.agent.followup import follow_up
 from ydev_pilot.decide.log import DecisionLog
 from ydev_pilot.decide.types import Decider, Question
 from ydev_pilot.events import EventBus
+from ydev_pilot.voice.commands import QUESTION_MARKS, _words
 
 INTENTS = {
     "act": "carry out the request on the screen",
@@ -13,6 +14,52 @@ INTENTS = {
     "answer": "answer with a short reply",
     "ask": "ask the user one clarifying question",
 }
+
+
+
+def _set(words: str) -> frozenset[str]:
+    return frozenset(words.split())
+
+
+# Portuguese orders that need no model to be told from a question. All without accents.
+_BEFORE = _set("por favor ei oi ydev pilot agora entao ai olha")
+#: These can only mean the computer.
+_ORDERS = _set(
+    "abre abra abrir clica clique clicar digita digite digitar aperta aperte apertar "
+    "pressiona pressione fecha feche fechar minimiza minimize maximiza maximize "
+    "rola role rolar arrasta arraste seleciona selecione"
+)
+#: These can want an answer as well, so the program has to be named.
+_SUMS = _set("calcula calcule calcular soma some somar faz faca fazer")
+_TEXTS = _set("escreve escreva escrever pesquisa pesquise pesquisar procura procure")
+_PROGRAMS = _set("notas bloco navegador safari chrome firefox word excel finder google")
+#: With one of these the request can be a question or can forbid something.
+_DOUBT = _set(
+    "como onde quando qual quais quanto quanta quantos quantas quem que porque nao nunca "
+    "explica explique ensina ensine significa"
+)
+
+
+def clear_order(request: str) -> bool:
+    """Whether the request starts with an order for the computer. In doubt it is False."""
+    words = list(_words(request))
+    if any(mark in request for mark in QUESTION_MARKS) or _DOUBT & set(words):
+        return False
+    while words and words[0] in _BEFORE:
+        words.pop(0)
+    if len(words) < 2:
+        return False
+    first, rest = words[0], words[1:]
+    if first in _ORDERS:
+        return True
+    places = {
+        after
+        for before, after in zip(rest, rest[1:], strict=False)
+        if before in {"no", "na", "nas", "nos"}
+    }
+    return (first in _SUMS and "calculadora" in places) or (
+        first in _TEXTS and bool(places & _PROGRAMS)
+    )
 
 
 def route(
@@ -39,6 +86,8 @@ def _route(
 ) -> str:
     if steps := follow_up(request) or parse(request):
         return "show" if all(step.action == "point" for step in steps) else "act"
+    if clear_order(request):
+        return "act"
     intents = {
         name: text for name, text in INTENTS.items() if can_answer or name != "answer"
     }

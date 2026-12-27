@@ -472,7 +472,11 @@ class AgentLoop:
                                     AgentResult(False, reason, step, reason, "unverified")
                                 )
                         self.executor.step = step
-                        result = self._execute_proven(call)
+                        self.executor.more_follows = bool(pending)
+                        try:
+                            result = self._execute_proven(call)
+                        finally:
+                            self.executor.more_follows = False
                         if not result.ok:
                             if from_plan:
                                 pending.clear()

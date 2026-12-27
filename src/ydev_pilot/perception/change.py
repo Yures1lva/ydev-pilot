@@ -287,6 +287,7 @@ def wait_until_still(
     still_s: float = 0.2,
     check: Callable[[], None] | None = None,
     box: tuple[int, int, int, int] | None = None,
+    gap_s: float = 0.05,
 ) -> Shot:
     """Capture until the screen, or box, did not change for still_s or the time is up.
 
@@ -302,7 +303,7 @@ def wait_until_still(
         now = time.monotonic()
         if now >= deadline or samples >= 2 and now - since >= still_s:
             return shot
-        time.sleep(min(0.05, still_s))
+        time.sleep(min(gap_s, still_s))
         shot = capture()
         samples += 1
         if difference(reference, shot, box):

@@ -55,6 +55,8 @@ How = Literal["", "accessibility", "eyes", "keyboard", "system"]
 
 _LOOKS = 3
 _AGAIN_S = 1.0
+#: A picture this old shows, together with two new ones, that a window stands still.
+_OLD_ENOUGH_S = 0.3
 #: The ring of Ydev Pilot covers a whole monitor and lets every click through. Its bar does not.
 _RING_SIZE = 600_000
 
@@ -102,6 +104,7 @@ class Finder:
         self.capture: Callable[[], Shot] = screen.capture
         self._seen = cache if cache is not None else RadixCache()
         self._snapshot: tuple[tuple[Any, ...] | None, Snapshot] | None = None
+        self._read: tuple[Shot, float] | None = None
         self.recent_change: Box | None = None
         self._recent_meta: tuple[int, tuple[int, int], tuple[int, int], int | None] | None = None
 
@@ -175,6 +178,7 @@ class Finder:
         return self.read(self.windows.target(), self.capture())
 
     def read(self, window: Window | None, shot: Shot) -> Scene:
+        self._read = shot, time.monotonic()
         listed = tuple(self.windows.windows())
         if window is not None:
             # The title may be a new one by now.
@@ -202,6 +206,8 @@ class Finder:
         This has to be quick. A tooltip that comes up later would look like a change.
         """
         with ledger.span("settle_wait"):
+            if (still := self._still_the_same(scene)) is not None:
+                return replace(scene, shot=still, moving=None)
             shot = wait_until_still(
                 self.capture, timeout_s=0.5, still_s=0.15, check=self.stop.check, box=scene.box
             )
@@ -215,6 +221,20 @@ class Finder:
                 moving = moving_area(shot, later, moving)
                 time.sleep(0.05)
         return replace(scene, shot=shot, moving=moving)
+
+    def _still_the_same(self, scene: Scene) -> Shot | None:
+        """A new picture, when nothing moved since the scene was read, before the pointer came."""
+        if self._read is None or self._read[0] is not scene.shot:
+            return None
+        if time.monotonic() - self._read[1] < _OLD_ENOUGH_S:
+            return None
+        for wait in (0.0, 0.04):
+            time.sleep(wait)
+            self.stop.check()
+            shot = self.capture()
+            if difference(scene.shot, shot, scene.box):
+                return None
+        return shot
 
     def rest(self, seconds: float) -> None:
         end = time.monotonic() + seconds

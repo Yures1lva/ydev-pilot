@@ -199,6 +199,9 @@ class Executor:
         self._risky_yes = False
         self._reasked = False
         self._pressed = 0
+        #: Set while another planned action follows, which looks at the screen again by itself.
+        self.more_follows = False
+        self._checked_place = False
         self._opening: tuple[Scene, Scene, Callable[[], None], Place] | None = None
 
     @property
@@ -320,6 +323,7 @@ class Executor:
         self.finder.invalidate()
         self._doing, self._approved, self._pressed = (action, arguments), "", 0
         self._yes, self._risky_yes, self._reasked = {}, False, False
+        self._checked_place = False
         self.report("planned")
         try:
             if self.budget is not None and action not in _PASSIVE:
@@ -608,6 +612,12 @@ class Executor:
             self.hands.move(*place)
         self.clear_ring()
         before = scene if fast_proof else self.finder.settle(scene)
+        if not self._checked_place and place is not None and move_pointer:
+            # The last action may show its effect only now, with another control at this place.
+            self._checked_place = True
+            was, now = (control_at(place, seen.elements) for seen in (scene, before))
+            if (was and (was.role, was.name, was.box)) != (now and (now.role, now.name, now.box)):
+                raise _LookAgain
         if self.before_act is not None:
             self.before_act(place)
         act()
@@ -615,6 +625,8 @@ class Executor:
         if should_wait is not None and not should_wait():
             return None
         end = time.monotonic() + seconds
+        rushed = self.more_follows and self._doing[0] == "click" and not self._risky_yes
+        pace = {"still_s": 0.06, "gap_s": 0.03} if rushed else {}
         with ledger.span("proof_wait", act=self._doing[0]) as proof:
             if fast_proof:
                 for delay in (0.0, 0.03):
@@ -630,7 +642,7 @@ class Executor:
                         return after
             while True:
                 shot = wait_until_still(
-                    self.finder.capture, check=self._unless_stopped, box=before.box
+                    self.finder.capture, check=self._unless_stopped, box=before.box, **pace
                 )
                 after = self.finder.read(self.windows.target(), shot)
                 if changed(before, after, place):
