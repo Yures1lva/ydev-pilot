@@ -1,7 +1,7 @@
 # Hosted test mode
 
 Hosted test mode lets you try Ydev Pilot with an API key when local inference is unavailable. It
-sends screenshots and typed text to the selected provider. Fully local inference remains the goal.
+sends pictures of one window you allow and typed text to the selected provider. Fully local inference remains the goal.
 
 ## Hugging Face
 
@@ -37,6 +37,10 @@ The preset uses the OpenAI-compatible address of the Gemini API. The configurati
 `GEMINI_API_KEY`, the variable name. The key value stays in the environment. Google may use what is
 sent on the free tier to improve its products.
 
+On macOS the key can live in the keychain instead. `scripts/ligar_gemini.py` asks for it hidden,
+tests it, stores it there and saves the preset with voice and microphone off. The variable wins
+when both are there. Other programs of the same user can read the key through `security`.
+
 `scripts/teste_gemini.py` tries the preset with a drawn screen, without a real capture.
 On 2026-12-26, `gemini-3.5-flash-lite` chose the tool call and the decision and hit 4/4 drawn
 targets in about 1.3 s each. `gemini-3.6-flash` and `gemini-3.8-flash` timed out on the free tier.
@@ -63,7 +67,16 @@ request with HTTP 402 before the tool, decision or image payload could run.
 
 ## Privacy
 
-Hosted test mode sends screen captures and typed text to Hugging Face, Ollama Cloud or
-Google. Review the
-provider's data terms before using private material. Use a standard local profile when screen data
+Plain commands, such as `click Save`, run without a model and send nothing. For any other task
+Ydev Pilot asks once whether the provider may see one window: that of the open app your request names, or the
+front one. The yes holds for that program until it or Ydev Pilot closes. With `approve_all`, and for
+password managers, it holds for one task. After a yes, the provider gets
+your request, pictures of that window alone, its title and the names of its controls. It gets no
+other window, no whole screen and no name of another window, and the task stays in that window. When the task opens another program, Ydev Pilot asks for that one too. With `approve_all` it opens none.
+Menus and dialogs that are windows of their own are not in the picture. Spoken or written answers
+get nothing from the screen. Photographing one window alone works only on macOS so far, so tasks
+on other systems stop before anything is sent.
+
+At the start, and to understand each request, the provider gets a short greeting and the text of
+the request. Review the provider's data terms before using private material. Use a standard local profile when screen data
 must stay on your computer.

@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from ydev_pilot.config import hosted_config
-from ydev_pilot.providers import make_brain
+from ydev_pilot.providers import make_brain, openai_compat
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "teste_gemini.py"
 
@@ -79,6 +79,7 @@ def test_the_whole_trial(trial, tmp_path, monkeypatch, capsys, sees: bool) -> No
 
 def test_an_overloaded_model_is_replaced_and_a_bad_key_is_not(trial, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "trial-secret-key")
+    monkeypatch.setattr(openai_compat, "BUSY_WAITS", ())  # as in rodar
     settings = hosted_config("gemini")["eyes"]
     asked, waits, tested = [], [], []
 

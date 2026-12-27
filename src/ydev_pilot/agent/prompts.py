@@ -21,9 +21,12 @@ def system_prompt(mode: str = "do", instructions: str = "", lookahead: int = 1) 
         prompt = f"{prompt}\n{SHOW_PROMPT}"
     if lookahead > 1:
         prompt = (
-            f"{prompt}\nYou may return up to {lookahead} actions in one response when the next "
-            "action is clearly predictable from the current screen. Return only one when it "
-            "depends on UI that is not visible yet; never guess."
+            f"{prompt}\nPlan ahead, because every response costs time: return up to {lookahead} "
+            "actions in one response, as separate tool calls in their order, whenever the controls "
+            "for them are all visible now. For a sum on a calculator, that is every key of it in "
+            "one response. Each one is checked on a fresh screen before the next. Return only one "
+            "when the next depends on something that is not visible yet; never guess. Never put "
+            "done in the same response as other actions."
         )
     return with_wishes(prompt, instructions)
 

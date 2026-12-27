@@ -998,6 +998,16 @@ def mcp(
         raise typer.Exit(EXIT_CODES["stopped"]) from None
 
 
+@app.command()
+def bridge(
+    client: str = typer.Option("", "--client", help="Name of the program that connects."),
+) -> None:
+    """Let Claude Desktop or ChatGPT use the Ydev Pilot that is open. They start this themselves."""
+    from ydev_pilot.mcp_bridge import main
+
+    main(client)
+
+
 def system_ram_gb() -> float:
     if sys.platform == "win32":
         import ctypes
@@ -1145,7 +1155,7 @@ def setup(
             raise typer.BadParameter(str(error), param_hint="--hosted") from None
         host = _attr("hosted_host")(config)
         warning = (
-            f"Hosted test mode sends screen captures and typed text to {host}. "
+            f"Hosted test mode sends the window you allow and typed text to {host}. "
             "The aim of Ydev Pilot is fully local. Continue?"
         )
         if not yes and not typer.confirm(warning, default=False):

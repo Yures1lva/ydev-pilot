@@ -10,7 +10,8 @@ import os
 import time
 
 import Quartz
-from AppKit import NSEvent
+
+from ydev_pilot.keyboard_macos import characters
 
 _MODIFIERS = {
     "shift": Quartz.kCGEventFlagMaskShift,
@@ -174,14 +175,12 @@ class MacBackend:
     def _layout(self) -> dict[str, tuple[int, int]]:
         """Return key code and modifiers for every character the layout in use can type."""
         command = self._flags & _MODIFIERS["cmd"]
-        if self._characters_command == command and time.monotonic() - self._characters_read < 1:
+        if self._characters_command == command and time.monotonic() - self._characters_read < 30:
             return self._characters
         found: dict[str, tuple[int, int]] = {}
-        for flags in (0, _MODIFIERS["shift"]):
-            for code in range(51):
-                event = Quartz.CGEventCreateKeyboardEvent(self._source, code, True)
-                Quartz.CGEventSetFlags(event, command | flags)
-                character = NSEvent.eventWithCGEvent_(event).characters()
+        both = (0, _MODIFIERS["shift"])
+        for flags, typed in zip(both, characters(*(command | one for one in both)), strict=True):
+            for code, character in enumerate(typed):
                 if character and character.isprintable():
                     found.setdefault(character, (code, flags))
         self._characters = found

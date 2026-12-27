@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from ydev_pilot import cli, report
 from ydev_pilot import config as config_module
 from ydev_pilot.config import hosted_config, redact_secrets, require_hosted_consent
-from ydev_pilot.providers import OpenAICompatBrain, ProviderError, make_brain
+from ydev_pilot.providers import OpenAICompatBrain, ProviderError, make_brain, openai_compat
 
 
 def test_hosted_setup_writes_variable_name_without_key(
@@ -152,7 +152,7 @@ def test_config_show_and_do_banner_do_not_print_key(monkeypatch: pytest.MonkeyPa
     assert 'api_key = "***"' in shown.output
     assert run.exit_code == 0, run.output
     assert run.output.splitlines()[0] == (
-        "hosted test mode: screen captures go to router.huggingface.co; "
+        "hosted test mode: only the window you allow goes to router.huggingface.co; "
         "the aim of Ydev Pilot is fully local"
     )
     assert secret not in run.output
@@ -235,3 +235,51 @@ def test_gemini_errors_say_what_to_do(
     with pytest.raises(ProviderError, match=said) as error:
         brain.step([{"role": "user", "content": "Hi"}], [])
     assert "gemini-test-secret" not in str(error.value)
+
+
+@pytest.mark.parametrize(("full", "works"), [(2, True), (9, False)])
+def test_an_overloaded_service_gets_a_few_more_tries(
+    monkeypatch: pytest.MonkeyPatch, full: int, works: bool
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(openai_compat.time, "sleep", slept.append)
+    answers = [503] * full + [200] * 9
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        if answers.pop(0) == 503:
+            return httpx.Response(503, json=[{"error": {"message": "high demand"}}])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    brain = gemini(handler, monkeypatch)
+    if works:
+        assert brain.step([{"role": "user", "content": "Hi"}], []).content == "ok"
+        assert slept == [1.0, 3.0]
+        return
+    with pytest.raises(ProviderError, match="overloaded"):
+        brain.step([{"role": "user", "content": "Hi"}], [])
+    assert slept == [1.0, 3.0, 6.0]
+
+
+@pytest.mark.parametrize(
+    ("said", "waited"),
+    [("Please retry in 7.6257s.", [8.1257]), ("Please retry in 4000s.", []), ("No quota.", [])],
+)
+def test_a_limit_per_minute_is_waited_out_and_a_long_one_is_told(
+    monkeypatch: pytest.MonkeyPatch, said: str, waited: list[float]
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(openai_compat.time, "sleep", slept.append)
+    refused = iter([True])
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        if next(refused, not waited):
+            return httpx.Response(429, json=[{"error": {"message": said}}])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    brain = gemini(handler, monkeypatch)
+    if waited:
+        assert brain.step([{"role": "user", "content": "Hi"}], []).content == "ok"
+    else:
+        with pytest.raises(ProviderError, match="is used up for now"):
+            brain.step([{"role": "user", "content": "Hi"}], [])
+    assert slept == pytest.approx(waited)

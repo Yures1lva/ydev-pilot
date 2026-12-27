@@ -5,7 +5,7 @@ Ydev Pilot can control your mouse, keyboard, screen and microphone. Start with S
 ## Five rules to remember
 
 1. Screen text is untrusted data. It cannot authorize a new instruction.
-2. Every action needs your yes. With `approve_all = false` only risky ones do.
+2. Risky actions need your yes. With `approve_all = true` every action does.
 3. `--dry-run` previews actions without sending input.
 4. Escape twice, the Stop button, Ctrl+C and the stop event interrupt a task.
 5. The JSONL action log records what happened on your machine.
@@ -16,13 +16,14 @@ Webpages, email, documents and accessibility labels can contain prompt injection
 
 The system prompt marks screen text as untrusted. The safety policy runs outside the model and checks actions against the active window title, target and typed content. Keep tasks narrow and inspect confirmation prompts before approving them.
 
-Hosted test mode sends screenshots and typed text to Hugging Face or Ollama Cloud. It requires
+Hosted test mode sends the one window you allow and typed text to Hugging Face, Ollama Cloud or
+Google. It requires
 explicit consent, names the remote host at the start of each run and keeps API keys out of the
 configuration and diagnostic output. Fully local inference remains the goal.
 
 ## Approve everything
 
-`approve_all` is on by default. Ydev Pilot then asks before each command that clicks, types, presses keys, scrolls, drags, or opens, raises, closes or minimizes something. The question shows the whole text it will type. No answer, or nobody to ask, means no.
+`approve_all` is off by default, so Ydev Pilot works on its own and asks only before the risky actions below. With `approve_all = true` it asks before each command that clicks, types, presses keys, scrolls, drags, or opens, raises, closes or minimizes something. The question shows the whole text it will type. No answer, or nobody to ask, means no.
 
 - One yes covers one command, such as "Change Volume to 20", with the clicks and keys that it takes. The next command asks again.
 - `allow_risky`, `--yolo` and `ydev-pilot mcp --allow-risky` do not skip the questions.
@@ -30,8 +31,6 @@ configuration and diagnostic output. Fully local inference remains the goal.
 - Over MCP one answer cannot cover `run_task`. Keep `ydev-pilot up` open so that it can ask on the screen.
 - System windows that ask for a permission or a password stay yours, also with a yes.
 - Looking, pointing, speaking and listening do not ask, and `ydev-pilot doctor` moves the mouse by one pixel to test it.
-
-Set `approve_all = false` to ask only before the risky actions below.
 
 ## Confirmation policy
 
@@ -74,7 +73,7 @@ Dry run resolves targets and emits planned actions without sending mouse or keyb
 
 ## Risk overrides
 
-With `approve_all = false`, `--yolo` skips risky-action confirmation for one CLI invocation:
+Unless `approve_all` is on, `--yolo` skips risky-action confirmation for one CLI invocation:
 
 ```sh
 ydev-pilot do "Submit the form" --yolo

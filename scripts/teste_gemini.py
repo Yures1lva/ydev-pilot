@@ -23,7 +23,7 @@ from ydev_pilot.decide.engine import JevDecider
 from ydev_pilot.decide.types import Question
 from ydev_pilot.grounding.grounder import VLMLocator, adapter_for
 from ydev_pilot.interfaces import Shot
-from ydev_pilot.providers import ProviderError, make_brain
+from ydev_pilot.providers import ProviderError, make_brain, openai_compat
 from ydev_pilot.providers.openai_compat import parse_tool_call
 
 TAMANHO = (1280, 800)
@@ -185,6 +185,7 @@ def pedir_chave(nome: str) -> None:
 
 def rodar(modelos, trabalho=None) -> bool:
     """Tenta cada modelo. Se todos estiverem cheios, oferece tentar de novo com a mesma chave."""
+    openai_compat.BUSY_WAITS = ()  # as novas tentativas são daqui, com aviso na tela
     ajustes = hosted_config("gemini")["eyes"]
     pedir_chave(ajustes["api_key_env"])
 

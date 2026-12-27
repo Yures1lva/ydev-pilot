@@ -1,0 +1,289 @@
+"""Lets another assistant, such as Claude or ChatGPT, use the Ydev Pilot that is already open.
+
+Every call becomes a request of the live session, next to those of the person: one at a time, with
+the same arrows, cards, safety rules and stop key. The other assistant sees one window, and only
+after the person allowed it. It never gets the whole screen, the microphone or field values.
+"""
+
+from __future__ import annotations
+
+import threading
+import unicodedata
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+
+from ydev_pilot import __version__
+
+if TYPE_CHECKING:
+    from ydev_pilot.agent.executor import Executor, StepResult
+    from ydev_pilot.api import Runtime
+    from ydev_pilot.perception.only_window import ChosenWindow
+    from ydev_pilot.session.duplex import DuplexSession
+
+Send = Callable[[dict[str, Any]], None]
+_NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "openai": "ChatGPT", "codex": "ChatGPT"}
+_PICTURE = 1280
+
+
+def viewer_name(client: str) -> str:
+    """The name on the cards. The client chooses it, so it can hold nothing but a short name."""
+    folded = client.casefold()
+    for known, name in _NAMES.items():
+        if known in folded:
+            return name
+    letters = "".join(
+        sign for sign in unicodedata.normalize("NFKC", client) if sign.isalnum() or sign in " -_."
+    )
+    return " ".join(letters.split())[:30].strip() or "another assistant"
+
+
+class Outside:
+    """What the other assistants may do in one running Ydev Pilot."""
+
+    def __init__(self, runtime: Runtime, session: DuplexSession) -> None:
+        self._runtime, self._session = runtime, session
+        self._known: set[str] = set()
+        #: The window each assistant works in, and the size of the picture it saw last.
+        self._windows: dict[str, ChosenWindow] = {}
+        self._pictures: dict[str, tuple[int, int]] = {}
+
+    def call(
+        self,
+        client: str,
+        tool: str,
+        arguments: dict[str, Any],
+        send: Send = lambda message: None,
+        gone: Callable[[], bool] = lambda: False,
+    ) -> dict[str, Any]:
+        """Do one call and wait for its end. gone tells that nobody waits for it any more."""
+        viewer = viewer_name(client)
+        work = {
+            "look": self._look, "open": self._open, "click": self._click, "type_text": self._type,
+            "press_keys": self._press, "scroll": self._scroll, "point": self._point,
+            "do_task": self._do_task,
+        }.get(tool)  # fmt: skip
+        if tool == "status":
+            return {"ok": True, "version": __version__, "busy": self._session.busy}
+        if work is None:
+            return _error("There is no such tool.", "invalid")
+
+        def run() -> dict[str, Any]:
+            from ydev_pilot import api
+
+            try:
+                self._let_in(viewer)
+                if tool == "do_task":
+                    return work(viewer, **arguments)
+                with api._watch_takeover(self._runtime, "do"):
+                    return work(viewer, **arguments)
+            except TypeError as error:
+                return _error(f"The arguments do not fit: {error}", "invalid")
+            except Exception as error:
+                return api._failed(error)
+
+        def progress(kind: str, data: dict[str, Any]) -> None:
+            if kind == "command":
+                send({"progress": str(data.get("action") or data.get("type") or "working")})
+
+        return self._session.perform(f"{viewer}: {_label(tool, arguments)}", run, progress, gone)
+
+    def _let_in(self, viewer: str) -> None:
+        """One card for each assistant. The yes holds until Ydev Pilot closes."""
+        from ydev_pilot import api
+        from ydev_pilot.agent.result import CommandFailed
+
+        if viewer in self._known:
+            return
+        if not api._ask(f"Let {viewer} use this computer until Ydev Pilot closes?"):
+            raise CommandFailed("The person said no, so nothing was done.", "declined")
+        self._known.add(viewer)
+
+    def _window(self, viewer: str, program: str = "") -> ChosenWindow:
+        """The window to work in: the named program, the one from before, or the one in front."""
+        from ydev_pilot import api
+        from ydev_pilot.agent.result import CommandFailed
+        from ydev_pilot.perception.only_window import ChosenWindow
+
+        source, chosen = self._runtime.windows, self._windows.get(viewer)
+        if program:
+            window = api._window_in(program, source)
+            if window is not None and api._plain(window.app) not in api._plain(program):
+                window = None
+            if window is None:
+                raise CommandFailed(
+                    "That program has no open window.", "not_found", fix="Open it with open first."
+                )
+        else:
+            window = chosen.target() if chosen is not None else source.target()
+        if window is None:
+            self._windows.pop(viewer, None)
+            raise CommandFailed(
+                "There is no window to work in.", "not_found", fix="Open a program with open first."
+            )
+        if chosen is not None and chosen.id == window.id:
+            return chosen
+        api._let_see(self._runtime, source, window, viewer)
+        self._pictures.pop(viewer, None)
+        self._windows[viewer] = ChosenWindow(source, window)
+        return self._windows[viewer]
+
+    # The tools
+
+    def _look(self, viewer: str, program: str = "") -> dict[str, Any]:
+        from ydev_pilot import api
+        from ydev_pilot.perception.screen import downscale, png_base64
+
+        chosen = self._window(viewer, program)
+        screen, elements = api._only(self._runtime, chosen)
+        image, _ = downscale(screen.capture().image, _PICTURE)
+        self._pictures[viewer] = image.size
+        snapshot = elements.snapshot()
+        window = chosen.chosen()
+        return {
+            "ok": True,
+            "summary": f"Looked at {window.app or window.title}.",
+            "program": window.app,
+            "title": window.title,
+            "controls": [_control(element) for element in snapshot.elements],
+            "width": image.width,
+            "height": image.height,
+            "png_base64": png_base64(image),
+        }
+
+    def _open(self, viewer: str, what: str) -> dict[str, Any]:
+        from ydev_pilot import api
+        from ydev_pilot.agent.commands import Command
+
+        address = urlsplit(what).scheme in {"http", "https"}
+        # "app" keeps it from pressing a control of that name in a window nobody allowed.
+        command = Command("goto", what) if address else Command("open", f"{what} app")
+        done = api._act(lambda executor: executor.run(command))
+        if not done["ok"]:
+            return done
+        self._windows.pop(viewer, None)
+        window = self._window(viewer).chosen()
+        return {"ok": True, "summary": f"{window.app or what} is open.", "program": window.app}
+
+    def _act(self, viewer: str, work: Callable[[Executor], StepResult]) -> dict[str, Any]:
+        from ydev_pilot import api
+
+        chosen = self._window(viewer)
+        chosen.bring_forward()
+        return api._act(work, windows=chosen, viewer=viewer)
+
+    def _click(
+        self,
+        viewer: str,
+        target: str = "",
+        x: int | None = None,
+        y: int | None = None,
+        button: str = "left",
+        double: bool = False,
+    ) -> dict[str, Any]:
+        if target:
+            return self._act(viewer, lambda executor: executor.click_on(target, button, double))
+        chosen, picture = self._window(viewer), self._pictures.get(viewer)
+        if x is None or y is None:
+            return _error("Name a target, or give x and y.", "invalid")
+        if picture is None or not (0 <= x < picture[0] and 0 <= y < picture[1]):
+            return _error("x and y are pixels of the last picture from look.", "invalid", "Look.")
+        chosen.bring_forward()
+        left, top, width, height = chosen.chosen().box
+        place = (left + round(x * width / picture[0]), top + round(y * height / picture[1]))
+        return self._act(viewer, lambda executor: executor.click_at(*place, button, double))
+
+    def _type(
+        self, viewer: str, text: str, target: str = "", enter: bool = False
+    ) -> dict[str, Any]:
+        from ydev_pilot.agent.commands import Command
+
+        def work(executor: Executor) -> StepResult:
+            typed = executor.run(Command("type", target, text=text))
+            if typed.ok and enter:
+                sent = executor.run(Command("press", keys=("enter",)))
+                return sent if not sent.ok else typed
+            return typed
+
+        return self._act(viewer, work)
+
+    def _press(self, viewer: str, keys: list[str]) -> dict[str, Any]:
+        from ydev_pilot.agent.commands import Command
+
+        command = Command("press", keys=tuple(keys))
+        return self._act(viewer, lambda executor: executor.run(command))
+
+    def _scroll(
+        self, viewer: str, direction: str, amount: int = 5, target: str = ""
+    ) -> dict[str, Any]:
+        from ydev_pilot.agent.commands import Command
+
+        command = Command("scroll", target, direction=direction, amount=amount)
+        return self._act(viewer, lambda executor: executor.run(command))
+
+    def _point(self, viewer: str, target: str, note: str = "") -> dict[str, Any]:
+        from ydev_pilot.agent.commands import Command
+
+        command = Command("point", target, text=note)
+        return self._act(viewer, lambda executor: executor.run(command))
+
+    def _do_task(self, viewer: str, goal: str) -> dict[str, Any]:
+        """Ydev Pilot does the whole task with its own model."""
+        from ydev_pilot import api
+
+        steps = int(self._runtime.config.get("max_steps", 25))
+        return api.run_task(goal, max_steps=steps)
+
+
+def _control(element: Any) -> dict[str, Any]:
+    # No value: a text field can hold what the person typed.
+    return {"role": element.role, "name": element.name, "enabled": element.enabled}
+
+
+def _label(tool: str, arguments: dict[str, Any]) -> str:
+    """What the bar shows. Typed text stays out of it."""
+    named = {"look": "program", "open": "what", "click": "target", "point": "target",
+             "do_task": "goal"}  # fmt: skip
+    words = {
+        "look": "olhar", "open": "abrir", "click": "clicar", "type_text": "escrever",
+        "press_keys": "apertar teclas", "scroll": "rolar", "point": "mostrar", "do_task": "",
+    }  # fmt: skip
+    detail = str(arguments.get(named.get(tool, ""), "") or "")
+    return " ".join(f"{words[tool]} {detail}".split())[:200]
+
+
+def _error(text: str, code: str, fix: str = "") -> dict[str, Any]:
+    return {
+        "ok": False,
+        "summary": text,
+        "error": text,
+        "code": code,
+        **({"fix": fix} if fix else {}),
+    }
+
+
+_open_one: Outside | None = None
+_lock = threading.Lock()
+
+
+def let_in(running: Outside | None) -> None:
+    """The open Ydev Pilot takes calls from now on. None ends that."""
+    global _open_one
+    with _lock:
+        _open_one = running
+
+
+def answer(payload: dict[str, Any], send: Send, gone: Callable[[], bool]) -> dict[str, Any]:
+    """Answer one call that came in through the channel of the running instance."""
+    with _lock:
+        running = _open_one
+    if running is None:
+        return _error("Ydev Pilot is still starting.", "starting", "Try again in a moment.")
+    arguments = payload.get("arguments")
+    return running.call(
+        str(payload.get("client", "")),
+        str(payload.get("tool", "")),
+        arguments if isinstance(arguments, dict) else {},
+        send,
+        gone,
+    )

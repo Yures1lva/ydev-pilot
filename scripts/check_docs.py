@@ -19,6 +19,7 @@ TOP_LEVEL = {
     "point",
     "mcp",
     "setup",
+    "bridge",
     "doctor",
     "logs",
     "history",

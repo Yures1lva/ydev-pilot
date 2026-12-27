@@ -1,0 +1,134 @@
+"""One window and nothing else, for models that run on somebody else's computer.
+
+A remote model never gets the screen. The person allows one window for one request, and everything
+the task sees after that comes from here: the picture of that window alone, even where another one
+covers it, and its controls. Other windows keep their place, so that a click never lands on one of
+them by mistake, but they have no name.
+"""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Any
+
+from PIL import Image
+
+from ydev_pilot.a11y.types import ElementSource, Snapshot
+from ydev_pilot.agent.result import CommandFailed
+from ydev_pilot.agent.scope import ScopedWindows
+from ydev_pilot.interfaces import Shot
+from ydev_pilot.perception.windows import Window, WindowSource
+
+
+def photograph(window: Window) -> Shot:
+    """A picture of this window alone. No part of another window can be in it."""
+    if sys.platform != "darwin":
+        raise CommandFailed(
+            "Only the Mac can photograph one window alone so far, so nothing was sent.",
+            "unavailable",
+            fix="Use a local model on this computer.",
+        )
+    import Quartz
+
+    picture = Quartz.CGWindowListCreateImage(
+        Quartz.CGRectNull,
+        Quartz.kCGWindowListOptionIncludingWindow,
+        window.id,
+        Quartz.kCGWindowImageBoundsIgnoreFraming,
+    )
+    width = Quartz.CGImageGetWidth(picture) if picture else 0
+    height = Quartz.CGImageGetHeight(picture) if picture else 0
+    if width < 2 or height < 2 or window.box[2] < 1:
+        raise CommandFailed(
+            "The window could not be photographed, so nothing was sent.",
+            "unavailable",
+            fix="Allow screen recording for this program in the privacy settings of macOS.",
+        )
+    data = Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(picture))
+    image = Image.frombuffer(
+        "RGB", (width, height), bytes(data), "raw", "BGRX", Quartz.CGImageGetBytesPerRow(picture), 1
+    )
+    scale = width / window.box[2]
+    origin = (round(window.box[0] * scale), round(window.box[1] * scale))
+    return Shot(image, 1, origin, scale, display_scale=max(1.0, scale))
+
+
+class ChosenWindow(ScopedWindows):
+    """A window source that knows one window by its id. The others are there without a name."""
+
+    def __init__(self, source: WindowSource, window: Window) -> None:
+        super().__init__(source, window.app or window.title or "the window")
+        self.id = window.id
+
+    def choose(self, window: Window) -> None:
+        """Go on in another window that the person allowed."""
+        self.app = window.app or window.title or "the window"
+        self.id = window.id
+
+    def matches(self, window: Window) -> bool:
+        return window.id == self.id and not window.own
+
+    def windows(self) -> list[Window]:
+        return [
+            window if self.matches(window) else replace(window, title="", app="")
+            for window in self.source.windows()
+        ]
+
+    def chosen(self) -> Window:
+        window = self.target()
+        if window is None:
+            raise self._gone()
+        return window
+
+    def bring_forward(self) -> Window:
+        self.chosen()
+        return super().bring_forward()
+
+    def _gone(self) -> CommandFailed:
+        return CommandFailed(
+            "The window you allowed is not there any more, so I stopped.",
+            "not_found",
+            fix="Open it again and repeat the request.",
+        )
+
+    def _open_apps_fix(self) -> str:
+        return "Open the window again and repeat the request."
+
+
+class WindowScreen:
+    """A screen that shows the chosen window, whatever monitor or place is asked for."""
+
+    pinned_monitor: int | None = None
+
+    def __init__(
+        self, windows: ChosenWindow, take: Callable[[Window], Shot] | None = None
+    ) -> None:
+        self._windows = windows
+        self._take = take or photograph
+
+    def capture(self, monitor: int | None = None) -> Shot:
+        return self._take(self._windows.chosen())
+
+    def capture_at(self, place: tuple[int, int]) -> Shot:
+        return self.capture()
+
+
+class WindowElements:
+    """The controls of the chosen window, never those of another one."""
+
+    def __init__(self, source: ElementSource, windows: ChosenWindow) -> None:
+        self._source = source
+        self._windows = windows
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._source, name)
+
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
+        chosen = self._windows.chosen()
+        if window is not None and window.id != chosen.id:
+            return Snapshot("", "", (), "none", "Another window is there.")
+        return self._source.snapshot(max_elements, timeout_s, window=chosen)

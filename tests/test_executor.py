@@ -2007,6 +2007,41 @@ def test_the_bar_blocks_only_the_clicks_it_takes(
         assert executor.finder.window_at(spot.place).title == "ydev-pilot"
 
 
+def test_the_bar_steps_aside_before_the_question_and_the_click(bench: Any) -> None:
+    pane = practice("settings")
+    desk = bench(pane)
+    executor = desk.executor()
+    bar = Pane(9, "", (0, 0, 800, 640), own=True)
+    desk.desktop.panes.insert(0, bar)
+    desk.desktop.raise_ = lambda pane: None
+    moved: list[Any] = []
+
+    def step_aside(*areas: Any) -> None:
+        moved.append(areas)
+        desk.desktop.panes.remove(bar)
+
+    executor.overlay = SimpleNamespace(
+        step_aside=step_aside,
+        clear=lambda: None,
+        show_point=lambda point, label="": None,
+        glide_to=lambda point: None,
+    )
+    result = executor.click_on("Back")
+    assert result.ok, result
+    assert len(moved) == 1
+    assert moved[0][0] == pane.box
+
+
+def test_a_bar_that_cannot_step_aside_is_named(bench: Any) -> None:
+    desk = bench(practice("settings"))
+    executor = desk.executor()
+    desk.desktop.panes.insert(0, Pane(9, "", (0, 0, 800, 640), own=True))
+    desk.desktop.raise_ = lambda pane: None
+    result = executor.click_on("Back")
+    assert not result.ok
+    assert result.error.startswith("Ydev Pilot covers Back")
+
+
 class _DirectA11yAdapter:
     """Wraps a FakeDesktop element source with direct accessibility actions (like AT-SPI2)."""
 

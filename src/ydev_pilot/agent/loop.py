@@ -1,5 +1,7 @@
+import hashlib
 import json
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
@@ -63,6 +65,18 @@ _EXECUTOR_TOOLS = {
     "point",
     "wait",
 }
+
+
+#: A sum of two numbers takes more than six keys, and what is forgotten gets done again.
+_REMEMBERED = 25
+_GO_ON = (
+    "All of these are done, in this order, and the screenshot shows their result. "
+    "Go on with the next action. Do not start over."
+)
+#: The same action on the same picture this many times means that the task goes in circles.
+_CIRCLES = 3
+#: Doing one of these twice can be what the task needs.
+_AGAIN = {"click", "press_keys", "scroll"}
 
 
 def _words(arguments: dict[str, Any], key: str) -> str:
@@ -246,7 +260,10 @@ class AgentLoop:
         instructions: str = "",
         executor: Executor | None = None,
         lookahead: int = 1,
+        without: frozenset[str] = frozenset(),
+        repeats: bool = False,
     ) -> None:
+        """without names tools that the model does not get. repeats lets it use a key twice."""
         self.brain = brain
         self.screen = ledger.timed_screen(screen)
         self.grounder = grounder
@@ -266,6 +283,8 @@ class AgentLoop:
         self._log_path = log_path
         self.instructions = instructions
         self.executor = executor
+        self.without = without
+        self.repeats = repeats or self.policy.approve_all
         self.lookahead = max(1, int(lookahead))
         self._history: list[str] = []
         self._grounding_notes: list[str] = []
@@ -306,8 +325,13 @@ class AgentLoop:
             *(_command_fingerprints(command) for command in (prior_attempts or []))
         )
         failed_calls: set[tuple[str, str]] = set()
-        schemas = tool_schemas(normalized)
-        allowed = tool_names(normalized)
+        circles: Counter[tuple[tuple[Any, ...], bytes]] = Counter()
+        schemas = [
+            tool
+            for tool in tool_schemas(normalized)
+            if tool["function"]["name"] not in self.without
+        ]
+        allowed = tool_names(normalized) - self.without
         scope = self.windows if isinstance(self.windows, ScopedWindows) else None
         if scope is not None:
             try:
@@ -337,7 +361,9 @@ class AgentLoop:
                 else:
                     model_image, _ = downscale(shot.image, self.max_side)
                     active = f"{window.app} {window.title}".strip() if window else ""
-                    recent = "\n".join(self._history[-6:]) or "No actions yet."
+                    recent = "\n".join(self._history[-_REMEMBERED:]) or "No actions yet."
+                    if self._history:
+                        recent += f"\n{_GO_ON}"
                     grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                     prompt = (
                         f"Goal: {with_context(goal, context, past_tasks)}\n"
@@ -437,6 +463,14 @@ class AgentLoop:
                             )
                             self._sleep(2.0)
                             break
+                        if self._shot is not None:
+                            view = hashlib.sha256(self._shot.image.tobytes()).digest()
+                            circles[fingerprint, view] += 1
+                            if circles[fingerprint, view] >= _CIRCLES:
+                                reason = "I was going in circles, so I stopped."
+                                return self._end(
+                                    AgentResult(False, reason, step, reason, "unverified")
+                                )
                         self.executor.step = step
                         result = self._execute_proven(call)
                         if not result.ok:
@@ -469,7 +503,10 @@ class AgentLoop:
                                 )
                             )
                         summary = result.summary
-                        executed.add(fingerprint)
+                        # "55" needs the same key twice. Without a change on the screen it stays
+                        # forbidden, and going in circles ends the task.
+                        if not (self.repeats and result.changed and call.name in _AGAIN):
+                            executed.add(fingerprint)
                         repeats = 0
                         if result.changed or "already" in result.summary.lower():
                             proven += 1

@@ -184,6 +184,18 @@ _SIGN_NAMES = {
     "carpi": "times",
     "bolu": "divide",
     "esittir": "equals",
+    "adicionar": "plus",
+    "somar": "plus",
+    "mais": "plus",
+    "subtrair": "minus",
+    "menos": "minus",
+    "multiplicar": "times",
+    "vezes": "times",
+    "dividir": "divide",
+    "igual": "equals",
+    "resultado": "equals",
+    "por cento": "percent",
+    "porcentagem": "percent",
 }
 _ORDINALS = {
     "first": 1,

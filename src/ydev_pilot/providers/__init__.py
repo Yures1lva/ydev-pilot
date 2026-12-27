@@ -40,6 +40,9 @@ def _resolve_api_key(settings: dict[str, Any], role: str) -> tuple[str | None, l
         if env_val:
             env_key = env_val
             secrets.append(env_val)
+        elif stored := _from_keychain(settings):
+            env_key = stored
+            secrets.append(stored)
         elif not literal_key:
             raise ProviderError(
                 f"The {role} expects an API key in environment variable {env_name}, "
@@ -48,6 +51,15 @@ def _resolve_api_key(settings: dict[str, Any], role: str) -> tuple[str | None, l
                 f"Set {env_name} in your environment and try again.",
             )
     return (literal_key or env_key), secrets
+
+
+def _from_keychain(settings: dict[str, Any]) -> str:
+    service = str(settings.get("api_key_keychain") or "").strip()
+    if not service:
+        return ""
+    from ydev_pilot import keychain
+
+    return keychain.read(service)
 
 
 def _wants_api_key(settings: dict[str, Any]) -> bool:

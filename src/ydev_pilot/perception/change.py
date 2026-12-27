@@ -263,6 +263,17 @@ def moved_on(asked: ScreenSignature, now: ScreenSignature) -> bool:
     return difference(first, second, now.box) > APPROVAL_CHANGE_LIMIT
 
 
+def what_moved(asked: ScreenSignature, now: ScreenSignature) -> str:
+    """For the log: why a yes no longer holds, with no name and no text of the window."""
+    if (asked.app, asked.title) != (now.app, now.title):
+        return "window"
+    if asked.control is not None and now.control != asked.control:
+        return "control"
+    around = difference(asked.shot, now.shot, asked.target) if asked.target is not None else 0.0
+    whole = difference(asked.shot, now.shot, now.box)
+    return f"around {around:.4f}, window {whole:.4f}"
+
+
 def _extent(shot: Shot) -> Box:
     """The part of the desktop that a picture shows, in the units the mouse uses."""
     x, y, width, height = (round(side / shot.scale) for side in (*shot.origin, *shot.image.size))

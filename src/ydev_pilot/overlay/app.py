@@ -304,6 +304,9 @@ class SessionOverlay(QObject):
         self._pill = pill
         self._state = _GlideState()
         self._active_layer: Any = None
+        self._asides: queue.SimpleQueue[tuple[tuple[Any, ...], threading.Event]] = (
+            queue.SimpleQueue()
+        )
         # Drain glide requests on the Qt thread via QTimer (matching OverlayApp._poll) so
         # non-Qt worker threads never emit Qt signals or touch QObject internals across
         # threads — avoiding Windows PySide6 access violations and teardown races.
@@ -335,6 +338,14 @@ class SessionOverlay(QObject):
     def bar(self) -> Bar | None:
         return None if self._pill is None else self._pill.places
 
+    def step_aside(self, *areas: tuple[int, int, int, int]) -> None:
+        """Move the bar off these areas. Returns when it is gone, at the latest after a second."""
+        if self._pill is None or self._state.closed:
+            return
+        done = threading.Event()
+        self._asides.put((areas, done))
+        done.wait(1.0)
+
     def glide_to(self, point: Point) -> None:
         arrived = threading.Event()
         with self._state.lock:
@@ -353,6 +364,7 @@ class SessionOverlay(QObject):
     def _drain_glides(self) -> None:
         if self._state.closed:
             self._poll.stop()
+        self._drain_asides()
         batch: list[tuple[int, int, threading.Event]] = []
         while True:
             try:
@@ -389,6 +401,18 @@ class SessionOverlay(QObject):
                 closed = False
         if closed:
             arrived.set()
+
+    def _drain_asides(self) -> None:
+        while True:
+            try:
+                areas, done = self._asides.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                if self._pill is not None and not self._state.closed:
+                    self._pill.step_aside(*areas)
+            finally:
+                done.set()
 
     @Slot()
     def _on_glide_finished(self) -> None:
@@ -1015,7 +1039,7 @@ def _set_dpi_awareness() -> None:
 
 def run_up(config: dict[str, Any]) -> int:
     """Build and run the resident duplex session with the floating overlay."""
-    from ydev_pilot import api
+    from ydev_pilot import api, outside
     from ydev_pilot.events import bus as application_bus
     from ydev_pilot.session.autostart import AutostartManager
     from ydev_pilot.session.duplex import create_local_session
@@ -1035,6 +1059,7 @@ def run_up(config: dict[str, Any]) -> int:
     session_overlay = SessionOverlay(overlay.pointer, parent=overlay, pill=overlay.pill)
     api.attach_overlay(session_overlay)
     overlay.start()
+    outside.let_in(outside.Outside(api._get_runtime(), session))
     quit_requested = threading.Event()
 
     def on_sigint(signum: int, frame: Any) -> None:
@@ -1049,6 +1074,7 @@ def run_up(config: dict[str, Any]) -> int:
         return int(app.exec())
     finally:
         keepalive.stop()
+        outside.let_in(None)
         close_session_overlay = getattr(session_overlay, "close", None)
         if callable(close_session_overlay):
             close_session_overlay()

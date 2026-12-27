@@ -2,6 +2,22 @@
 
 Ydev Pilot runs a local [Model Context Protocol](https://modelcontextprotocol.io/) server. Other agents can use its screen, input and voice tools on the same machine. Stdio is the default transport.
 
+## Claude Desktop and ChatGPT
+
+`ydev-pilot bridge` is the server for these two. It does nothing itself: it hands every call to the Ydev Pilot that is open, so the arrows, cards, safety rules and the stop key are the same as for your own requests. If Ydev Pilot is closed, it opens it in a Terminal window. On the Mac, this creates the extension for Claude Desktop, and with `--chatgpt` it also adds the server to `~/.codex/config.toml`, after a copy of that file:
+
+```sh
+.venv/bin/python scripts/ligar_apps.py
+```
+
+- Each assistant is let in once with a card, until Ydev Pilot closes.
+- It sees one window at a time, after a card for each program. It never gets the whole screen, the microphone or the values of fields.
+- Its tools are `status`, `look`, `open`, `click`, `type_text`, `press_keys`, `scroll`, `point` and `do_task`. Risky actions still ask.
+- Only one request runs at a time. It never interrupts yours, and yours ends it.
+- The names on the cards come from the program that connects, so they tell who says it is asking, not a proof.
+
+The rest of this page is about `ydev-pilot mcp`, which works without an open Ydev Pilot.
+
 ## Start the server
 
 To run the Ydev Pilot release pinned by the npm package, use `npx`. You need Node.js 18 or newer and either `uv` or `pipx` on `PATH`.

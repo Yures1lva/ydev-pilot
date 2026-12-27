@@ -121,20 +121,13 @@ def test_shortcut_respects_dvorak_command_switch(
     sent: list[Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    def simulated(*wanted: int) -> list[list[str]]:
+        return [
+            ["c" if code == (8 if flags & COMMAND else 34) else "" for code in range(51)]
+            for flags in wanted
+        ]
 
-    def simulated_event(event: Any) -> SimpleNamespace:
-        code = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode)
-        flags = Quartz.CGEventGetFlags(event)
-        expected_code = 8 if flags & COMMAND else 34
-        character = "c" if code == expected_code else ""
-
-        return SimpleNamespace(characters=lambda: character)
-
-    monkeypatch.setattr(
-        macos,
-        "NSEvent",
-        SimpleNamespace(eventWithCGEvent_=simulated_event),
-    )
+    monkeypatch.setattr(macos, "characters", simulated)
     monkeypatch.setattr(
         macos,
         "time",

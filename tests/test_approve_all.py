@@ -341,12 +341,12 @@ def test_the_policy_asks_about_every_tool_that_acts_also_an_unknown_one() -> Non
     assert policy.judge("press", window=system).forbidden
 
 
-def test_it_is_on_unless_the_configuration_turns_it_off(tmp_path: Path) -> None:
+def test_it_is_off_unless_the_configuration_turns_it_on(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    assert _DEFAULTS["approve_all"] is True
-    assert load_config(path)["approve_all"] is True
-    path.write_text("approve_all = false\n")
+    assert _DEFAULTS["approve_all"] is False
     assert load_config(path)["approve_all"] is False
+    path.write_text("approve_all = true\n")
+    assert load_config(path)["approve_all"] is True
 
 
 def test_a_single_tool_over_mcp_asks_with_the_full_text(

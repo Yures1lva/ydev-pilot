@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import select
 import socket
 import sys
 import threading
@@ -13,12 +14,14 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from platformdirs import user_state_path
 
 _COMMANDS = frozenset({"show", "stop"})
-_MAX_MESSAGE_BYTES = 4096
+_MAX_MESSAGE_BYTES = 256 * 1024
+_CALLS = 4
+"""How many calls of other assistants may wait at once."""
 _PATIENCE = 3.0
 """Seconds to wait for a running instance that is just starting, busy or ending."""
 
@@ -68,6 +71,7 @@ class InstanceControl:
         self._token = ""
         self._on_show: Callable[[], None] = lambda: None
         self._on_stop: Callable[[], None] = lambda: None
+        self._calls = threading.BoundedSemaphore(_CALLS)
 
     def start(self, *, on_show: Callable[[], None], on_stop: Callable[[], None]) -> bool:
         """Become the one instance, or ask the running one to show itself and return False."""
@@ -140,9 +144,49 @@ class InstanceControl:
                     payload = _receive_message(connection)
                 except OSError:
                     continue
+                if self._is_call(payload) and self._calls.acquire(blocking=False):
+                    # A call can take minutes, so it gets a thread and a connection of its own.
+                    threading.Thread(
+                        target=self._call,
+                        args=(connection.dup(), payload),
+                        name="ydev-pilot-call",
+                        daemon=True,
+                    ).start()
+                    continue
                 reply = self._handle(payload)
                 with suppress(OSError):
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
+
+    def _is_call(self, payload: dict[str, object] | None) -> bool:
+        return (
+            payload is not None
+            and payload.get("command") == "call"
+            and secrets.compare_digest(str(payload.get("token", "")).encode(), self._token.encode())
+        )
+
+    def _call(self, connection: socket.socket, payload: dict[str, Any]) -> None:
+        """Let another assistant do something. Lines with progress, then one with the result."""
+        from ydev_pilot import outside
+
+        def send(message: dict[str, Any]) -> None:
+            with suppress(OSError):
+                connection.sendall(json.dumps(message).encode("utf-8") + b"\n")
+
+        def gone() -> bool:
+            try:
+                readable, _, _ = select.select([connection], [], [], 0)
+                return bool(readable) and not connection.recv(1, socket.MSG_PEEK)
+            except (OSError, ValueError):
+                return True
+
+        with connection:
+            connection.settimeout(30)
+            try:
+                send({"result": outside.answer(payload, send, gone)})
+            except Exception as error:
+                send({"result": {"ok": False, "error": str(error), "code": "error"}})
+            finally:
+                self._calls.release()
 
     def _handle(self, payload: dict[str, object] | None) -> dict[str, object]:
         if payload is None:
@@ -177,6 +221,54 @@ def notify_instance(command: str, *, directory: Path | None = None) -> bool:
     return reply is not None and reply.get("ok") is True
 
 
+class NotRunning(RuntimeError):
+    """No Ydev Pilot is open on this computer."""
+
+
+class Call:
+    """One call to the running Ydev Pilot. close() from another thread stops the work."""
+
+    def __init__(
+        self, client: str, tool: str, arguments: dict[str, Any], directory: Path | None = None
+    ) -> None:
+        state = _InstanceState.read(directory or instance_directory())
+        if state is None:
+            raise NotRunning
+        try:
+            self._connection = socket.create_connection(("127.0.0.1", state.port), timeout=2)
+        except OSError:
+            raise NotRunning from None
+        self._connection.settimeout(None)
+        self._payload = {
+            "command": "call", "token": state.token, "client": client, "tool": tool,
+            "arguments": arguments,
+        }  # fmt: skip
+
+    def run(self, on_progress: Callable[[str], None] = lambda text: None) -> dict[str, Any]:
+        """Wait for the result."""
+        lost = {
+            "ok": False,
+            "error": "Ydev Pilot closed or dropped the call before it was finished.",
+            "code": "stopped",
+        }
+        try:
+            with self._connection, self._connection.makefile("rb") as lines:
+                self._connection.sendall(json.dumps(self._payload).encode("utf-8") + b"\n")
+                for line in lines:
+                    message = json.loads(line)
+                    if "result" in message:
+                        return dict(message["result"])
+                    if "progress" in message:
+                        on_progress(str(message["progress"]))
+        except (OSError, ValueError):
+            pass
+        return lost
+
+    def close(self) -> None:
+        with suppress(OSError):
+            self._connection.shutdown(socket.SHUT_RDWR)
+
+
 def _take(lock: IO[bytes]) -> bool:
     """Lock the file for this process, unless another one has it."""
     try:
@@ -197,7 +289,7 @@ def _take(lock: IO[bytes]) -> bool:
 def _receive_message(connection: socket.socket) -> dict[str, object] | None:
     chunks = bytearray()
     while len(chunks) <= _MAX_MESSAGE_BYTES:
-        block = connection.recv(min(1024, _MAX_MESSAGE_BYTES + 1 - len(chunks)))
+        block = connection.recv(min(65536, _MAX_MESSAGE_BYTES + 1 - len(chunks)))
         if not block:
             break
         chunks.extend(block)

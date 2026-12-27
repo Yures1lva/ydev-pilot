@@ -1315,15 +1315,70 @@ class Pill(QWidget):
     def place(self, screen: QScreen) -> None:
         """Put the bar at the bottom center of a screen."""
         area = screen.availableGeometry()
-        bar = self._bar.height()
         width = min(PILL_MAX_WIDTH, area.width() - 2 * SCREEN_GAP)
+        left = area.x() + (area.width() - width) // 2
+        self._put(area, left, area.height() - BOTTOM_GAP - self._bar.height(), width)
+
+    def step_aside(self, *areas: tuple[int, int, int, int]) -> bool:
+        """Move off the first of these areas that leaves room for it, by the shortest way.
+
+        The areas are in the units of the mouse.
+        """
+        screen = self.screen()
+        if self._dragging or not self.isVisible():
+            return False
+        origin, room = screen.geometry().topLeft(), screen.availableGeometry()
+        scale = 1.0 if sys.platform == "darwin" else screen.devicePixelRatio()
+        shown = self._shape.boundingRect().translated(self.pos())
+        for x, y, wide, high in areas:
+            avoid = QRect(
+                origin.x() + round((x - origin.x()) / scale),
+                origin.y() + round((y - origin.y()) / scale),
+                round(wide / scale),
+                round(high / scale),
+            ).adjusted(-SCREEN_GAP, -SCREEN_GAP, SCREEN_GAP, SCREEN_GAP)
+            if not shown.intersects(avoid):
+                return True
+            # Beside the area nothing covers it, whatever the card still has to say.
+            beside = [avoid.right() + 1, avoid.left() - self.width()]
+            fits = [
+                left
+                for left in beside
+                if left >= room.left() and left + self.width() <= room.right() + 1
+            ]
+            if fits:
+                self.move(min(fits, key=lambda left: abs(left - self.x())), self.y())
+                return True
+            # The card opens to the inside of the screen, so at an edge it takes its height too.
+            now = self.y() + self._bar_top
+            card = max(shown.height() - self._bar.height(), 0)
+            above = avoid.top() - self._bar.height() - card
+            below = avoid.bottom() + 1 + card
+            tops = [
+                top
+                for top, ok in (
+                    (room.top() + SCREEN_GAP, room.top() + SCREEN_GAP <= above),
+                    (
+                        room.bottom() + 1 - BOTTOM_GAP - self._bar.height(),
+                        room.bottom() + 1 - BOTTOM_GAP - self._bar.height() >= below,
+                    ),
+                )
+                if ok
+            ]
+            if tops:
+                top = min(tops, key=lambda top: abs(top - now))
+                self._put(room, self.x(), top - room.y(), self.width())
+                return True
+        return False
+
+    def _put(self, area: QRect, left: int, top: int, width: int) -> None:
+        """Put the bar at this place. top counts from the top of the area."""
+        bar = self._bar.height()
         height = min(WINDOW_HEIGHT, area.height())
-        top = area.height() - BOTTOM_GAP - bar
         # The window stays on the screen. Near the top and the bottom it moves with the bar,
         # in between the bar moves inside it, so there is always room for the card on one side.
         self._bar_top = min(max(top - (area.height() - height) // 2, 0), height - bar)
         self._opens_up = self._bar_top * 2 >= height - bar
-        left = area.x() + (area.width() - width) // 2
         self.setGeometry(left, area.y() + top - self._bar_top, width, height)
         self._update_responsive_controls(width)
         self._arrange()

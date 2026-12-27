@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import itertools
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
 from ydev_pilot.interfaces import Brain, ModelError, Point
@@ -46,13 +46,30 @@ class LocalBackend:
                 vars(error)["values"] = {"model": model.model, "url": model.base_url}
                 raise
 
+    @property
+    def _remote(self) -> bool:
+        """Whether the models run on somebody else's computer."""
+        return bool(getattr(self.runtime, "config", {}).get("hosted"))
+
+    def _told(self, turns: Sequence[Turn]) -> Sequence[Turn]:
+        """Reports of what was done can name windows, so a remote model never gets them."""
+        if not self._remote:
+            return turns
+        return [
+            turn if turn["route"] in {"answer", "ask"} else {**turn, "response": "(Not shown.)"}
+            for turn in turns
+        ]
+
+    def _context(self, turns: Sequence[Turn]) -> str:
+        return context_text(self._told(turns))
+
     def reset_stop(self) -> None:
         self.runtime.stop.reset()
 
     def route(self, text: str, turns: Sequence[Turn]) -> str:
         from ydev_pilot import api
 
-        return api.route(text, context_text(turns))
+        return api.route(text, self._context(turns))
 
     def run(
         self,
@@ -63,6 +80,26 @@ class LocalBackend:
         confirm: Confirm | None,
         cancelled: threading.Event,
     ) -> dict[str, Any]:
+        from ydev_pilot import api
+
+        def task() -> dict[str, Any]:
+            return api.run_task(
+                text,
+                mode="show" if route == "show" else "do",
+                max_steps=int(self.runtime.config.get("max_steps", 25)),
+                context=self._context(turns),
+            )
+
+        return self.run_call(task, emit, confirm, cancelled)
+
+    def run_call(
+        self,
+        task: Callable[[], dict[str, Any]],
+        emit: Emit,
+        confirm: Confirm | None,
+        cancelled: threading.Event,
+    ) -> dict[str, Any]:
+        """Do some work and tell the session about every step of it."""
         from ydev_pilot import api
 
         bus = self.runtime.bus
@@ -109,14 +146,6 @@ class LocalBackend:
             ),
         ]
 
-        def task() -> dict[str, Any]:
-            return api.run_task(
-                text,
-                mode="show" if route == "show" else "do",
-                max_steps=int(self.runtime.config.get("max_steps", 25)),
-                context=context_text(turns),
-            )
-
         try:
             if confirm is None:
                 return task()
@@ -140,7 +169,7 @@ class LocalBackend:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _REPLY + (_ASK if route == "ask" else "")}
         ]
-        for turn in turns:
+        for turn in self._told(turns):
             messages.append({"role": "user", "content": _clip(turn["request"])})
             messages.append({"role": "assistant", "content": _clip(turn["response"])})
         messages.append(self._question(brain, text))
@@ -170,6 +199,9 @@ class LocalBackend:
 
     def _question(self, brain: Brain, text: str) -> dict[str, Any]:
         """The request together with what is on the screen now."""
+        if self._remote:
+            # Nobody allowed a window for this answer, so nothing of the screen goes along.
+            return {"role": "user", "content": f"{text}\n\n[You cannot see the screen now.]"}
         from ydev_pilot.perception.screen import downscale
         from ydev_pilot.providers.openai_compat import vision_message
 

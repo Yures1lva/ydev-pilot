@@ -19,7 +19,7 @@ from ydev_pilot.report import NO_REASON, fix_for, print_events
 from ydev_pilot.safety.policy import SafetyPolicy
 
 INSTRUCTIONS = (
-    "Ydev Pilot sees and controls the desktop of the person who runs it, with local models only. "
+    "Ydev Pilot sees and controls the desktop of the person who runs it. "
     "For anything with more than one step, give run_task the whole goal in the person's words. "
     "Use the single tools for one exact action, and screenshot to check what happened. "
     "Every result has ok. When ok is false, error says why and fix says what to do: tell the "

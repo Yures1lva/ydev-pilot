@@ -83,6 +83,7 @@ from ydev_pilot.perception.change import (
     moved_on,
     sign,
     wait_until_still,
+    what_moved,
 )
 from ydev_pilot.perception.screen import downscale
 from ydev_pilot.perception.windows import Window, WindowSource
@@ -372,6 +373,19 @@ class Executor:
         if self.overlay is not None:
             self.overlay.clear()
 
+    def _clear_the_way(self, scene: Scene, spot: Spot) -> bool:
+        """Have the bar of Ydev Pilot step aside when it lies on the control."""
+        step_aside = getattr(self.overlay, "step_aside", None)
+        if step_aside is None:
+            return False
+        top = self.finder.window_at(spot.place)
+        if top is None or not top.own:
+            return False
+        control = _control_box(scene, spot.place) or (*spot.place, 1, 1)
+        step_aside(scene.box or control, control)
+        top = self.finder.window_at(spot.place)
+        return top is None or not top.own
+
     def _show(self, spot: Spot, label: str, *, glide: bool = True) -> Point:
         point = Point(*spot.place, box=spot.element.box if spot.element else None, note=label)
         self.bus.emit("point", point=point, target=spot.name, note=label)
@@ -395,6 +409,8 @@ class Executor:
         keys: tuple[str, ...] = (),
     ) -> None:
         """Ask before something risky. After a yes the command starts again with a new look."""
+        if spot is not None and self._clear_the_way(scene, spot):
+            raise _LookAgain
         name, role = (spot.name, spot.role) if spot else (name, "")
         closes_window = bool(spot and spot.element and spot.element.closes_window)
         judged = self.policy.judge(
@@ -421,10 +437,13 @@ class Executor:
             if not any(moved_on(self._yes[question], then) for then in (now, latest)):
                 return
             # The yes was for another screen. Ask once more, and never act on the old one.
+            asked = self._yes[question]
             self._approved = ""
             self._yes.clear()
             self.report(
-                "approval_dropped", error="The screen changed after the yes, so I asked again."
+                "approval_dropped",
+                error="The screen changed after the yes, so I asked again.",
+                changed=[what_moved(asked, then) for then in (now, latest)],
             )
             if self._reasked:
                 raise CommandFailed(
@@ -454,6 +473,18 @@ class Executor:
         self._approved, self._yes[question] = question, now
         self._risky_yes = self._risky_yes or bool(judged.reason)
         self.consent.grant()
+        if scene.window is not None and scene.window.focused:
+            # Clicking the card took the keyboard, and a window without it is drawn paler. That
+            # would pass for another screen, so it gets the keyboard back before the next look.
+            self.windows.activate(scene.window)
+            wait_until_still(
+                self.finder.capture,
+                timeout_s=0.6,
+                still_s=0.1,
+                check=self.stop.check,
+                box=scene.box,
+            )
+            self.finder.invalidate()
         if spot is not None:
             self._open_again(spot.place)
         raise _LookAgain
@@ -472,6 +503,10 @@ class Executor:
         if self._opening is None:
             return False
         before, after, _, _ = self._opening
+        was, now = (_control_box(scene, place) for scene in (before, after))
+        if was is not None and was == now:
+            # A key that only looks different now, such as AC and C of a calculator.
+            return False
         return bool(
             difference(before.shot, after.shot, (place[0] - 8, place[1] - 8, 16, 16))
         )
@@ -483,8 +518,11 @@ class Executor:
         """
         if self._opening is None:
             return
-        before, _, click, there = self._opening
+        before, opened, click, there = self._opening
         if self._reopens(place):
+            around = (place[0] - 8, place[1] - 8, 16, 16)
+            if not difference(opened.shot, self.finder.capture(), around):
+                return  # the question did not close it
             self.hands.move(*there)
             now = self.finder.settle(self._look())
             if not changed(before, now, there):
@@ -538,16 +576,17 @@ class Executor:
                 front is None or front.id != scene.window.id or not front.focused
             ) and self.windows.activate(scene.window):
                 scene = self.finder.now()
+        self._clear_the_way(scene, spot)
         top = self.finder.window_at(spot.place)
         if top is not None and scene.window is not None and not same_app(top, scene.window):
             self.windows.activate(scene.window)
             top = self.finder.window_at(spot.place)
             if top is not None and not same_app(top, scene.window):
                 raise CommandFailed(
-                    f"{title(top)} covers {spot.name}, so I did not {verb}.",
+                    f"{_covering(top)} covers {spot.name}, so I did not {verb}.",
                     "needs_user",
                     "Another window covers the control.",
-                    f"Move or close {title(top)}, then try again.",
+                    f"Move or close {_covering(top)}, then try again.",
                 )
             scene = self.finder.now()
         return scene
@@ -708,16 +747,17 @@ class Executor:
             raise _unproven(
                 f"I could not bring {title(scene.window)} to the front to click it."
             )
+        self._clear_the_way(scene, spot)
         top = self.finder.window_at(spot.place)
         if top is not None and scene.window is not None and not same_app(top, scene.window):
             self.windows.activate(scene.window)
             top = self.finder.window_at(spot.place)
             if top is not None and not same_app(top, scene.window):
                 raise CommandFailed(
-                    f"{title(top)} covers {spot.name}, so I did not click.",
+                    f"{_covering(top)} covers {spot.name}, so I did not click.",
                     "needs_user",
                     "The click would go into the wrong window.",
-                    f"Move or close {title(top)}, then try again.",
+                    f"Move or close {_covering(top)}, then try again.",
                 )
         return self._effect(
             scene, lambda: self.hands.click(*spot.place, button, double), spot.place
@@ -1565,6 +1605,11 @@ def _no_effect(verb: str, spot: Spot, scene: Scene) -> CommandFailed:
     )
 
 
+def _covering(window: Window) -> str:
+    """What to call a window that lies on a control. Some come without any name."""
+    return "Ydev Pilot" if window.own else title(window) or "Another window"
+
+
 def _in_front(scene: Scene) -> Scene:
     """Text goes to the window with the focus, so that has to be the right one."""
     if scene.window is not None and not scene.window.focused:
@@ -1584,6 +1629,11 @@ def _no_window(action: str, what: str) -> CommandFailed:
         f"{what} would go into the terminal or get lost.",
         "Open the app first, or name the field.",
     )
+
+
+def _control_box(scene: Scene, place: Place) -> Box | None:
+    control = control_at(place, scene.elements)
+    return control.box if control is not None else None
 
 
 def _signature(

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import importlib
+import re
 import threading
+import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
@@ -31,6 +34,7 @@ if TYPE_CHECKING:
     from ydev_pilot.decide.log import DecisionLog
     from ydev_pilot.decide.types import Decider
     from ydev_pilot.interfaces import Shot
+    from ydev_pilot.perception.only_window import ChosenWindow
     from ydev_pilot.perception.windows import Window, WindowSource
     from ydev_pilot.safety.policy import SafetyPolicy
     from ydev_pilot.voice.setup import VoiceSetup
@@ -104,6 +108,8 @@ class Runtime:
         self.bus = bus or EventBus()
         self.stop = stop or KillSwitch()
         self.radix_cache = RadixCache()
+        # Who may see which program until Ydev Pilot closes: viewer, program and its process.
+        self.shown: set[tuple[str, str, int]] = set()
         if screen is None:
             from ydev_pilot.perception.screen import MSSScreen
 
@@ -428,27 +434,211 @@ def _decision_log(runtime: Runtime) -> DecisionLog | None:
     return DecisionLog(Path(str(path))) if path else None
 
 
-def _executor(windows: WindowSource | None = None) -> Executor:
+#: How long a program that a task opens may take to show its window.
+_FOLLOW_S = 8.0
+_PROVIDERS = {"gemini": "Google", "hf": "Hugging Face", "ollama": "Ollama Cloud"}
+
+
+def _remote(runtime: Runtime) -> bool:
+    """Whether the models run on somebody else's computer."""
+    return bool(runtime.config.get("hosted"))
+
+
+def _plain(text: str) -> str:
+    """Lower case words without accents, with a space on both sides."""
+    split = unicodedata.normalize("NFKD", text.casefold())
+    bare = "".join(sign for sign in split if not unicodedata.combining(sign))
+    words = " ".join(re.findall(r"[^\W_]+", bare))
+    return f" {words} "
+
+
+def _window_in(request: str, windows: WindowSource) -> Window | None:
+    """The window of the program that the request names, otherwise the one in front."""
+    from ydev_pilot.agent.scope import ScopedWindows
+
+    front = windows.target()
+    if isinstance(windows, ScopedWindows):
+        return front
+    said = _plain(request)
+    named = [
+        window
+        for window in windows.windows()
+        if not window.own
+        and not window.launcher
+        and _plain(window.app).strip()
+        and _plain(window.app) in said
+    ]
+    if front is not None and any(window.id == front.id for window in named):
+        return front
+    # The longest name says the most: "Google Chrome" before "Chrome".
+    return max(named, key=lambda window: len(window.app), default=front)
+
+
+def _choose_window(runtime: Runtime, windows: WindowSource, request: str) -> ChosenWindow:
+    """Ask whether a remote model may see one window. A yes holds for one task."""
+    from ydev_pilot.agent.result import CommandFailed
+    from ydev_pilot.perception.only_window import ChosenWindow
+
+    window = _window_in(request, windows)
+    if window is None:
+        raise CommandFailed(
+            "No window is open, so nothing was sent.",
+            "not_found",
+            fix="Open the window you want me to work in, then try again.",
+        )
+    provider = _provider(runtime)
+    _let_see(runtime, windows, window, provider)
+    return ChosenWindow(windows, window)
+
+
+#: What these programs show is secret, so a yes for one of them is never kept.
+_SECRET_APPS = re.compile(
+    r" (?:1password|bitwarden|lastpass|dashlane|keepass\w*|keychain|chaves|passwords?|senhas) "
+)
+
+
+def _let_see(runtime: Runtime, windows: WindowSource, window: Window, viewer: str) -> None:
+    """Ask before somebody outside this computer sees a window.
+
+    With approve_all the yes holds for one task. Otherwise it holds for this program until it or
+    Ydev Pilot closes, and the question says so.
+    """
+    from ydev_pilot.agent.result import CommandFailed
+
+    app, title = window.app.strip(), window.title.strip()
+    name = f"{app} ({title})" if app and title and title != app else app or title or "the window"
+    kept = bool(app) and not runtime.consent.required and not _SECRET_APPS.search(_plain(app))
+    seen = (viewer, app, window.pid)
+    if kept and seen in runtime.shown:
+        return
+    prompt = f"Show {app} to {viewer} until Ydev Pilot closes?" if kept else (
+        f"Show {name} to {viewer}?"
+    )
+    runtime.bus.emit("confirm_request", prompt=prompt, action="show_window", arguments={})
+    approved = _ask(prompt)
+    runtime.bus.emit("confirm_reply", approved=approved, action="show_window")
+    if not approved:
+        raise CommandFailed("You said no, so nothing was sent or done.", "declined")
+    if window.focused:
+        # It was in front already. The card only took the keyboard, and it goes back with this yes.
+        with runtime.consent.command():
+            runtime.consent.grant()
+            windows.activate(window)
+    if kept:
+        runtime.shown.add(seen)
+
+
+def _open_and_follow(
+    runtime: Runtime, windows: ChosenWindow, viewer: str
+) -> Callable[[str], None]:
+    """Open a program for a task, and go on in its window once the person lets the viewer see it."""
+
+    def launch(what: str) -> None:
+        from ydev_pilot.actions import apps
+
+        first = windows.source.target()
+        apps.open_target(what)
+        end = time.monotonic() + _FOLLOW_S
+        front = None
+        while time.monotonic() < end:
+            runtime.stop.check()
+            time.sleep(0.1)
+            front = windows.source.target()
+            named = front is not None and _plain(front.app).strip() in _plain(what)
+            came = front is not None and (first is None or front.id != first.id)
+            if front is not None and front.id != windows.id and (came or named):
+                break
+        else:
+            return
+        assert front is not None
+        _let_see(runtime, windows.source, front, viewer)
+        windows.choose(front)
+
+    return launch
+
+
+def _refuse_to_open(what: str) -> None:
+    from ydev_pilot.agent.result import CommandFailed
+
+    raise CommandFailed(
+        "This task stays in the window you allowed, so nothing else was opened.",
+        "needs_user",
+        fix="Ask for the other program in a request of its own.",
+    )
+
+
+def _senses(
+    runtime: Runtime, windows: WindowSource
+) -> tuple[Screen, ElementSource, Grounder, Brain | None]:
+    """What a task can see and who looks at it.
+
+    With a remote model there are two cases and no third: the whole screen and no model at all, or
+    the models and only the window that the person allowed.
+    """
+    from ydev_pilot.perception.only_window import ChosenWindow, WindowElements, WindowScreen
+
+    elements = runtime.get_elements()
+    if not _remote(runtime):
+        return runtime.screen, elements, runtime.get_grounder(), runtime.get_optional_brain()
+    if not isinstance(windows, ChosenWindow):
+        return runtime.screen, elements, _UnavailableGrounder(), None
+    return (
+        WindowScreen(windows),
+        WindowElements(elements, windows),
+        runtime.get_grounder(),
+        runtime.get_optional_brain(),
+    )
+
+
+def _provider(runtime: Runtime) -> str:
+    return _PROVIDERS.get(str(runtime.config.get("hosted")), "the remote model")
+
+
+def _only(runtime: Runtime, windows: WindowSource) -> tuple[Screen, ElementSource]:
+    from ydev_pilot.perception.only_window import ChosenWindow, WindowElements, WindowScreen
+
+    assert isinstance(windows, ChosenWindow)
+    return WindowScreen(windows), WindowElements(runtime.get_elements(), windows)
+
+
+def _executor(windows: WindowSource | None = None, viewer: str = "") -> Executor:
+    """viewer names the program outside Ydev Pilot that looks at the chosen window and decides."""
     from ydev_pilot.agent.executor import Executor
+    from ydev_pilot.perception.only_window import ChosenWindow
 
     runtime = _get_runtime()
+    windows = windows or runtime.windows
+    screen, elements, eyes, brain = _senses(runtime, windows)
+    chosen = isinstance(windows, ChosenWindow)
+    launch: Callable[[str], None] | None = None
+    if isinstance(windows, ChosenWindow):
+        launch = (
+            _refuse_to_open
+            if runtime.consent.required
+            else _open_and_follow(runtime, windows, viewer or _provider(runtime))
+        )
+    if viewer:
+        # Somebody else looks here, so no model of Ydev Pilot gets to see the window as well.
+        eyes, brain = _UnavailableGrounder(), None
+        screen, elements = _only(runtime, windows)
     return Executor(
-        runtime.screen,
-        runtime.get_elements(),
-        windows or runtime.windows,
-        runtime.get_grounder(),
+        screen,
+        elements,
+        windows,
+        eyes,
         runtime.get_actuator,
         ask=_ask,
         stop=runtime.stop,
         policy=_policy(runtime),
         bus=runtime.bus,
         overlay=runtime.overlay,
-        brain=runtime.get_optional_brain(),
+        brain=brain,
         log_path=_log_path(runtime),
-        cache=runtime.radix_cache,
+        cache=None if chosen else runtime.radix_cache,
         a11y_actions=str(runtime.config.get("a11y_actions", "auto")),
         budget=_task_budget.get(),
         consent=runtime.consent,
+        **({"launch": launch} if launch is not None else {}),
     )
 
 
@@ -498,12 +688,18 @@ def _failed(error: Exception, **details: Any) -> dict[str, Any]:
     }
 
 
-def _act(work: Callable[[Executor], StepResult], **details: Any) -> dict[str, Any]:
+def _act(
+    work: Callable[[Executor], StepResult],
+    *,
+    windows: WindowSource | None = None,
+    viewer: str = "",
+    **details: Any,
+) -> dict[str, Any]:
     """Let the executor do one thing and tell the caller what came of it."""
     try:
         _refuse_while_asking()
         with ledger.task():
-            result = work(_executor())
+            result = work(_executor() if windows is None else _executor(windows, viewer))
     except Exception as exc:
         return _failed(exc, **details)
     if result.point is not None and "x" in details:
@@ -802,6 +998,12 @@ def run_task(
             commands = follow_up(goal)
             if commands is None:
                 commands = parse(goal)
+            if _remote(runtime):
+                result = _remote_task(
+                    runtime, goal, mode, max_steps, context, max_seconds, windows, commands
+                )
+                task.result = asdict(result)
+                return _answer(result)
             hand_over = runtime.config.get("planner", "decision") == "llm" and mode == "do"
             rememberable = False
             if commands:
@@ -857,6 +1059,47 @@ def run_task(
     return _answer(result)
 
 
+def _remote_task(
+    runtime: Runtime,
+    goal: str,
+    mode: str,
+    max_steps: int,
+    context: str,
+    max_seconds: float,
+    windows: WindowSource,
+    commands: list[Command] | None,
+) -> AgentResult:
+    """Do what needs no model on this computer. Only then ask for a window and let one see it."""
+    from ydev_pilot.agent.followup import remember
+    from ydev_pilot.agent.instant import carry_out
+    from ydev_pilot.agent.loop import AgentLoop as RuntimeAgentLoop
+
+    trace: list[tuple[Command, StepResult]] = []
+    if commands:
+        result = carry_out(
+            commands, _executor(windows), show=mode == "show", model_fallback=True, trace=trace
+        )
+        if result.ok:
+            remember(commands)
+        if result.ok or result.code not in {"not_found", "unverified"}:
+            return result
+    loop = _loop(runtime, mode, _choose_window(runtime, windows, goal))
+    tried: dict[str, Any] = {}
+    if trace and isinstance(loop, RuntimeAgentLoop):
+        # Only what was asked for and how it ended. The reports can name other windows.
+        reports = " ".join(
+            f"{command.action}: {'done' if step.ok else step.code}." for command, step in trace
+        )
+        context = f"{context}\nFixed commands ran first. {reports}".strip()
+        tried = {
+            "prior_attempts": [
+                command for command, step in trace if step.ok or step.code == "unverified"
+            ],
+            "prior_proven": any(step.ok for _, step in trace),
+        }
+    return loop.run(goal, mode, max_steps, context, max_seconds, **tried)
+
+
 def _reminder(runtime: Runtime, loop: AgentLoop | DecisionLoop) -> dict[str, str]:
     """The past tasks for the language model of loop. Empty when there is nothing to tell it."""
     from ydev_pilot.history import recent_text, visible_to
@@ -882,6 +1125,11 @@ def _answer(result: AgentResult) -> dict[str, Any]:
 def _loop(
     runtime: Runtime, mode: str, windows: WindowSource | None = None
 ) -> AgentLoop | DecisionLoop:
+    from ydev_pilot.perception.only_window import ChosenWindow
+
+    chosen = isinstance(windows, ChosenWindow)
+    if _remote(runtime) and not chosen:
+        raise RuntimeError("A remote model needs a window that the person allowed")
     planner = str(runtime.config.get("planner", "decision"))
     if planner not in {"decision", "llm"}:
         raise ValueError("planner must be 'decision' or 'llm'")
@@ -901,7 +1149,8 @@ def _loop(
         "windows": windows or runtime.windows,
     }
     executor = _executor(windows)
-    hands = (runtime.screen, runtime.get_grounder(), runtime.get_actuator())
+    screen, elements, eyes, brain = _senses(runtime, windows or runtime.windows)
+    hands = (screen, eyes, runtime.get_actuator())
     if planner == "llm" and mode != "auto":
         from ydev_pilot.agent.loop import AgentLoop
 
@@ -909,16 +1158,20 @@ def _loop(
             runtime.get_brain(),
             *hands,
             executor=executor,
-            lookahead=int(runtime.config.get("lookahead_steps", 1)),
+            lookahead=int(runtime.config.get("lookahead_steps") or (8 if chosen else 1)),
+            without=(
+                frozenset({"open"}) if chosen and runtime.consent.required else frozenset()
+            ),
+            repeats=chosen,
             **common,
         )
     from ydev_pilot.agent.decision import DecisionLoop
 
     return DecisionLoop(
         runtime.get_decider(),
-        runtime.get_elements(),
+        elements,
         *hands,
-        brain=runtime.get_optional_brain(),
+        brain=brain,
         act_min_confidence=float(runtime.config.get("act_min_confidence", 0.6)),
         decision_log=_decision_log(runtime),
         executor=executor,

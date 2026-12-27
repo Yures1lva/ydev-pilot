@@ -12,11 +12,11 @@ from typing import Any
 
 import objc
 import Quartz
-from AppKit import NSEvent
 from PyObjCTools import AppHelper
 
 from ydev_pilot.actions.macos import _KEYS, _US_LETTERS
 from ydev_pilot.hotkeys import Callback, Hotkey, HotkeyError
+from ydev_pilot.keyboard_macos import characters
 
 _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
 _MODIFIERS = {"cmd": 0x0100, "shift": 0x0200, "alt": 0x0800, "ctrl": 0x1000}
@@ -151,11 +151,9 @@ def _code(hotkey: Hotkey) -> int:
     key = hotkey.key
     if key in _KEYS:
         return _KEYS[key]
-    for code in range(51):
-        event = Quartz.CGEventCreateKeyboardEvent(None, code, True)
-        Quartz.CGEventSetFlags(event, 0)
-        if NSEvent.eventWithCGEvent_(event).characters() == key:
-            return code
+    typed = characters(0)[0]
+    if key in typed:
+        return typed.index(key)
     if key in _US_LETTERS:
         return _US_LETTERS[key]
     raise HotkeyError("hotkey_missing_key", key=hotkey.text)

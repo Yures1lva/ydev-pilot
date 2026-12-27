@@ -37,7 +37,8 @@ _DEFAULTS: dict[str, Any] = {
     # Actions a task may do on the computer, also those that need no model. 0: no limit.
     "max_actions": 0,
     # 1: one action per model turn; 2: let the LLM planner also propose the next action.
-    "lookahead_steps": 1,
+    # 0: eight with a remote model, where every answer takes a second, and one with a local model.
+    "lookahead_steps": 0,
     "planner": "decision",
     "act_min_confidence": 0.6,
     "cursor_speed": 0.2,
@@ -49,8 +50,9 @@ _DEFAULTS: dict[str, Any] = {
     "dry_run": False,
     # Time every stage of a task and write the spans to the action log.
     "ledger": True,
-    # Ask before every single action, risky or not. Wins over allow_risky and --yolo.
-    "approve_all": True,
+    # False: ask only when it matters (deleting, sending, paying, installing, passwords, terminals).
+    # True: ask before every single action, risky or not. Wins over allow_risky and --yolo.
+    "approve_all": False,
     "allow_risky": False,
     # Keep a line per finished task and remind a local language model of the last ones.
     "task_history": False,
@@ -58,6 +60,9 @@ _DEFAULTS: dict[str, Any] = {
     "language": "",
     # Free text of the user that every plan and answer follows.
     "instructions": "",
+    # "apple": hear and speak with macOS itself, on this computer and without a download.
+    # Empty: the speech models of Ydev Pilot.
+    "voice_engine": "",
     "listen": {
         "mode": "always",
         # A phrase such as "hey computer": always-on listening then waits for it. Empty: off.
@@ -100,11 +105,15 @@ _HOSTED: dict[str, dict[str, Any]] = {
     "gemini": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "api_key_env": "GEMINI_API_KEY",
+        # Where the key is when the variable is not set. macOS only.
+        "api_key_keychain": "Ydev Pilot Gemini",
         "brain": "gemini-3.5-flash-lite",
         "eyes": "gemini-3.5-flash-lite",
         "decider": "gemini-3.5-flash-lite",
         # Its reasoning cannot be turned off, and every model takes this level.
         "reasoning_effort": "low",
+        # It gives no shares for its answers, which the decision planner lives on.
+        "planner": "llm",
     },
 }
 
@@ -144,9 +153,11 @@ def hosted_config(name: str) -> dict[str, Any]:
         "base_url": preset["base_url"],
         "api_key_env": preset["api_key_env"],
     }
-    if "reasoning_effort" in preset:
-        shared["reasoning_effort"] = preset["reasoning_effort"]
+    for extra in ("reasoning_effort", "api_key_keychain"):
+        if extra in preset:
+            shared[extra] = preset[extra]
     config.update(hosted=name, hosted_consent=True)
+    config["planner"] = preset.get("planner", config["planner"])
     config["brain"] = {**shared, "model": preset["brain"], "vision": True}
     config["eyes"] = {
         **shared,
@@ -171,7 +182,7 @@ def hosted_banner(config: dict[str, Any]) -> str | None:
     if host is None:
         return None
     return (
-        f"hosted test mode: screen captures go to {host}; "
+        f"hosted test mode: only the window you allow goes to {host}; "
         "the aim of Ydev Pilot is fully local"
     )
 
@@ -305,6 +316,7 @@ def _connection(settings: dict[str, Any]) -> dict[str, Any]:
         "base_url",
         "api_key",
         "api_key_env",
+        "api_key_keychain",
         "prefer_ipv4",
         "timeout",
         "load_timeout",
@@ -329,6 +341,11 @@ def configured_secrets(config: dict[str, Any]) -> list[str]:
                 env_val = os.environ.get(value.strip(), "").strip()
                 if env_val:
                     found.add(env_val)
+            elif key == "api_key_keychain" and isinstance(value, str):
+                from ydev_pilot import keychain
+
+                if stored := keychain.known(value.strip()):
+                    found.add(stored)
 
     walk(config)
     return sorted(found, key=len, reverse=True)

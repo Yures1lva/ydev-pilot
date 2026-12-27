@@ -43,7 +43,7 @@ _FIXES = {
     ),
     "unverified": "Look at the screen to see what happened before you run the command again.",
     "needs_user": (
-        "Run the command in a terminal to answer. With approve_all = false in the configuration, "
+        "Run the command in a terminal to answer. Unless approve_all is on in the configuration, "
         "--yolo allows risky actions without a question."
     ),
     "model_error": "Run 'ydev-pilot doctor' to check the model server and the models.",

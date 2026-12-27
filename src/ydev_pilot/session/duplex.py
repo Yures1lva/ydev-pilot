@@ -124,6 +124,11 @@ class _Request:
     reply: _Reply | None = None
     done: bool = False
     cancelled: threading.Event = field(default_factory=threading.Event)
+    #: Set for what another assistant asks for: the work itself, who hears about it and its end.
+    work: Callable[[], dict[str, Any]] | None = None
+    heard: Emit | None = None
+    result: dict[str, Any] = field(default_factory=dict)
+    ended: threading.Event = field(default_factory=threading.Event)
 
 
 @dataclass(eq=False)
@@ -240,6 +245,37 @@ class DuplexSession:
         if clean := text.strip():
             self._post(self._typed, clean)
 
+    @property
+    def busy(self) -> bool:
+        return self._active is not None or bool(self._waiting)
+
+    def perform(
+        self,
+        text: str,
+        work: Callable[[], dict[str, Any]],
+        heard: Emit = lambda kind, data: None,
+        gone: Callable[[], bool] = lambda: False,
+    ) -> dict[str, Any]:
+        """Do the work of another assistant as a request of this session, and wait for its end.
+
+        It never interrupts what the person asked for, while a request of the person ends it.
+        """
+        request = _Request("", "", text, work=work, heard=heard)
+        self._post(self._take_in, request)
+        stopping = False
+        while not request.ended.wait(0.1):
+            if self._closing.is_set() and self._active is not request:
+                break
+            if not stopping and gone():
+                stopping = True
+                self._post(self._give_up, request)
+        return request.result or {
+            "ok": False,
+            "summary": "Stopped.",
+            "error": "It was stopped before it was finished.",
+            "code": "stopped",
+        }
+
     def cancel(self) -> None:
         """Stop the running task, the spoken reply and everything that waits."""
         self._post(self._cancel)
@@ -348,6 +384,9 @@ class DuplexSession:
         if self._listener is not None:
             self._listener.close()
             self._listener = None
+        close_voice = getattr(self.voice, "close", None)
+        if callable(close_voice):
+            close_voice()
         self._publish_state()
         self._inbox.put(None)
 
@@ -577,6 +616,29 @@ class DuplexSession:
         )
         self._next_request()
 
+    def _take_in(self, request: _Request) -> None:
+        """A request of another assistant. It has to wait until nothing else runs."""
+        if self._active is not None or self._waiting or self._closing.is_set():
+            request.result = {
+                "ok": False,
+                "summary": "Ydev Pilot is busy.",
+                "error": "Ydev Pilot is busy with another request.",
+                "code": "busy",
+                "fix": "Wait until it is finished, then try again.",
+            }
+            request.ended.set()
+            return
+        request.response_id = f"response-{next(self._response_ids)}"
+        request.item_id = f"item-{next(self._item_ids)}"
+        request.origin = ledger.Origin(ledger.default.now(), "api")
+        self._publish("input_text", item_id=request.item_id, text=request.text)
+        self._waiting.append(request)
+        self._next_request()
+
+    def _give_up(self, request: _Request) -> None:
+        if self._active is request and not request.done:
+            self._cancel(discard_speech=False)
+
     def _next_request(self) -> None:
         # A cancelled task may still hold the mouse, so the next one waits until it has ended.
         if self._active is None and self._waiting and not self._closing.is_set():
@@ -627,6 +689,19 @@ class DuplexSession:
         text, turns, cancelled = request.text, request.turns, request.cancelled
         try:
             # One task for the route and the run, so that clock zero is where the request began.
+            if request.work is not None:
+                report(self._routed, "act")
+
+                def emit_and_tell(kind: str, data: dict[str, Any]) -> None:
+                    emit(kind, data)
+                    if request.heard is not None:
+                        request.heard(kind, data)
+
+                ask = confirm if self.can_ask else None
+                run_call = self.backend.run_call  # type: ignore[attr-defined]
+                request.result = run_call(request.work, emit_and_tell, ask, cancelled)
+                report(self._ran, request.result)
+                return
             with ledger.task(request.origin):
                 route = self.backend.route(text, turns)
                 report(self._routed, route)
@@ -644,10 +719,12 @@ class DuplexSession:
         except Exception as error:
             log.warning("the request failed", exc_info=error)
             report(self._failed, error)
-        self._post(self._ended)
+        finally:
+            self._post(self._ended, request)
 
-    def _ended(self) -> None:
+    def _ended(self, request: _Request) -> None:
         self._active = None
+        request.ended.set()
         self._set_takeover(False)
         self._next_request()
 
@@ -739,6 +816,8 @@ class DuplexSession:
         self._publish_state()
 
     def _remember(self, request: _Request, response: str) -> None:
+        if request.work is not None:
+            return  # It belongs to the conversation with the other assistant.
         self._turns.append({"request": request.text, "response": response, "route": request.route})
 
     # Questions to the user.
@@ -810,6 +889,8 @@ class DuplexSession:
     # Spoken replies.
 
     def _say(self, request: _Request, sentence: str) -> None:
+        if request.work is not None:
+            return  # The other assistant tells how it went.
         if not sentence.strip() or not self.reply_voice or self._speaker is None:
             return
         if request.reply is None or request.reply.stopped:

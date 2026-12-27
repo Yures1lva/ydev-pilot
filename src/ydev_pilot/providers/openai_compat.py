@@ -2,6 +2,7 @@ import base64
 import ipaddress
 import json
 import math
+import re
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -58,6 +59,13 @@ def ollama_entry(listing: Any, model: str) -> dict[str, Any] | None:
         ),
         None,
     )
+
+
+#: Seconds before each new try when a service with a key says that it is overloaded.
+BUSY_WAITS = (1.0, 3.0, 6.0)
+#: The longest wait for a limit per minute, in seconds.
+MOST_PAUSE = 61.0
+_RETRY_IN = re.compile(r"retry in (\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
 
 
 def forwards_elsewhere(entry: dict[str, Any]) -> bool:
@@ -396,6 +404,7 @@ class OpenAICompatBrain:
         path: str = "chat/completions",
     ) -> Any:
         """Send a request. A field the server names as unknown is left out from then on."""
+        waits, pauses = list(BUSY_WAITS), 3
         while True:
             for name in self._rejected & payload.keys():
                 if name == "response_format":
@@ -404,6 +413,20 @@ class OpenAICompatBrain:
             response = self._client.post(
                 f"{self.base_url}/{path}", json=payload, timeout=timeout or self._client.timeout
             )
+            if response.status_code == 503 and self._secrets and waits:
+                # A shared service is often full for a moment. A server of your own says it once.
+                time.sleep(waits.pop(0))
+                continue
+            if response.status_code == 429 and self._secrets and pauses:
+                # A limit per minute says when it ends. A limit per day is not worth a wait.
+                named = _RETRY_IN.search(error_text(response))
+                if named and float(named[1]) <= MOST_PAUSE:
+                    pauses -= 1
+                    seconds = float(named[1]) + 0.5
+                    self._emit("loading")
+                    time.sleep(seconds)
+                    self._emit("ready", seconds)
+                    continue
             if response.status_code in (400, 422):
                 refused = [k for k in _OPTIONAL if k in payload and k in response.text]
                 if refused:

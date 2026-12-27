@@ -86,6 +86,15 @@ _PATTERNS_PT = [
         (r"Open (.*)", "Abrir {}"),
         (r"Switch to (.*)", "Trocar para {}"),
         (r"Bring (.*) to the front", "Trazer {} para a frente"),
+        (r"Show (.*) to (.*) until Ydev Pilot closes", (
+            "Mostrar {} para {} até fechar o Ydev Pilot"
+        )),
+        (r"Let (.*) use this computer until Ydev Pilot closes", (
+            "Deixar {} usar este computador até fechar o Ydev Pilot"
+        )),
+        (r"Show (.*) to (Google|Hugging Face|Ollama Cloud|the remote model)", (
+            "Mostrar {} para {}"
+        )),
         (r"Go (back|forward) in (.*) with (.*)", "{} em {} com {}"),
         (r"Close (.*)", "Fechar {}"),
         (r"Minimize (.*)", "Minimizar {}"),

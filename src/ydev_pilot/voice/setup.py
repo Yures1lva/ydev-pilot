@@ -16,7 +16,8 @@ from typing import Any, Literal, TypeVar
 
 from ydev_pilot.config import clamp_input_gain_db, clamp_vad_threshold, config_path, resolve_voice
 from ydev_pilot.report import INSTALL, describe_error
-from ydev_pilot.voice import models
+from ydev_pilot.voice import apple, models
+from ydev_pilot.voice.apple import AppleVoice
 from ydev_pilot.voice.commands import fixed_request
 from ydev_pilot.voice.echo import EchoFilter
 from ydev_pilot.voice.macos import MacVoicePlayer, echo_path
@@ -55,6 +56,11 @@ class VoiceSetup:
         self._listen: dict[str, Any] = config.get("listen", {})
         self._reply: dict[str, Any] = config.get("reply", {})
         self._engine: dict[str, Any] = config.get("tts", {})
+        # "apple" hears and speaks with macOS itself and needs no model.
+        self._apple: AppleVoice | None = None
+        if config.get("voice_engine") == "apple" and apple.available():
+            self._apple = AppleVoice(apple.locale_of(str(config.get("language") or "pt-BR")))
+            self._listen = {**self._listen, "echo_cancellation": False}
         self._echo_enabled = bool(self._listen.get("echo_cancellation", True))
         self._echo: EchoFilter | None = EchoFilter() if self._echo_enabled else None
         native, self.echo_path = echo_path(config)
@@ -68,6 +74,8 @@ class VoiceSetup:
         self, parts: Sequence[Part] = ("listen", "reply"), *, wake: bool = True
     ) -> list[models.ModelInfo]:
         """The models that have to be downloaded first. ``wake`` off leaves out the wake word."""
+        if self._apple is not None:
+            return []
         for package in self._packages(parts):
             if importlib.util.find_spec(package) is None:
                 raise VoiceUnavailable(
@@ -128,6 +136,13 @@ class VoiceSetup:
         With ``wake`` off the configured wake word is not waited for.
         """
         wake = wake and hands_free and bool(self.wake_word)
+        if self._apple is not None:
+            try:
+                return apple.AppleListener(
+                    self._apple, on_event, hands_free, self.wake_word if wake else ""
+                )
+            except apple.AppleVoiceError as error:
+                raise microphone_unavailable(str(error)) from error
         self.require(["listen"], wake=wake)
         from ydev_pilot.voice.audio import AudioError
         from ydev_pilot.voice.listener import Listener, Sentences
@@ -162,8 +177,15 @@ class VoiceSetup:
 
     def speaker(self, on_model: OnModel = _ignore):
         """The voice of Ydev Pilot, with speak(text) and stop()."""
+        if self._apple is not None:
+            return apple.AppleSpeaker(self._apple)
         self.require(["reply"])
         return self._part("reply", self._load_speaker, on_model)
+
+    def close(self) -> None:
+        """End the voice program of the Mac, if one runs."""
+        if self._apple is not None:
+            self._apple.close()
 
     def hear(self, seconds: float) -> str:
         """Wait up to ``seconds`` for the user to say something and return the whole sentence."""
