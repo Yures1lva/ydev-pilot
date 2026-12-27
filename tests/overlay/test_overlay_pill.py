@@ -34,6 +34,7 @@ def pill(qapp) -> Pill:
     theme.set_reduced_motion(True)
     widget = Pill(palette=theme.Palette.for_mode("dark"))
     widget.place(FakeScreen())
+    widget._room = lambda _point: FakeScreen().availableGeometry()
     widget.show()
     yield widget
     widget.hide()
@@ -356,6 +357,7 @@ def test_every_state_paints_the_bar_at_the_same_place(
     theme.set_reduced_motion(not motion)
     widget = Pill()
     widget.place(screen)
+    widget._room = lambda _point: screen.availableGeometry()
     widget.show()
     QTest.qWait(20)
     watch = Watch(widget)
@@ -717,7 +719,7 @@ def test_the_orb_can_be_dragged_after_the_bar_folds(pill: Pill) -> None:
     pill.collapse_to_orb()
     QTest.qWait(20)
     assert pill._orb.isVisibleTo(pill)
-    start = pill.pos()
+    start = pill._orb.mapToGlobal(QPoint(0, 0))
     local = QPointF(pill._orb.mapTo(pill, pill._orb.rect().center()))
     global_start = QPointF(pill.mapToGlobal(local.toPoint()))
     press = QMouseEvent(
@@ -751,7 +753,109 @@ def test_the_orb_can_be_dragged_after_the_bar_folds(pill: Pill) -> None:
         )
     )
 
-    assert pill.pos() == start + QPoint(30, -20)
+    moved = pill._orb.mapToGlobal(QPoint(0, 0)) - (start + QPoint(30, -20))
+    assert moved.x() == 0
+    assert abs(moved.y()) <= pill._bar.height() - pill._orb.height()
+
+
+@pytest.mark.parametrize("corner", [(0, 0), (1360, 0), (0, 780), (1360, 780), (1420, 850)])
+def test_the_bar_opens_whole_from_an_icon_in_a_corner(pill: Pill, corner) -> None:
+    room = FakeScreen().availableGeometry()
+    pill.collapse_to_orb()
+    pill.move(QPoint(*corner) - pill._orb.pos())
+    pill._settle()
+    orb = pill._orb.geometry().translated(pill.pos())
+    assert room.contains(orb)
+    assert orb.x() == min(corner[0], 1360)
+    assert abs(orb.y() - min(corner[1], 780)) <= 4
+
+    pill.listen()
+    pill.set_transcript("calcule quinze mais vinte na calculadora " * 6, final=False)
+    assert room.contains(pill._caption.geometry().translated(pill.pos()))
+    assert not pill._caption.geometry().intersects(pill._orb.geometry().adjusted(12, 0, -12, 0))
+
+    pill.expand_from_orb(focus=True)
+    pill.begin_response("r1", "answer")
+    pill.append_response_text("Pronto. " * 60)
+    for part in (pill._bar, pill.reply):
+        assert part.isVisible()
+        assert room.contains(part.geometry().translated(pill.pos()))
+
+    pill.minimize()
+    assert pill._orb.geometry().translated(pill.pos()).x() == orb.x()
+
+
+def test_a_spoken_request_shows_only_the_icon_and_the_text(pill: Pill) -> None:
+    pill.listen()
+    assert pill.is_brief and pill.is_collapsed
+    assert pill._caption.text
+    pill.set_transcript("what is", final=False)
+    assert pill._caption.text == "what is"
+    pill.set_transcript("what is on my screen?", final=True)
+    pill.begin_response("r1", "answer")
+    assert pill._caption.text == "what is on my screen?"
+    pill.set_session_state(
+        listening=False, speaking=False, acting=True, mic_muted=False, reply_voice=True
+    )
+    stopped: list[bool] = []
+    pill.stop_requested.connect(lambda: stopped.append(True))
+    assert pill._caption.stop.isVisible()
+    pill._caption.stop.click()
+    assert stopped == [True]
+    pill.set_actions([{"id": "c1", "kind": "click", "label": "Click Send"}])
+    pill.append_response_text("A draft.")
+    assert pill._caption.text == "A draft."
+    assert not pill._bar.isVisible() and not pill.reply.isVisible()
+    assert pill.in_use
+
+    pill.finish_response("completed")
+    pill.reply.retention_timer.timeout.emit()
+    assert not pill.is_brief and not pill._caption.isVisible()
+    assert pill._orb.isVisible()
+
+
+def test_a_click_opens_the_bar_with_the_running_answer(pill: Pill) -> None:
+    pill.listen()
+    pill.set_transcript("what is on my screen?", final=True)
+    pill.begin_response("r1", "answer")
+    pill.append_response_text("A draft.")
+    pill.expand_from_orb(focus=True)
+    assert pill._bar.isVisible() and pill.reply.isVisible()
+    assert not pill._caption.isVisible()
+
+
+def test_words_that_start_no_task_leave_the_screen(pill: Pill) -> None:
+    pill.listen()
+    pill.set_transcript("stop", final=True)
+    assert pill.reply.retention_timer.isActive()
+
+
+def test_typed_text_keeps_the_bar_open_while_somebody_speaks(pill: Pill) -> None:
+    pill._field.setText("half a request")
+    pill.listen()
+    assert not pill.is_brief and pill._bar.isVisible()
+
+
+def test_minimize_folds_the_bar_and_a_running_task_keeps_it_small(pill: Pill) -> None:
+    pill._minimize.click()
+    assert pill.is_collapsed and not pill.is_brief
+
+    pill.expand_from_orb(focus=True)
+    pill.set_transcript("click Send", final=True)
+    pill.begin_response("r1", "act")
+    pill._minimize.click()
+    pill.set_actions([{"id": "c1", "kind": "click", "label": "Click Send"}])
+    assert pill.is_brief and pill.is_collapsed
+    assert pill._caption.text == "click Send"
+
+
+def test_a_pause_shows_beside_the_icon(pill: Pill) -> None:
+    pill.listen()
+    pill.set_takeover(True)
+    assert pill._caption.text == pill.takeover_pill.text
+    assert not pill.takeover_pill.isVisible()
+    pill.expand_from_orb(focus=True)
+    assert pill.takeover_pill.isVisible()
 
 
 def test_the_places_of_the_bar_leave_out_its_empty_part(pill: Pill, pump) -> None:

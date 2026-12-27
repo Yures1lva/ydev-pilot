@@ -839,7 +839,7 @@ def test_arabic_startup_applies_rtl_to_every_overlay_surface(
     app.close()
 
 
-def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> None:
+def test_idle_session_collapses_and_speech_shows_only_the_caption(qapp, backdrop, pump) -> None:
     app, session = make_app(backdrop)
     app._idle_timer.setInterval(10)
 
@@ -855,8 +855,9 @@ def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> Non
     assert app.pill.is_collapsed is True
 
     session.emit("input_audio.speech_started", item_id="i1")
-    wait_for(lambda: not app.pill.is_collapsed, pump, "bar did not expand for the speech")
-    assert app.pill.is_collapsed is False
+    session.emit("transcript.partial", item_id="i1", text="open the")
+    wait_for(lambda: app.pill._caption.text == "open the", pump, "the caption did not follow")
+    assert app.pill.is_collapsed is True
     app.close()
 
 

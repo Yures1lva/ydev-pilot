@@ -3,6 +3,7 @@
 import pytest
 
 from test_only_window import Remote, ask, nothing_leaked, start  # noqa: F401, I001
+from ydev_pilot.agent.targets import same_name
 from ydev_pilot.questions import localized
 
 
@@ -49,3 +50,18 @@ def test_the_cards_are_in_portuguese() -> None:
     assert localized("Let Claude use this computer until Ydev Pilot closes?", "pt-BR") == (
         "Deixar Claude usar este computador até fechar o Ydev Pilot?"
     )
+
+
+@pytest.mark.parametrize(
+    ("sign", "name"),
+    [("+", "Adicionar"), ("-", "Subtrair"), ("×", "Multiplicar"), ("*", "Multiplicar"),
+     ("÷", "Dividir"), ("/", "Dividir"), ("=", "Igual a"), ("%", "Por cento"),
+     ("C", "Limpar"), ("AC", "Limpar Tudo")],
+)  # fmt: skip
+def test_the_signs_find_the_buttons_of_the_portuguese_calculator(sign: str, name: str) -> None:
+    assert same_name(sign, name)
+
+
+def test_c_is_not_ac() -> None:
+    assert not same_name("C", "Limpar Tudo")
+    assert not same_name("AC", "Limpar")

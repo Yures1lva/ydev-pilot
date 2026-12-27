@@ -13,13 +13,19 @@ def calculator() -> Pane:
 
     def press(key: str) -> None:
         if key == "C":
-            shown.value = "0"
+            # The first press removes only the last number: "15+20" becomes "15+".
+            kept = (shown.value or "").rpartition("+")
+            shown.value = (
+                "0"
+                if clear[0].name == "Limpar tudo" or not kept[2]
+                else (f"{kept[0]}{kept[1]}" or "0")
+            )
         elif key == "=":
-            left, _, right = (shown.value or "0").partition("+")
-            shown.value = str(int(left) + int(right or 0))
+            shown.value = str(sum(int(part or 0) for part in (shown.value or "0").split("+")))
         else:
             shown.value = key if shown.value == "0" else f"{shown.value}{key}"
-        clear[0].name = "Limpar tudo" if shown.value == "0" else "Limpar"
+        cleared = key == "C" or shown.value == "0"
+        clear[0].name = "Limpar tudo" if cleared else "Limpar"
 
     for row, keys in enumerate(_ROWS):
         for column, key in enumerate(keys):

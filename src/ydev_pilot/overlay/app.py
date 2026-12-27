@@ -936,7 +936,10 @@ class OverlayApp(QObject):
             label = self.tray.set_show_shortcut(str(data.get("text_box", "")))
             self.pill._orb.setToolTip(label)
         elif event_type == "input_audio.speech_started":
-            self._wake()
+            self._idle_timer.stop()
+            self.pill.listen()
+            if not self.pill.isVisible():
+                self.pill.show_pill()
             self.pill.set_state("listening")
         elif event_type == "input_audio.speech_stopped":
             self._schedule_idle()

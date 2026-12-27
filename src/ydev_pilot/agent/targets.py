@@ -193,8 +193,18 @@ _SIGN_NAMES = {
     "vezes": "times",
     "dividir": "divide",
     "igual": "equals",
+    "igual a": "equals",
+    "e igual a": "equals",
+    "soma": "plus",
+    "subtrai": "minus",
+    "multiplica": "times",
     "resultado": "equals",
     "por cento": "percent",
+    "c": "clear",
+    "limpar": "clear",
+    "ac": "all clear",
+    "clear all": "all clear",
+    "limpar tudo": "all clear",
     "porcentagem": "percent",
 }
 _ORDINALS = {
