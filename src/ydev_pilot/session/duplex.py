@@ -121,6 +121,8 @@ class _Request:
     route: str = ""
     response: str = ""
     unspoken: str = ""
+    #: Every sentence that the agent already told the user for this request.
+    told: set[str] = field(default_factory=set)
     reply: _Reply | None = None
     done: bool = False
     cancelled: threading.Event = field(default_factory=threading.Event)
@@ -748,9 +750,10 @@ class DuplexSession:
         elif kind == "pointer":
             self._publish("pointer.show", **data)
         elif kind == "say":
-            self._show(request, f"{data['text']}\n")
-            self._say(request, data["text"])
-            self._end_reply(request)
+            if text := _news(request, str(data["text"])):
+                self._show(request, f"{text}\n")
+                self._say(request, text)
+                self._end_reply(request)
         elif kind == "takeover":
             self._set_takeover(bool(data.get("active", False)))
 
@@ -766,10 +769,13 @@ class DuplexSession:
         ok, code = result.get("ok"), result.get("code")
         summary = str(result.get("summary") or "Done")
         details = []
-        if not ok:
+        if ok:
+            summary = _news(request, summary)
+        else:
             details = [result.get("reason"), "" if code == "needs_user" else result.get("fix")]
-        self._show(request, " ".join([summary, *(str(detail) for detail in details if detail)]))
-        self._say(request, summary)
+        if summary:
+            self._show(request, " ".join([summary, *(str(detail) for detail in details if detail)]))
+            self._say(request, summary)
         if ok:
             status = "completed"
         elif code == "needs_user":
@@ -956,6 +962,22 @@ class DuplexSession:
         self._speaking = None
         self._silent_since = time.monotonic()
         self._publish_state()
+
+
+def _news(request: _Request, text: str) -> str:
+    """The text without the sentences that the user already got for this request.
+
+    A model can tell the result, tell it again and then repeat it as the summary.
+    """
+    fresh, repeated = [], False
+    for sentence in _SENTENCE_END.split(text.strip()):
+        plain = " ".join(sentence.casefold().split()).rstrip(".!…")
+        if plain in request.told:
+            repeated = True
+        elif sentence.strip():
+            request.told.add(plain)
+            fresh.append(sentence.strip())
+    return " ".join(fresh) if repeated else text
 
 
 def _explain(error: Exception) -> str:

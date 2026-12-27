@@ -834,7 +834,7 @@ class AgentLoop:
                 self.bus.emit("say", text=str(args["text"]))
                 if self.tts is not None:
                     self.tts.speak(str(args["text"]))
-            return f"say: {args['text']}"
+            return f"say: {args['text']} (the user got this, do not say it again)"
 
         if name == "ask_user":
             question = str(args["question"])

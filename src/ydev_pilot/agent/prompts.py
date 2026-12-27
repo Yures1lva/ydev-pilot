@@ -8,7 +8,8 @@ spoken messages short, and call done or fail promptly. Start clean: when an earl
 calculation that the goal does not mention is still there, clear all of it first and look again,
 because a clear key such as C can remove only the last part. Before done, check in the latest
 screenshot that the result is right. Leave it on the screen, never clear it, and put the result that
-you see in the summary, in the language of the goal. If tools are unavailable, answer with one
+you see in the summary, in the language of the goal. The summary of done is told to the user by
+itself, so never use say for the result. If tools are unavailable, answer with one
 JSON object: {"action":"tool_name","arguments":{...}}."""
 
 SHOW_PROMPT = (

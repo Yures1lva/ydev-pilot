@@ -1025,6 +1025,40 @@ def test_what_the_agent_says_on_the_way_is_spoken_before_the_result() -> None:
         assert log.replies() == ["One moment.\nClicked Compose"]
 
 
+def test_a_result_that_the_agent_repeats_is_told_once() -> None:
+    result = "Quinze mais vinte e cinco é igual a quarenta."
+
+    class Repeating(FakeBackend):
+        def run(self, text: str, route: str, turns: Any, emit: Any, *rest: Any) -> dict[str, Any]:
+            emit("say", {"text": f"{result} Prontinho, calculei para você."})
+            emit("say", {"text": f"{result} Prontinho, calculei para você."})
+            return {"ok": True, "summary": result}
+
+    voice = FakeVoice()
+    with live(Repeating(route="act"), voice) as (session, log, _):
+        assert ready(log)
+        for count in (1, 2):  # the same request again gets its answer again
+            session.submit_text("Calcula 15 + 25 na calculadora")
+            assert wait_for(lambda count=count: log.statuses() == ["completed"] * count)
+            told = f"{result} Prontinho, calculei para você."
+            spoken = [told] * count
+            assert wait_for(lambda spoken=spoken: voice.speaker_made.texts == spoken)
+            assert log.replies() == [told] * count
+
+
+def test_a_new_result_after_a_message_is_still_told() -> None:
+    class Talking(FakeBackend):
+        def run(self, text: str, route: str, turns: Any, emit: Any, *rest: Any) -> dict[str, Any]:
+            emit("say", {"text": "Calculando 15 + 40."})
+            return {"ok": True, "summary": "40"}
+
+    voice = FakeVoice()
+    with live(Talking(route="act"), voice) as (session, log, _):
+        assert ready(log)
+        session.submit_text("Calcule")
+        assert wait_for(lambda: voice.speaker_made.texts == ["Calculando 15 + 40.", "40"])
+
+
 def test_stop_closes_the_microphone_and_ends_quickly() -> None:
     backend = FakeBackend(route="act")
     backend.block.clear()
