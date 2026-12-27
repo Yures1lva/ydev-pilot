@@ -1,15 +1,17 @@
 # Ydev Pilot
 
-Assistente que usa o computador por você, mostrando o que vai fazer e pedindo permissão antes de cada ação.
+Assistente que usa o computador por você, por texto ou por voz, mostrando na tela tudo o que faz.
 
 > Em desenvolvimento, ainda não publicado. **Não instale por `uvx`, `pip` ou `npx`:** não existe pacote nosso com esse nome.
 
 ## Como funciona
 
 - Aponta na tela onde vai agir.
-- Pergunta antes de clicar, digitar, teclar, rolar, arrastar ou abrir algo.
-- Um "sim" vale para um comando só. Sem resposta, é "não".
-- Uma trava final bloqueia qualquer ação sem aprovação.
+- Faz sozinho as ações comuns e pergunta antes das arriscadas: enviar, apagar, pagar, instalar, usar o terminal, senhas.
+- Sem resposta, é "não". Com `approve_all = true`, pergunta antes de toda ação.
+- Por voz no Mac, segure Control + Option + Espaço. Aparecem só o ícone e o que você fala.
+- Pode usar o Gemini, com a chave guardada nas Chaves do macOS. Nesse caso, a imagem da janela que você permitir vai para o Google.
+- Tem uma ponte MCP para o Claude Desktop e o ChatGPT, ainda não testada nos aplicativos de verdade.
 
 Detalhes em [docs/safety.md](docs/safety.md) e [docs/configuration.md](docs/configuration.md).
 

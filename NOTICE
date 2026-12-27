@@ -10,8 +10,13 @@ Eschatia Labs.
 
 Changes made to the original:
 - Renamed the program, package, command and data folders to Ydev Pilot.
-- Added approve_all, on by default: every action needs a yes, and a last lock
-  blocks any action without one (safety/consent.py).
+- Added approve_all, off by default: with it every action needs a yes, and a
+  last lock blocks any action without one (safety/consent.py).
+- Added Gemini as a hosted model, limited to the one window the person allows.
+- Added voice control with the speech recognition of macOS, and a bridge that
+  lets Claude Desktop and ChatGPT reach the running program over MCP.
+- New icon, question card, arrows, timeline and a small view for voice.
 - Fixed searches that could repeat their two questions without end.
-- Removed the workflows that published the original project.
+- Removed the workflows and owner files that published and maintained the
+  original project. The checks on GitHub start by hand only.
 - Replaced the README.

@@ -1,9 +1,8 @@
 name: ci
 
+# By hand only: six systems at once use up the free minutes of a private repository.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 env:
   QT_QPA_PLATFORM: offscreen
@@ -57,7 +56,7 @@ jobs:
       - name: Test
         run: uv run pytest -q
       - name: Run duplex benchmark with fake components
-        run: uv run localdive benchmark duplex --warmup 1 --runs 2 --output duplex-ci.json
+        run: uv run ydev-pilot benchmark duplex --warmup 1 --runs 2 --output duplex-ci.json
       # GitHub has few arm64 Mac runners, so the macOS desktop tests share this job.
       - name: Run desktop integration tests
         if: matrix.os == 'macos-latest'
