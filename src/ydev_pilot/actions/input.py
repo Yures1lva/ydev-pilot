@@ -15,7 +15,9 @@ if TYPE_CHECKING:
     from ydev_pilot.actions.x11 import X11Keyboard
 
 #: Pauses in seconds. Some apps miss a press that is over at once.
-_HOLD_S, _SCROLL_S, _DRAG_S = 0.03, 0.015, 0.3
+_HOLD_S, _SCROLL_S, _DRAG_S = 0.03, 0.015, 0.5
+#: Video editors pick a clip up, and see the track under it, only after a moment.
+_PICK_S, _DROP_S, _PULL = 0.12, 0.3, 10
 #: Characters between two pauses. Without any, a stop would come after a long queue of them.
 #: A pause that is too short can lose what follows: 10 ms after every tenth character cut long
 #: texts off in Notepad on Windows 11, while 80 ms kept all of them whole.
@@ -348,11 +350,21 @@ class PynputActuator:
         self.move(*start)
         self._check()
         with self._holding(self.backend.mouse_down, self.backend.mouse_up, "left"):
-            self._sleep(_HOLD_S)
+            self._sleep(_PICK_S)
+            # A short pull first: some apps need a moment to pick the thing up, and would
+            # otherwise start after the pointer has already arrived.
+            far = max(abs(end[0] - start[0]), abs(end[1] - start[1]))
+            if far > 2 * _PULL:
+                pulled = [a + round((b - a) * _PULL / far) for a, b in zip(start, end, strict=True)]
+                self._move(pulled[0], pulled[1], _PICK_S, self._check_while_pressed)
+                self._sleep(_PICK_S)
             self._move(*end, _DRAG_S, self._check_while_pressed)
-            # Some apps only see the place to drop on when the pointer rests there.
-            self._sleep(_HOLD_S)
-            self._check_while_pressed()
+            # And some only see the place to drop on while the pointer moves a little over it.
+            for aside in (1, 0, 1, 0):
+                self._sleep(_DROP_S / 4)
+                self._check_while_pressed()
+                self._send(self.backend.move_to, end[0] + aside, end[1])
+            self.pointer = end
 
     def type_text(self, text: str) -> None:
         lines = text.replace("\r\n", "\n").replace("\r", "\n")

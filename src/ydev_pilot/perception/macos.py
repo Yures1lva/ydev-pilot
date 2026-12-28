@@ -18,7 +18,7 @@ import objc
 import Quartz
 from AppKit import NSRunningApplication
 
-from ydev_pilot.perception.windows import DesktopWindows, Window
+from ydev_pilot.perception.windows import DesktopWindows, Window, only_floats
 
 _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
 _services = ctypes.CDLL(
@@ -45,6 +45,9 @@ class MacWindows(DesktopWindows):
         front = next(
             (int(entry["kCGWindowOwnerPID"]) for entry in listed if not entry["kCGWindowLayer"]), 0
         )
+        sizes: dict[int, list[tuple[int, int]]] = {}
+        for entry in listed:
+            sizes.setdefault(int(entry["kCGWindowOwnerPID"]), []).append(_size(entry))
         found = []
         for entry in listed:
             layer, pid = int(entry["kCGWindowLayer"]), int(entry["kCGWindowOwnerPID"])
@@ -53,7 +56,8 @@ class MacWindows(DesktopWindows):
             if not entry.get("kCGWindowAlpha", 1):
                 continue
             bounds = entry["kCGWindowBounds"]
-            focused = pid == front and layer in _LAYERS
+            floats = only_floats(_size(entry), sizes[pid])
+            focused = pid == front and layer in _LAYERS and not floats
             if focused:
                 front = 0
             window = Window(
@@ -64,10 +68,14 @@ class MacWindows(DesktopWindows):
                 box=tuple(round(bounds[side]) for side in ("X", "Y", "Width", "Height")),
                 focused=focused,
             )
-            found.append((window, layer > 0))
+            found.append((window, layer > 0 or floats))
         return found
 
     def activate(self, window: Window) -> bool:
+        if window.pid == os.getpid():
+            # The agent runs on a thread of its own, and macOS ends a program that raises its
+            # own window from there.
+            return window.focused
         application, element = self._element(window)
         if element is not None:
             ax.AXUIElementPerformAction(element, "AXRaise")
@@ -137,6 +145,11 @@ class MacWindows(DesktopWindows):
         bundle = os.environ.get("__CFBundleIdentifier", "")  # noqa: SIM112
         running = NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle) or []
         return [int(app.processIdentifier()) for app in running] if bundle else []
+
+
+def _size(entry: Any) -> tuple[int, int]:
+    bounds = entry["kCGWindowBounds"]
+    return round(bounds["Width"]), round(bounds["Height"])
 
 
 def attribute(element: Any, name: str) -> Any:

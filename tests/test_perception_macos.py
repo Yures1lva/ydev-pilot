@@ -1,5 +1,6 @@
 """macOS window reading must not take keyboard focus from the target app."""
 
+import os
 import sys
 
 import pytest
@@ -60,3 +61,34 @@ def test_zero_size_windows_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert [(window.id, window.focused) for window, _ in found] == [(4, True), (6, False)]
     assert all(window.box[2] > 0 and window.box[3] > 0 for window, _ in found)
+
+
+@pytest.mark.parametrize(("size", "front"), [((183, 88), 2), ((260, 170), 1)])
+def test_a_floating_button_is_not_in_front_but_an_alert_is(
+    monkeypatch: pytest.MonkeyPatch, size: tuple[int, int], front: int
+) -> None:
+    entries = [
+        {
+            "kCGWindowNumber": number,
+            "kCGWindowLayer": 0,
+            "kCGWindowOwnerPID": 10,
+            "kCGWindowBounds": {"X": 0, "Y": 0, "Width": wide, "Height": high},
+            "kCGWindowOwnerName": "Editor",
+        }
+        for number, (wide, high) in enumerate((size, (1470, 833)), 1)
+    ]
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", lambda *args: entries)
+
+    source = macos.MacWindows()
+
+    assert [window.id for window, _ in source.read() if window.focused] == [front]
+    assert source.target().id == front
+
+
+def test_it_never_raises_its_own_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    def raised(*args: object) -> None:
+        raise AssertionError("macOS ends the program for this")
+
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", raised)
+
+    assert not macos.MacWindows().activate(macos.Window(1, pid=os.getpid()))

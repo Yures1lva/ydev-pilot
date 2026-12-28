@@ -10,23 +10,25 @@ from __future__ import annotations
 import inspect
 import threading
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from ydev_pilot import __version__
+from ydev_pilot.perception.windows import only_floats
 
 if TYPE_CHECKING:
     from ydev_pilot.agent.executor import Executor, StepResult
     from ydev_pilot.api import Runtime
     from ydev_pilot.perception.only_window import ChosenWindow
+    from ydev_pilot.perception.windows import Window
     from ydev_pilot.session.duplex import DuplexSession
 
 Send = Callable[[dict[str, Any]], None]
 _NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "openai": "ChatGPT", "codex": "ChatGPT"}
 _PICTURE = 1280
 #: What one list of steps may hold. Nothing in it needs a new picture first.
-_IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll")
+_IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll", "drag")
 _MOST_STEPS = 40
 
 
@@ -65,7 +67,7 @@ class Outside:
         work = {
             "look": self._look, "open": self._open, "click": self._click, "type_text": self._type,
             "press_keys": self._press, "scroll": self._scroll, "point": self._point,
-            "do_steps": self._do_steps,
+            "do_steps": self._do_steps, "drag": self._drag,
         }.get(tool)  # fmt: skip
         if tool == "status":
             return {"ok": True, "version": __version__, "busy": self._session.busy}
@@ -123,6 +125,8 @@ class Outside:
             raise CommandFailed(
                 "There is no window to work in.", "not_found", fix="Open a program with open first."
             )
+        if program or chosen is None:
+            window = _main_window(window, source.windows())
         if chosen is not None and chosen.id == window.id:
             return chosen
         api._let_see(self._runtime, source, window, viewer)
@@ -191,15 +195,49 @@ class Outside:
     ) -> dict[str, Any]:
         if target:
             return self._act(viewer, lambda executor: executor.click_on(target, button, double))
-        chosen, picture = self._window(viewer), self._pictures.get(viewer)
         if x is None or y is None:
             return _error("Name a target, or give x and y.", "invalid")
-        if picture is None or not (0 <= x < picture[0] and 0 <= y < picture[1]):
+        places = self._places(viewer, (x, y))
+        if places is None:
             return _error("x and y are pixels of the last picture from look.", "invalid", "Look.")
+        return self._act(viewer, lambda executor: executor.click_at(*places[0], button, double))
+
+    def _places(self, viewer: str, *points: tuple[int, int]) -> list[tuple[int, int]] | None:
+        """Where these pixels of the last picture are on the screen, None for one outside it."""
+        chosen, picture = self._window(viewer), self._pictures.get(viewer)
+        if picture is None or not all(
+            0 <= x < picture[0] and 0 <= y < picture[1] for x, y in points
+        ):
+            return None
         chosen.bring_forward()
         left, top, width, height = chosen.chosen().box
-        place = (left + round(x * width / picture[0]), top + round(y * height / picture[1]))
-        return self._act(viewer, lambda executor: executor.click_at(*place, button, double))
+        return [
+            (left + round(x * width / picture[0]), top + round(y * height / picture[1]))
+            for x, y in points
+        ]
+
+    def _drag(
+        self,
+        viewer: str,
+        target: str = "",
+        to: str = "",
+        x: int | None = None,
+        y: int | None = None,
+        to_x: int | None = None,
+        to_y: int | None = None,
+    ) -> dict[str, Any]:
+        from ydev_pilot.agent.commands import Command
+
+        points = (x, y, to_x, to_y)
+        if target and to and points == (None,) * 4:
+            command = Command("drag", target, to=to)
+            return self._act(viewer, lambda executor: executor.run(command))
+        if target or to or x is None or y is None or to_x is None or to_y is None:
+            return _error("Give target and to, or all of x, y, to_x and to_y.", "invalid")
+        places = self._places(viewer, (x, y), (to_x, to_y))
+        if places is None:
+            return _error("The pixels are not in the last picture from look.", "invalid", "Look.")
+        return self._act(viewer, lambda executor: executor.drag_between(*places))
 
     def _type(
         self, viewer: str, text: str, target: str = "", enter: bool = False
@@ -270,7 +308,7 @@ class Outside:
     def _step(self, name: str) -> Callable[..., dict[str, Any]]:
         steps: dict[str, Callable[..., dict[str, Any]]] = {
             "open": self._open, "click": self._click, "type_text": self._type,
-            "press_keys": self._press, "scroll": self._scroll,
+            "press_keys": self._press, "scroll": self._scroll, "drag": self._drag,
         }  # fmt: skip
         return steps[name]
 
@@ -285,7 +323,9 @@ class Outside:
             given = {key: value for key, value in step.items() if key != "do"}
             if name == "click" and not given.get("target"):
                 return f"Step {number} needs the name of the control as target."
-            if "x" in given or "y" in given:
+            if name == "drag" and not (given.get("target") and given.get("to")):
+                return f"Step {number} needs the names of two controls as target and to."
+            if {"x", "y", "to_x", "to_y"} & given.keys():
                 return f"Step {number} cannot use x and y. The picture is old by then."
             try:
                 inspect.signature(self._step(name)).bind("", **given)
@@ -304,6 +344,14 @@ class Outside:
             return {}
 
 
+def _main_window(window: Window, windows: Iterable[Window]) -> Window:
+    """The large window of the same program when this one is only a tip or a floating button."""
+    same = [one for one in windows if one.pid == window.pid and one.app == window.app]
+    if not only_floats(window.box[2:], [one.box[2:] for one in same]):
+        return window
+    return max(same, key=lambda one: one.box[2] * one.box[3])
+
+
 def _control(element: Any) -> dict[str, Any]:
     # No value: a text field can hold what the person typed.
     return {"role": element.role, "name": element.name, "enabled": element.enabled}
@@ -311,10 +359,14 @@ def _control(element: Any) -> dict[str, Any]:
 
 def _label(tool: str, arguments: dict[str, Any]) -> str:
     """What the bar shows. Typed text stays out of it."""
-    named = {"look": "program", "open": "what", "click": "target", "point": "target"}  # fmt: skip
+    named = {
+        "look": "program", "open": "what", "click": "target", "point": "target",
+        "drag": "target",
+    }  # fmt: skip
     words = {
         "look": "olhar", "open": "abrir", "click": "clicar", "type_text": "escrever",
         "press_keys": "apertar teclas", "scroll": "rolar", "point": "mostrar",
+        "drag": "arrastar",
     }  # fmt: skip
     if tool == "do_steps":
         steps = arguments.get("steps")

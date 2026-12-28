@@ -247,6 +247,8 @@ class Executor:
         """Click a place that the caller chose, in whatever window is there."""
 
         def click() -> StepResult:
+            front = self.windows.target()
+            self._clear_ends([front.box] if front is not None else [], (x, y))
             scene = self.finder.look_at((x, y))
             element = control_at((x, y), scene.elements)
             name = element.name if element and element.name else f"{x},{y}"
@@ -261,6 +263,13 @@ class Executor:
         def drag() -> StepResult:
             scene = self._look()
             window = scene.window
+            covered = (
+                min(start[0], end[0]) - 8,
+                min(start[1], end[1]) - 8,
+                abs(end[0] - start[0]) + 16,
+                abs(end[1] - start[1]) + 16,
+            )
+            self._clear_ends([scene.box or covered, covered], start, end)
             if window is None or any(
                 (top := self.finder.window_at(point)) is None or top.id != window.id
                 for point in (start, end)
@@ -296,12 +305,6 @@ class Executor:
             self.hands.move(*start)
             self.clear_ring()
             before = self.finder.settle(scene)
-            covered = (
-                min(start[0], end[0]) - 8,
-                min(start[1], end[1]) - 8,
-                abs(end[0] - start[0]) + 16,
-                abs(end[1] - start[1]) + 16,
-            )
             self.hands.drag(start, end)
             shot = wait_until_still(
                 self.finder.capture, check=self._unless_stopped, box=covered
@@ -314,7 +317,7 @@ class Executor:
             self.finder.record_change(before, after)
             return StepResult(
                 True,
-                "Dragged between the two points.",
+                "Dragged between the two points. Look again to see where it landed.",
                 changed=True,
                 how="system",
                 point=point,
@@ -404,9 +407,22 @@ class Executor:
         if top is None or not top.own:
             return False
         control = _control_box(scene, spot.place) or (*spot.place, 1, 1)
-        step_aside(scene.box or control, control)
+        # An app without names is one large control, so the place itself comes last.
+        step_aside(scene.box or control, control, (*spot.place, 1, 1))
         top = self.finder.window_at(spot.place)
         return top is None or not top.own
+
+    def _clear_ends(
+        self, areas: list[tuple[int, int, int, int]], *ends: tuple[int, int]
+    ) -> None:
+        """Have the bar of Ydev Pilot step aside when it lies on a place that the caller chose."""
+        step_aside = getattr(self.overlay, "step_aside", None)
+        if step_aside is None:
+            return
+        for end in ends:
+            top = self.finder.window_at(end)
+            if top is not None and top.own:
+                step_aside(*areas, (*end, 1, 1))
 
     def _show(self, spot: Spot, label: str, *, glide: bool = True) -> Point:
         point = Point(*spot.place, box=spot.element.box if spot.element else None, note=label)
@@ -1419,6 +1435,7 @@ class Executor:
     def _do_drag(self, command: Command) -> StepResult:
         scene, start = self.finder.find(command.target, self._look())
         scene, end = self.finder.find(command.to, scene)
+        self._clear_the_way(scene, start)
         self._permit("press", scene, f"Drag {start.name} to {end.name}", end)
         point = self._show(end, "Drag here")
         if self.policy.dry_run:

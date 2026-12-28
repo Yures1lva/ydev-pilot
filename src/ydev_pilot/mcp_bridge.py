@@ -76,12 +76,13 @@ class Step(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    do: Literal["open", "click", "type_text", "press_keys", "scroll"]
+    do: Literal["open", "click", "type_text", "press_keys", "scroll", "drag"]
     what: Annotated[str | None, Field(description="open: program or web address.")] = None
     target: Annotated[
         str | None,
-        Field(description="click: name of the control. type_text, scroll: optional field."),
+        Field(description="click, drag: name of the control. type_text, scroll: optional field."),
     ] = None
+    to: Annotated[str | None, Field(description="drag: name of the control to drop on.")] = None
     button: Annotated[Literal["left", "right", "middle"] | None, Field(description="click")] = None
     double: Annotated[bool | None, Field(description="click")] = None
     text: Annotated[str | None, Field(description="type_text: the text.", max_length=20000)] = None
@@ -287,6 +288,30 @@ def create_bridge(client: str = "", bridge: Bridge | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         """Scroll in the window."""
         return await hand_over(ctx, "scroll", direction=direction, amount=amount, target=target)
+
+    @server.tool(annotations=_ACT)
+    async def drag(
+        ctx: Context,
+        target: Annotated[str | None, Field(description="Name of the control to drag.")] = None,
+        to: Annotated[str | None, Field(description="Name of the control to drop on.")] = None,
+        x: Annotated[
+            int | None, Field(description="Without names: start, pixel in the last picture.")
+        ] = None,
+        y: Annotated[
+            int | None, Field(description="Without names: start, pixel in the last picture.")
+        ] = None,
+        to_x: Annotated[
+            int | None, Field(description="Without names: end, pixel in the last picture.")
+        ] = None,
+        to_y: Annotated[
+            int | None, Field(description="Without names: end, pixel in the last picture.")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Drag something in the window: a file, a slider, or a clip or its edge in a timeline.
+
+        Give both names, or all four pixels from the last picture of look. Look again afterwards.
+        """
+        return await hand_over(ctx, "drag", target=target, to=to, x=x, y=y, to_x=to_x, to_y=to_y)
 
     @server.tool(annotations=_SHOW)
     async def point(

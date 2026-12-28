@@ -2030,6 +2030,60 @@ def test_the_bar_steps_aside_before_the_question_and_the_click(bench: Any) -> No
     assert result.ok, result
     assert len(moved) == 1
     assert moved[0][0] == pane.box
+    assert moved[0][-1][2:] == (1, 1)
+
+
+def test_the_bar_steps_aside_for_the_end_of_a_drag(bench: Any) -> None:
+    pane = Pane(1, "Canvas")
+    pane.controls.append(Control("button", "Shape", (40, 100, 80, 40), lambda: None))
+    pane.controls.append(Control("button", "Destination", (240, 100, 80, 40)))
+    desk = bench(pane)
+    executor = desk.executor()
+    bar = Pane(9, "", (300, 140, 60, 40), own=True)
+    desk.desktop.panes.insert(0, bar)
+    desk.desktop.raise_ = lambda pane: None
+    moved: list[Any] = []
+
+    def step_aside(*areas: Any) -> None:
+        moved.append(areas)
+        desk.desktop.panes.remove(bar)
+
+    executor.overlay = SimpleNamespace(
+        step_aside=step_aside,
+        clear=lambda: None,
+        show_point=lambda point, label="": None,
+        glide_to=lambda point: None,
+    )
+    result = executor.drag_between((100, 160), (330, 160))
+
+    assert result.ok, result
+    assert moved == [(pane.box, (92, 152, 246, 16), (330, 160, 1, 1))]
+
+
+def test_the_bar_steps_aside_for_a_click_on_a_place(bench: Any) -> None:
+    pane = practice("settings")
+    desk = bench(pane)
+    executor = desk.executor()
+    bar = Pane(9, "", (0, 0, 800, 640), own=True)
+    place = executor.find("Back").place
+    desk.desktop.panes.insert(0, bar)
+    desk.desktop.raise_ = lambda pane: None
+    moved: list[Any] = []
+
+    def step_aside(*areas: Any) -> None:
+        moved.append(areas)
+        desk.desktop.panes.remove(bar)
+
+    executor.overlay = SimpleNamespace(
+        step_aside=step_aside,
+        clear=lambda: None,
+        show_point=lambda point, label="": None,
+        glide_to=lambda point: None,
+    )
+    result = executor.click_at(*place)
+
+    assert result.ok, result
+    assert moved == [(pane.box, (*place, 1, 1))]
 
 
 def test_a_bar_that_cannot_step_aside_is_named(bench: Any) -> None:

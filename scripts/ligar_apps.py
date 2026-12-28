@@ -31,6 +31,7 @@ FERRAMENTAS = {
     "type_text": "Escreve um texto.",
     "press_keys": "Aperta teclas.",
     "scroll": "Rola a janela.",
+    "drag": "Arrasta alguma coisa na janela.",
     "point": "Mostra onde fica alguma coisa.",
     "do_steps": "Faz vários passos seguidos e mostra a janela no fim.",
 }

@@ -14,6 +14,7 @@ import pytest
 import tomllib
 from mcp import Client
 
+from fake_desktop import Control, Pane
 from test_only_window import Remote, start  # noqa: F401, I001
 from ydev_pilot import api, outside
 from ydev_pilot.mcp_bridge import Bridge, create_bridge
@@ -174,7 +175,8 @@ def test_a_risky_step_asks_and_a_no_ends_the_steps(running: Running) -> None:
 @pytest.mark.parametrize(
     "wrong",
     [{"do": "do_task", "goal": "x"}, {"do": "click"}, {"do": "click", "target": "Seven", "x": 1},
-     {"do": "type_text"}, {"do": "scroll", "keys": ["a"]}, "Seven"],
+     {"do": "drag", "target": "Seven"}, {"do": "type_text"}, {"do": "scroll", "keys": ["a"]},
+     "Seven"],
 )  # fmt: skip
 def test_a_wrong_list_does_nothing(running: Running, wrong: Any) -> None:
     calls = outside.Outside(running.runtime, running.session)
@@ -197,6 +199,67 @@ def test_a_place_in_the_picture_is_the_place_in_the_window(running: Running) -> 
     assert result["ok"], result
     assert pane.typed == "7"
     assert use(running, ("click", {"x": 5000, "y": 5}))[0][0]["code"] == "invalid"
+
+
+@pytest.mark.parametrize(("size", "tiny"), [((40, 20), True), ((150, 100), False)])
+def test_a_floating_button_is_not_the_window(
+    running: Running, size: tuple[int, int], tiny: bool
+) -> None:
+    small = Pane(7, "", app="Calculator", box=(60, 50, *size), pid=1)
+    running.desk.panes.insert(0, small)
+    running.desk.active = small
+    look = use(running, ("look", {"program": "Calculator"}))[0][0]
+    assert (look["title"] == "Calculator") is tiny, look
+    assert ("Seven" in [control["name"] for control in look["controls"]]) is tiny
+
+
+def shapes(running: Running) -> tuple[Control, Control]:
+    first = Control("button", "Clip", (10, 200, 40, 20), lambda: None)
+    last = Control("button", "Track", (120, 200, 40, 20))
+    running.desk.pane(1).controls.extend((first, last))
+    return first, last
+
+
+def test_a_drag_goes_by_names_also_as_a_step(running: Running) -> None:
+    clip, track = shapes(running)
+    steps = [{"do": "drag", "target": "Clip", "to": "Track"}]
+    told = use(running, ("look", {"program": "Calculator"}), ("do_steps", {"steps": steps}))[1][0]
+    assert told["ok"], told
+    assert clip.box == track.box and ("drag", "Clip", "Track") in running.desk.events
+
+
+def test_a_drag_goes_by_places_in_the_picture(running: Running) -> None:
+    clip, track = shapes(running)
+    way = {"x": 30, "y": 210, "to_x": 140, "to_y": 210}
+    _, (told, _), (outside_it, _) = use(
+        running,
+        ("look", {"program": "Calculator"}),
+        ("drag", way),
+        ("drag", {**way, "to_x": 5000}),
+    )
+    assert told["ok"], told
+    assert clip.box == track.box and outside_it["code"] == "invalid"
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [{}, {"target": "Clip"}, {"x": 1, "y": 1, "to_x": 2},
+     {"target": "Clip", "to": "Track", "x": 1}],
+)  # fmt: skip
+def test_a_drag_needs_both_ends(running: Running, wrong: dict[str, Any]) -> None:
+    shapes(running)
+    calls = outside.Outside(running.runtime, running.session)
+    assert calls.call("Claude", "drag", wrong)["code"] == "invalid"
+    assert not [event for event in running.desk.events if event[0] == "drag"]
+
+
+def test_a_risky_place_to_drop_on_still_asks(running: Running) -> None:
+    clip, track = shapes(running)
+    track.name = "Delete everything"
+    running.answer = lambda prompt: "Delete" not in prompt
+    way = {"x": 30, "y": 210, "to_x": 140, "to_y": 210}
+    told = use(running, ("look", {"program": "Calculator"}), ("drag", way))[1][0]
+    assert told["code"] == "declined" and clip.box != track.box
 
 
 def test_it_waits_for_nobody_and_never_interrupts_the_person(running: Running) -> None:

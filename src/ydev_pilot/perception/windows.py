@@ -5,13 +5,15 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from functools import cache, cached_property
 from typing import Protocol
 
 OWN_TITLE = "ydev-pilot"
+#: The largest tip or floating button, in square points. The smallest alerts are larger.
+_FLOATS = 20_000
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,15 @@ class NoWindows:
 
     def minimize(self, window: Window) -> bool:
         return False
+
+
+def only_floats(size: tuple[int, int], sizes: Iterable[tuple[int, int]]) -> bool:
+    """Whether a window of this size is only a tip or a floating button of its program.
+
+    sizes are those of the windows of the program. An alert is small too, but not that small.
+    """
+    area = size[0] * size[1]
+    return area < _FLOATS and any(area * 30 < wide * high for wide, high in sizes)
 
 
 def make_windows() -> WindowSource:
