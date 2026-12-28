@@ -221,6 +221,22 @@ def test_session_overlay_reports_the_arrival_of_the_ghost(qapp, backdrop, pump) 
     theme.set_reduced_motion(None)
 
 
+def test_session_overlay_shows_a_click_without_a_wait(qapp, backdrop, pump) -> None:
+    theme.set_reduced_motion(False)
+    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+    overlay = SessionOverlay(pointer, parent=backdrop)
+    layer = pointer.layers[0]
+    layer.glide_to(200, 80, 0)
+
+    worker = threading.Thread(target=overlay.press, daemon=True)
+    worker.start()
+    worker.join(1)
+
+    assert not worker.is_alive()
+    wait_for(lambda: layer._pressing is not None, pump, "the click was not shown")
+    theme.set_reduced_motion(None)
+
+
 def test_session_overlay_glide_jumps_at_once_under_reduced_motion(qapp, backdrop, pump) -> None:
     theme.set_reduced_motion(True)
     pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)

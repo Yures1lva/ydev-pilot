@@ -7,6 +7,7 @@ after the person allowed it. It never gets the whole screen, the microphone or f
 
 from __future__ import annotations
 
+import inspect
 import threading
 import unicodedata
 from collections.abc import Callable
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
 Send = Callable[[dict[str, Any]], None]
 _NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "openai": "ChatGPT", "codex": "ChatGPT"}
 _PICTURE = 1280
+#: What one list of steps may hold. Nothing in it needs a new picture first.
+_IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll")
+_MOST_STEPS = 40
 
 
 def viewer_name(client: str) -> str:
@@ -61,7 +65,7 @@ class Outside:
         work = {
             "look": self._look, "open": self._open, "click": self._click, "type_text": self._type,
             "press_keys": self._press, "scroll": self._scroll, "point": self._point,
-            "do_task": self._do_task,
+            "do_steps": self._do_steps,
         }.get(tool)  # fmt: skip
         if tool == "status":
             return {"ok": True, "version": __version__, "busy": self._session.busy}
@@ -73,8 +77,6 @@ class Outside:
 
             try:
                 self._let_in(viewer)
-                if tool == "do_task":
-                    return work(viewer, **arguments)
                 with api._watch_takeover(self._runtime, "do"):
                     return work(viewer, **arguments)
             except TypeError as error:
@@ -233,12 +235,73 @@ class Outside:
         command = Command("point", target, text=note)
         return self._act(viewer, lambda executor: executor.run(command))
 
-    def _do_task(self, viewer: str, goal: str) -> dict[str, Any]:
-        """Ydev Pilot does the whole task with its own model."""
+    def _do_steps(self, viewer: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
+        """Do the steps in order, each like a call of its own, and stop at the first that fails.
+
+        The answer shows the window at the end, so the other assistant need not ask for it.
+        """
         from ydev_pilot import api
 
-        steps = int(self._runtime.config.get("max_steps", 25))
-        return api.run_task(goal, max_steps=steps)
+        if wrong := self._wrong_steps(steps):
+            return _error(wrong, "invalid", "Nothing was done. Correct the list and send it again.")
+        result: dict[str, Any] = {}
+        done = 0
+        for step in steps:
+            given = {name: value for name, value in step.items() if name != "do"}
+            try:
+                self._runtime.stop.check()
+                result = self._step(step["do"])(viewer, **given)
+            except Exception as error:
+                result = api._failed(error)
+            if not result["ok"]:
+                break
+            done += 1
+        ended: dict[str, Any] = {"ok": True, "summary": f"Did all {done} steps."}
+        if done < len(steps):
+            ended = {
+                **result,
+                "summary": f"Did {done} of {len(steps)} steps, then stopped.",
+                "failed_step": done + 1,
+            }
+            if result.get("code") in {"declined", "stopped"}:
+                return {**ended, "done": done}
+        return {**self._shown(viewer), **ended, "done": done}
+
+    def _step(self, name: str) -> Callable[..., dict[str, Any]]:
+        steps: dict[str, Callable[..., dict[str, Any]]] = {
+            "open": self._open, "click": self._click, "type_text": self._type,
+            "press_keys": self._press, "scroll": self._scroll,
+        }  # fmt: skip
+        return steps[name]
+
+    def _wrong_steps(self, steps: Any) -> str:
+        """What is wrong with the list, before anything of it is done."""
+        if not isinstance(steps, list) or not 1 <= len(steps) <= _MOST_STEPS:
+            return f"Give a list of 1 to {_MOST_STEPS} steps."
+        for number, step in enumerate(steps, 1):
+            name = step.get("do") if isinstance(step, dict) else None
+            if name not in _IN_STEPS:
+                return f"Step {number} needs do with one of: {', '.join(_IN_STEPS)}."
+            given = {key: value for key, value in step.items() if key != "do"}
+            if name == "click" and not given.get("target"):
+                return f"Step {number} needs the name of the control as target."
+            if "x" in given or "y" in given:
+                return f"Step {number} cannot use x and y. The picture is old by then."
+            try:
+                inspect.signature(self._step(name)).bind("", **given)
+            except TypeError as error:
+                return f"Step {number} does not fit: {error}."
+        return ""
+
+    def _shown(self, viewer: str) -> dict[str, Any]:
+        """The window as it is now. Nothing when that would need a new yes or cannot be seen."""
+        chosen = self._windows.get(viewer)
+        try:
+            if chosen is None or chosen.target() is None:
+                return {}
+            return self._look(viewer)
+        except Exception:
+            return {}
 
 
 def _control(element: Any) -> dict[str, Any]:
@@ -248,12 +311,15 @@ def _control(element: Any) -> dict[str, Any]:
 
 def _label(tool: str, arguments: dict[str, Any]) -> str:
     """What the bar shows. Typed text stays out of it."""
-    named = {"look": "program", "open": "what", "click": "target", "point": "target",
-             "do_task": "goal"}  # fmt: skip
+    named = {"look": "program", "open": "what", "click": "target", "point": "target"}  # fmt: skip
     words = {
         "look": "olhar", "open": "abrir", "click": "clicar", "type_text": "escrever",
-        "press_keys": "apertar teclas", "scroll": "rolar", "point": "mostrar", "do_task": "",
+        "press_keys": "apertar teclas", "scroll": "rolar", "point": "mostrar",
     }  # fmt: skip
+    if tool == "do_steps":
+        steps = arguments.get("steps")
+        count = len(steps) if isinstance(steps, list) else 0
+        return f"fazer {count} {'passo' if count == 1 else 'passos'}"
     detail = str(arguments.get(named.get(tool, ""), "") or "")
     return " ".join(f"{words[tool]} {detail}".split())[:200]
 

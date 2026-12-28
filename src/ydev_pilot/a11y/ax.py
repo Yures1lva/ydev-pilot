@@ -23,7 +23,8 @@ _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _SELECTED_ROLES = {"tab", "listitem", "treeitem"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
 #: Programs whose buttons are pressed without the mouse, so the person can go on using it.
-_DIRECT_APPS = {"com.apple.calculator", "com.apple.Notes"}
+_CALCULATOR = "com.apple.calculator"
+_DIRECT_APPS = {_CALCULATOR, "com.apple.Notes"}
 #: Programs whose fields take a text without the keyboard.
 _DIRECT_TEXT = {"com.apple.Notes"}
 _KEPT_HANDLES = 1000
@@ -84,6 +85,29 @@ class AxSource:
             return _bundle_id(window.pid) in _DIRECT_TEXT
         except Exception:
             return False
+
+    def display(self, window: Window) -> tuple[str, str] | None:
+        """The last sum of the Calculator and what its display shows, or None elsewhere."""
+        try:
+            if _bundle_id(window.pid) != _CALCULATOR:
+                return None
+            left, shown = [self._root(window)], {}
+            for _ in range(300):
+                if not left:
+                    break
+                node = left.pop()
+                children = self._attribute(node, "AXChildren") or []
+                place = self._attribute(node, "AXIdentifier")
+                if place in {"StandardResultView", "StandardInputView"}:
+                    values = (self._attribute(child, "AXValue") for child in children)
+                    said = "".join(str(value) for value in values if value is not None)
+                    shown[place] = said.replace("\u200e", "").strip()
+                else:
+                    left.extend(children)
+        except Exception:
+            return None
+        now = shown.get("StandardInputView")
+        return (shown.get("StandardResultView", ""), now) if now else None
 
     def set_text(
         self, element: Element, text: str, *, replace: bool = True, timeout_s: float = 1.0

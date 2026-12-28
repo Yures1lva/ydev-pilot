@@ -32,7 +32,7 @@ FERRAMENTAS = {
     "press_keys": "Aperta teclas.",
     "scroll": "Rola a janela.",
     "point": "Mostra onde fica alguma coisa.",
-    "do_task": "Entrega uma tarefa inteira ao Ydev Pilot.",
+    "do_steps": "Faz vários passos seguidos e mostra a janela no fim.",
 }
 
 

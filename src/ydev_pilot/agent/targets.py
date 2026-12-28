@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from ydev_pilot.a11y.types import Element
+from ydev_pilot.actions.installed import other_program
 from ydev_pilot.grounding import clean_target
 from ydev_pilot.perception.windows import Window
 
@@ -396,7 +397,11 @@ def window_named(name: str, windows: Iterable[Window]) -> Window | None:
     wanted = normal(short if short and kind in {"app", "window"} else name)
     programs = next((apps for words, apps in _APPS.items() if re.fullmatch(words, wanted)), "")
     # "The page" and "the window" name no window.
-    listed = [w for w in windows if not w.own and wanted not in _SIDES[""].split("|")]
+    listed = [
+        w
+        for w in windows
+        if not w.own and wanted not in _SIDES[""].split("|") and not other_program(wanted, w.app)
+    ]
 
     def exactly(window: Window) -> bool:
         return any(same_name(part, wanted) for part in (window.app, *_parts(window.title)))

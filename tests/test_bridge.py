@@ -141,6 +141,53 @@ def test_a_risky_button_still_asks(running: Running) -> None:
     assert "Delete everything" in running.asked[-1]
 
 
+def test_many_steps_in_one_call_and_the_window_at_the_end(running: Running) -> None:
+    steps = [{"do": "click", "target": "Seven"}, {"do": "click", "target": "Seven"}]
+    _, (told, picture) = use(
+        running, ("look", {"program": "Calculator"}), ("do_steps", {"steps": steps})
+    )
+    assert told["ok"] and told["done"] == 2, told
+    assert "Seven" in [c["name"] for c in told["controls"]] and picture[0].type == "image"
+    assert running.desk.pane(1).typed == "77"
+
+
+def test_the_steps_end_at_the_first_that_fails(running: Running) -> None:
+    names = ("Seven", "Transfer", "Seven")
+    steps = [{"do": "click", "target": name} for name in names]
+    told = use(running, ("look", {"program": "Calculator"}), ("do_steps", {"steps": steps}))[1][0]
+    assert not told["ok"] and (told["done"], told["failed_step"]) == (1, 2)
+    assert running.desk.pane(1).typed == "7"
+    assert "Bank" not in json.dumps(told)
+
+
+def test_a_risky_step_asks_and_a_no_ends_the_steps(running: Running) -> None:
+    running.desk.pane(1).button("Delete everything")
+    running.answer = lambda prompt: "Delete" not in prompt
+    steps = [{"do": "click", "target": name} for name in ("Seven", "Delete everything", "Seven")]
+    told, picture = use(
+        running, ("look", {"program": "Calculator"}), ("do_steps", {"steps": steps})
+    )[1]
+    assert told["code"] == "declined" and told["done"] == 1 and not picture
+    assert running.desk.pane(1).typed == "7"
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [{"do": "do_task", "goal": "x"}, {"do": "click"}, {"do": "click", "target": "Seven", "x": 1},
+     {"do": "type_text"}, {"do": "scroll", "keys": ["a"]}, "Seven"],
+)  # fmt: skip
+def test_a_wrong_list_does_nothing(running: Running, wrong: Any) -> None:
+    calls = outside.Outside(running.runtime, running.session)
+    told = calls.call("Claude", "do_steps", {"steps": [{"do": "click", "target": "Seven"}, wrong]})
+    assert told["code"] == "invalid" and "Step 2" in told["error"], told
+    assert running.desk.pane(1).typed == ""
+
+
+def test_no_call_reaches_the_model_of_ydev_pilot(running: Running) -> None:
+    calls = outside.Outside(running.runtime, running.session)
+    assert calls.call("ChatGPT", "do_task", {"goal": "x"})["code"] == "invalid"
+
+
 def test_a_place_in_the_picture_is_the_place_in_the_window(running: Running) -> None:
     pane = running.desk.pane(1)
     x, y, width, height = next(c for c in pane.controls if c.name == "Seven").box

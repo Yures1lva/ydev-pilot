@@ -3,6 +3,7 @@
 from ydev_pilot import ledger
 from ydev_pilot.agent.commands import parse
 from ydev_pilot.agent.followup import follow_up
+from ydev_pilot.agent.sums import spoken_sum
 from ydev_pilot.decide.log import DecisionLog
 from ydev_pilot.decide.types import Decider, Question
 from ydev_pilot.events import EventBus
@@ -115,7 +116,7 @@ def _route(
         return "ask"
     if not no and (steps := follow_up(request) or parse(request)):
         return "show" if all(step.action == "point" for step in steps) else "act"
-    if clear_order(request):
+    if clear_order(request) or spoken_sum(request):
         return "act"
     if can_answer and asks_how(request):
         return "answer"

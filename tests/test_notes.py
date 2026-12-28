@@ -153,6 +153,26 @@ def test_without_a_new_note_nothing_is_written(start, monkeypatch) -> None:  # n
     assert (mine.value, field.value) == ("segredo", "") and not brain.sent
 
 
+def test_a_big_blinking_caret_costs_no_time(start, monkeypatch) -> None:  # noqa: F811
+    _, pane, _, _, _, _ = notes(start, monkeypatch, opened=True)
+
+    def never_still(*args: Any, **options: Any) -> None:
+        raise AssertionError("no picture has to stand still for a text that can be read")
+
+    monkeypatch.setattr("ydev_pilot.agent.executor.wait_until_still", never_still)
+    monkeypatch.setattr("ydev_pilot.agent.finder.wait_until_still", never_still)
+    result, _ = ask("Bora adicionar anotação de comprar pão no Notas")
+    assert result["ok"], result
+    assert pane.controls[0].value == "comprar pão"
+
+
+def test_a_text_that_does_not_arrive_is_never_called_done(start, monkeypatch) -> None:  # noqa: F811
+    desk, _, mine, _, _, _ = notes(start, monkeypatch, opened=True)
+    desk.set_text = lambda *args, **options: True
+    result, _ = ask("Escreve comprar pão no Notas")
+    assert mine.value == "segredo" and "Typed" not in result["summary"]
+
+
 @pytest.mark.parametrize(
     ("target", "clicks"),
     [('{"type": "button", "path": [0]}', False), ("the round thing", False), ("fechar", True)],

@@ -123,6 +123,12 @@ class PointerLayer(QWidget):
         self._ghost: QPointF | None = None
         self._ghost_poly: QPolygonF | None = None
         self._ghost_alpha = 0.0
+        #: Whether a task runs, during which the ghost stays where it is between two actions.
+        self._held = False
+        self._left_at: QPointF | None = None
+        self._bend = 1.0
+        self._pressing: QVariantAnimation | None = None
+        self._press_phase = 0.0
         self._pulse_phase = 0.0
         self._pulse: QVariantAnimation | None = None
         self._glide: QVariantAnimation | None = None
@@ -187,11 +193,21 @@ class PointerLayer(QWidget):
         self._update_mask()
         self._appear()
 
+    def glide_time(self, x: int, y: int) -> int:
+        """How many milliseconds the ghost cursor takes to a point."""
+        way = QPointF(self.to_local(x, y)) - self._glide_start()
+        length = math.hypot(way.x(), way.y())
+        return min(
+            theme.GHOST_GLIDE_MS,
+            round(theme.GHOST_GLIDE_START_MS + theme.GHOST_GLIDE_MS_PER_POINT * length),
+        )
+
     def glide_to(self, x: int, y: int, duration_ms: int) -> None:
         """Move the ghost cursor to a point over ``duration_ms``."""
         target = QPointF(self.to_local(x, y))
-        start = self._ghost if self._ghost is not None else self._cursor_start()
+        start = self._glide_start()
         self._stop_anim("_glide")
+        self._stop_press()
         self._stop_anim("_fade")
         self._linger.stop()
         self._ghost_alpha = 1.0
@@ -208,19 +224,85 @@ class PointerLayer(QWidget):
         anim.setDuration(duration_ms)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        anim.valueChanged.connect(lambda value: self._on_glide(start, target, float(value)))
+        way = target - start
+        # A hand moves in a light arc. It bends to the other side every time.
+        self._bend = -self._bend
+        bow = self._bend * min(26.0, 0.13 * math.hypot(way.x(), way.y()))
+        across = QPointF(-way.y(), way.x()) / (math.hypot(way.x(), way.y()) or 1.0)
+        bend = start + way / 2 + across * bow
+        anim.valueChanged.connect(
+            lambda value: self._on_glide(start, bend, target, float(value))
+        )
         anim.finished.connect(self.glide_finished)
         anim.finished.connect(self._linger_then_fade)
         self._glide = anim
         self._appear()
         anim.start()
 
+    def press(self) -> None:
+        """Let the ghost cursor press down where it is, with a ring that spreads out."""
+        if self._ghost is None or self._ghost_alpha <= 0.0 or motion_duration() == 0:
+            return
+        self._stop_press()
+        anim = QVariantAnimation(self)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(theme.GHOST_PRESS_MS)
+        anim.valueChanged.connect(self._on_press)
+        self._pressing = anim
+        anim.start()
+
+    def _on_press(self, value: float) -> None:
+        self._press_phase = float(value)
+        self._move_ghost(self._ghost)
+        self._update_mask()
+        self.update()
+
+    def _stop_press(self) -> None:
+        self._stop_anim("_pressing")
+        self._press_phase = 0.0
+
+    def hold(self, held: bool) -> None:
+        """Keep the ghost cursor on the screen while a task runs, and let it go afterwards."""
+        if held == self._held:
+            return
+        self._held = held
+        if held:
+            self._linger.stop()
+            if self._fade is not None:
+                self._stop_anim("_fade")
+                self._set_ghost_alpha(1.0)
+        elif self._ghost is not None and self._glide_done:
+            self._linger.start(theme.GHOST_STAY_MS)
+
+    def rest(self) -> None:
+        """Take the marks of a finished action away. The ghost cursor stays or leaves by itself."""
+        if self._ghost is None or self._ghost_alpha <= 0.0:
+            self.clear()
+            return
+        self._drop_marks()
+        self._update_mask()
+        self.update()
+
+    @property
+    def _glide_done(self) -> bool:
+        return self._glide is None or self._glide.state() == QVariantAnimation.State.Stopped
+
+    def _drop_marks(self) -> None:
+        self._ring = None
+        self._label = ""
+        self._box = None
+        self._stop_anim("_arrival")
+        self._stop_pulse()
+        self._place_arrow()
+
     def clear(self) -> None:
         self._ring = None
         self._label = ""
         self._box = None
+        self._stop_press()
         self._move_ghost(None)
+        self._left_at = None
         self._ghost_alpha = 0.0
         for name in ("_glide", "_fade", "_arrival"):
             self._stop_anim(name)
@@ -245,6 +327,12 @@ class PointerLayer(QWidget):
             self.raise_()
         self.update()
 
+    def _glide_start(self) -> QPointF:
+        for place in (self._ghost, self._left_at):
+            if place is not None:
+                return place
+        return self._cursor_start()
+
     def _cursor_start(self) -> QPointF:
         local = QPointF(self.mapFromGlobal(QCursor.pos()))
         return QPointF(
@@ -252,8 +340,17 @@ class PointerLayer(QWidget):
             min(max(local.y(), 0.0), float(self.height())),
         )
 
-    def _on_glide(self, start: QPointF, target: QPointF, progress: float) -> None:
-        self._move_ghost(start + (target - start) * progress)
+    def _on_glide(
+        self, start: QPointF, bend: QPointF, target: QPointF, progress: float
+    ) -> None:
+        if progress >= 1.0:
+            self._move_ghost(target)
+        else:
+            along = theme.ease_like_a_hand(progress)
+            left = 1.0 - along
+            self._move_ghost(
+                start * (left * left) + bend * (2.0 * left * along) + target * (along * along)
+            )
         self._update_mask()
         self.update()
 
@@ -265,12 +362,16 @@ class PointerLayer(QWidget):
         middle of the native paint, so it happens here instead.
         """
         self._ghost = pos
+        size = 1.0 - 0.18 * math.sin(math.pi * self._press_phase)
         self._ghost_poly = (
-            QPolygonF([pos + offset for offset in _GHOST_ARROW]) if pos is not None else None
+            QPolygonF([pos + offset * size for offset in _GHOST_ARROW])
+            if pos is not None
+            else None
         )
 
     def _linger_then_fade(self) -> None:
-        self._linger.start(GHOST_LINGER_MS)
+        if not self._held:
+            self._linger.start(GHOST_LINGER_MS)
 
     def _fade_ghost(self) -> None:
         self._stop_anim("_fade")
@@ -279,9 +380,17 @@ class PointerLayer(QWidget):
         anim.setEndValue(0.0)
         anim.setDuration(GHOST_FADE_MS if motion_duration() else 0)
         anim.valueChanged.connect(lambda value: self._set_ghost_alpha(float(value)))
-        anim.finished.connect(lambda: self._set_ghost_alpha(0.0))
+        anim.finished.connect(self._ghost_left)
         self._fade = anim
         anim.start()
+
+    def _ghost_left(self) -> None:
+        self._set_ghost_alpha(0.0)
+        if self._ring is None and self._box is None:
+            # The next task finds the ghost cursor where this one left it.
+            left_at = self._ghost
+            self.clear()
+            self._left_at = left_at
 
     def _set_ghost_alpha(self, alpha: float) -> None:
         self._ghost_alpha = alpha
@@ -440,6 +549,11 @@ class PointerLayer(QWidget):
         painter.setPen(QPen(QColor(20, 20, 24), 1.5))
         painter.setBrush(QColor(255, 255, 255))
         painter.drawPolygon(self._ghost_poly)
+        if self._press_phase > 0.0 and not self._shaped:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(rgba(self._p.ring, round(230 * (1.0 - self._press_phase))), 2.5))
+            reach = 4.0 + 16.0 * self._press_phase
+            painter.drawEllipse(self._ghost, reach, reach)
         painter.setOpacity(1.0)
 
     def _update_mask(self) -> None:
@@ -691,6 +805,7 @@ class PointerOverlay:
         self._layout_direction = Qt.LayoutDirection.LeftToRight
         self._layers: list[PointerLayer] = []
         self._hidden = False
+        self._held = False
         for screen in screens or ():
             self._layers.append(self._make_layer(screen))
 
@@ -718,6 +833,7 @@ class PointerOverlay:
     def _make_layer(self, screen: QScreen) -> PointerLayer:
         layer = PointerLayer(screen, self._palette, parent=self._parent)
         layer.setLayoutDirection(self._layout_direction)
+        layer.hold(self._held)
         return layer
 
     def set_layout_direction(self, direction: Qt.LayoutDirection) -> None:
@@ -748,14 +864,30 @@ class PointerOverlay:
         return layer
 
     def glide_to(self, x: int, y: int) -> PointerLayer | None:
-        """Glide the ghost cursor to a point over the theme's glide duration."""
+        """Glide the ghost cursor to a point. A longer way takes longer, up to a limit."""
         layer = self.layer_for(x, y)
         if layer is None:
             return None
-        layer.glide_to(x, y, theme.GHOST_GLIDE_MS)
+        layer.glide_to(x, y, layer.glide_time(x, y))
         return layer
 
+    def press(self) -> None:
+        for layer in self._layers:
+            layer.press()
+
+    def hold(self, held: bool) -> None:
+        """Keep the ghost cursor on the screen between the actions of a task."""
+        self._held = held
+        for layer in self._layers:
+            layer.hold(held)
+
+    def rest(self) -> None:
+        """Take the marks of a finished action away, but not the ghost cursor."""
+        for layer in self._layers:
+            layer.rest()
+
     def clear(self) -> None:
+        self.hold(False)
         for layer in self._layers:
             layer.clear()
 

@@ -573,6 +573,90 @@ def _ready_notes(
     return [Command("type", window.app, text=note.text)]
 
 
+def _sum(windows: WindowSource, request: str) -> AgentResult | None:
+    """Do a plain sum on the Calculator and read its display. None leaves it to the model."""
+    from ydev_pilot.actions.installed import programs
+    from ydev_pilot.agent.result import AgentResult
+    from ydev_pilot.agent.scope import ScopedWindows
+    from ydev_pilot.agent.sums import CLEAR, DECIMAL, same_sum, spoken_sum, written
+    from ydev_pilot.agent.targets import window_named
+
+    runtime = _get_runtime()
+    display = getattr(runtime.get_elements(), "display", None)
+    keys = spoken_sum(request)
+    if keys is None or not callable(display) or isinstance(windows, ScopedWindows):
+        return None
+    names = sorted(n for n, path in programs().values() if path.endswith("/Calculator.app"))
+
+    def shown() -> Window | None:
+        listed = windows.windows()
+        return next((w for n in names if (w := window_named(n, listed)) is not None), None)
+
+    if not names:
+        return None
+    runtime.stop.reset()
+    window = shown()
+    if window is None:
+        _open_program(windows, *names)
+        window = shown()
+    if window is None or display(window) is None:
+        return None
+    executor = _executor(windows)
+    steps = 0
+
+    def named(wanted: set[str]) -> str:
+        elements = executor.finder.look(to_press=True).elements
+        return next((e.name for e in elements if e.role == "button" and e.enabled
+                     and _plain(e.name).strip() in wanted), "")  # fmt: skip
+
+    def press(name: str, *, clears: bool = False) -> StepResult:
+        nonlocal steps
+        before = display(window)
+        steps += 1
+        executor.step = steps
+        runtime.bus.emit("step", step=steps, max_steps=len(keys) + 2)
+        # The first press of the clear key can change nothing but the key itself.
+        return executor.click_on(
+            name,
+            until=lambda: display(window) != before or clears and named(CLEAR) != name,
+        )
+
+    step: StepResult | None = None
+    with executor.working_in(window):
+        for _ in range(3):
+            if display(window) == ("", "0"):
+                break
+            if not (clear := named(CLEAR)):
+                return None
+            step = press(clear, clears=True)
+            if not step.ok:
+                break
+        else:
+            if display(window) != ("", "0"):
+                return None
+        if step is None or step.ok:
+            for key in [*keys, "="]:
+                name = named(DECIMAL) if key == "," else key
+                if not name:
+                    return None
+                step = press(name)
+                if not step.ok:
+                    break
+    assert step is not None
+    if not step.ok:
+        if step.code in {"not_found", "unverified"}:
+            return None
+        result = AgentResult(False, step.error, steps, step.reason, step.code, step.fix)
+    else:
+        last, now = display(window) or ("", "")
+        if not same_sum(keys, last) or not now:
+            return None  # Somebody else pressed a key as well, so this is another sum.
+        result = AgentResult(True, f"{written(keys)} = {now}", steps, code="done")
+    runtime.bus.emit("status", status="Done" if result.ok else "Stopped")
+    runtime.bus.emit("done", **asdict(result))
+    return result
+
+
 def _new_note(windows: WindowSource, window: Window) -> None:
     """Start an empty note. Without one nothing is written, never into another note."""
     from ydev_pilot.agent.notes import NEW_NOTE
@@ -580,20 +664,33 @@ def _new_note(windows: WindowSource, window: Window) -> None:
 
     executor, stop = _executor(windows), _get_runtime().stop
     pressed, end = False, time.monotonic() + _FOLLOW_S
+
+    def empty() -> bool:
+        executor.finder.invalidate()
+        elements = executor.finder.look(to_press=True).elements
+        fields = [e for e in elements if e.role == "textbox" and e.enabled]
+        return len(fields) == 1 and fields[0].value == ""
+
+    def stays_empty() -> bool:
+        # A note that is just being opened can look empty for a moment.
+        if not empty():
+            return False
+        time.sleep(0.1)
+        return empty()
+
     with executor.working_in(window):
         while time.monotonic() < end:
             stop.check()
-            elements = executor.finder.look(to_press=True).elements
-            fields = [e for e in elements if e.role == "textbox" and e.enabled]
-            if len(fields) == 1 and fields[0].value == "":
+            if stays_empty():
                 return
+            elements = executor.finder.look(to_press=True).elements
             button = next(
                 (e for e in elements if e.role == "button" and e.enabled
                  and _plain(e.name).strip() in NEW_NOTE), None,
             )  # fmt: skip
             if button is not None and not pressed:
                 pressed = True
-                executor.click_on(button.name)
+                executor.click_on(button.name, until=empty)
                 executor.finder.invalidate()
                 continue
             time.sleep(0.1)
@@ -1124,6 +1221,9 @@ def run_task(
             if commands is None:
                 commands = parse(goal)
             if mode == "do" and not runtime.config.get("dry_run"):
+                if not commands and (summed := _sum(windows, goal)) is not None:
+                    task.result = asdict(summed)
+                    return _answer(summed)
                 commands = _ready_notes(windows, goal, commands)
             if _remote(runtime):
                 result = _remote_task(

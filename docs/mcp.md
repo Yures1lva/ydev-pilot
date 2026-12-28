@@ -12,7 +12,7 @@ Ydev Pilot runs a local [Model Context Protocol](https://modelcontextprotocol.io
 
 - Each assistant is let in once with a card, until Ydev Pilot closes.
 - It sees one window at a time, after a card for each program. It never gets the whole screen, the microphone or the values of fields.
-- Its tools are `status`, `look`, `open`, `click`, `type_text`, `press_keys`, `scroll`, `point` and `do_task`. Risky actions still ask.
+- Its tools are `status`, `look`, `open`, `click`, `type_text`, `press_keys`, `scroll`, `point` and `do_steps`, which does up to 40 steps in one call. Claude or ChatGPT decides: these tools use no model of Ydev Pilot. Risky actions still ask.
 - Only one request runs at a time. It never interrupts yours, and yours ends it.
 - The names on the cards come from the program that connects, so they tell who says it is asking, not a proof.
 

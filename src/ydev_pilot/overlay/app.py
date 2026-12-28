@@ -317,6 +317,7 @@ class SessionOverlay(QObject):
         # Drain glide requests on the Qt thread via QTimer (matching OverlayApp._poll) so
         # non-Qt worker threads never emit Qt signals or touch QObject internals across
         # threads — avoiding Windows PySide6 access violations and teardown races.
+        self._presses: queue.SimpleQueue[None] = queue.SimpleQueue()
         self._poll = QTimer(self)
         self._poll.setInterval(GLIDE_POLL_MS)
         self._poll.timeout.connect(self._drain_glides)
@@ -361,6 +362,11 @@ class SessionOverlay(QObject):
             self._state.pending.put((point.x, point.y, arrived))
         arrived.wait(theme.GHOST_GLIDE_MS / 1000 + 0.5)
 
+    def press(self) -> None:
+        """Show a click of the ghost cursor. Returns at once."""
+        if not self._state.closed:
+            self._presses.put(None)
+
     def close(self) -> None:
         """Stop accepting glides and wake any worker waiting on an arrival."""
         self._state.close()
@@ -372,6 +378,7 @@ class SessionOverlay(QObject):
         if self._state.closed:
             self._poll.stop()
         self._drain_asides()
+        self._drain_presses()
         batch: list[tuple[int, int, threading.Event]] = []
         while True:
             try:
@@ -408,6 +415,15 @@ class SessionOverlay(QObject):
                 closed = False
         if closed:
             arrived.set()
+
+    def _drain_presses(self) -> None:
+        pressed = False
+        with suppress(queue.Empty):
+            while True:
+                self._presses.get_nowait()
+                pressed = True
+        if pressed and not self._state.closed:
+            self._pointer.press()
 
     def _drain_asides(self) -> None:
         while True:
@@ -977,6 +993,7 @@ class OverlayApp(QObject):
         elif event_type == "response.created":
             self._set_takeover(False)
             self._wake()
+            self.pointer.hold(data.get("route") in {"act", "show"})
             self.pill.begin_response(
                 str(data.get("response_id", "")),
                 str(data.get("route", "answer")),
@@ -1003,7 +1020,7 @@ class OverlayApp(QObject):
                 str(data.get("label", "")),
             )
         elif event_type == "pointer.hide":
-            self.pointer.hide()
+            self.pointer.rest()
         elif event_type == "confirm.request":
             self._wake()
             self._show_question(
@@ -1020,12 +1037,14 @@ class OverlayApp(QObject):
                 self.pill.set_asking(False)
         elif event_type == "response.done":
             status = str(data.get("status", "completed"))
+            self.pointer.hold(False)
             self._set_takeover(False)
             self.pill.finish_response(status)
             if status != "failed":
                 self._restore_state()
             self._schedule_idle()
         elif event_type == "error":
+            self.pointer.hold(False)
             self._set_takeover(False)
             self._wake()
             self.pill.set_state("error")

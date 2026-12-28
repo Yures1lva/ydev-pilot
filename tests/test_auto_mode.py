@@ -107,6 +107,19 @@ def test_a_translated_name_leads_to_the_program(apps: Path) -> None:
     assert installed.path_of("nada") is None
 
 
+def test_a_chat_about_the_calculator_is_not_the_calculator(apps: Path) -> None:
+    from ydev_pilot.agent.targets import window_named
+    from ydev_pilot.perception.windows import Window
+
+    chat = Window(1, "Calcular 48 + 27 na Calculadora", app="Chrome")
+    same = Window(2, "Calculadora", app="Chrome")
+    program = Window(3, "Calculadora", app="Calculadora")
+    unknown = Window(4, "Conta - Calculadora", app="Outro")
+    assert window_named("Calculadora", [chat, same]) is None
+    assert window_named("Calculadora", [chat, same, program]) == program
+    assert window_named("Calculadora", [chat, unknown]) == unknown
+
+
 @pytest.mark.parametrize("others", [False, True])
 def test_a_closed_program_is_opened_before_anybody_looks(
     start,  # noqa: F811

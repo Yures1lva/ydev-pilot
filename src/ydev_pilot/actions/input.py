@@ -315,9 +315,12 @@ class PynputActuator:
         begun = time.monotonic()
         for step in range(1, steps + 1):
             check()
+            part = step / steps
+            # A soft start and a soft arrival, like a hand.
+            along = part**3 * (10 + part * (6 * part - 15)) if step < steps else 1
             place = (
-                round(start_x + (x - start_x) * step / steps),
-                round(start_y + (y - start_y) * step / steps),
+                round(start_x + (x - start_x) * along),
+                round(start_y + (y - start_y) * along),
             )
             self._send(self.backend.move_to, *place)
             self.pointer = place

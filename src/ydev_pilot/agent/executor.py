@@ -49,6 +49,7 @@ from ydev_pilot.agent.scene import (
     distance,
 )
 from ydev_pilot.agent.scope import ActionBudget
+from ydev_pilot.agent.sums import CLEAR
 from ydev_pilot.agent.targets import (
     BACK,
     CONTROLS,
@@ -93,6 +94,7 @@ from ydev_pilot.safety.killswitch import KillSwitch, PausedError, StoppedError
 from ydev_pilot.safety.policy import Deed, SafetyPolicy, press_risk
 
 _EFFECT_S = 1.5  # how long an action may take to show something
+_TOLD_S = 1.5  # how much longer when the program itself says whether it worked
 _OPEN_S = 15.0
 _SCROLLS = 12
 #: A second click on one of these does the same as the first one.
@@ -201,6 +203,8 @@ class Executor:
         self._pressed = 0
         #: Set while another planned action follows, which looks at the screen again by itself.
         self.more_follows = False
+        #: Tells that the press that is on its way worked.
+        self._until: Callable[[], bool] | None = None
         self._checked_place = False
         self._opening: tuple[Scene, Scene, Callable[[], None], Place] | None = None
 
@@ -216,15 +220,28 @@ class Executor:
         work = partial(getattr(self, f"_do_{command.action}"), command)
         return self._reported(*command_event(command), work)
 
-    def click_on(self, target: str, button: str = "left", double: bool = False) -> StepResult:
-        """Click a control that the caller names, with any mouse button."""
+    def click_on(
+        self,
+        target: str,
+        button: str = "left",
+        double: bool = False,
+        until: Callable[[], bool] | None = None,
+    ) -> StepResult:
+        """Click a control that the caller names, with any mouse button.
+
+        until tells that a press without the mouse worked, so no picture has to be compared.
+        """
         arguments = {"target": target, "button": button, "double": double}
 
         def click() -> StepResult:
             scene = self._look(to_press=button == "left" and not double)
             return self._press(*self.finder.find(target, scene), button, double)
 
-        return self._reported("click", arguments, click)
+        self._until = until
+        try:
+            return self._reported("click", arguments, click)
+        finally:
+            self._until = None
 
     def click_at(self, x: int, y: int, button: str = "left", double: bool = False) -> StepResult:
         """Click a place that the caller chose, in whatever window is there."""
@@ -618,13 +635,18 @@ class Executor:
         move_pointer: bool = True,
         should_wait: Callable[[], bool] | None = None,
         fast_proof: bool = False,
+        told: Callable[[], bool] | None = None,
     ) -> Scene | None:
-        """Do something and return the desktop afterwards, or None when nothing changed."""
+        """Do something and return the desktop afterwards, or None when nothing changed.
+
+        told asks the program itself whether it worked. Then no picture is compared, which can
+        take seconds in a window that never stands still.
+        """
         self._opening = None
         if place is not None and move_pointer:
             self.hands.move(*place)
         self.clear_ring()
-        before = scene if fast_proof else self.finder.settle(scene)
+        before = scene if fast_proof or told is not None else self.finder.settle(scene)
         if not self._checked_place and place is not None and move_pointer:
             # The last action may show its effect only now, with another control at this place.
             self._checked_place = True
@@ -638,6 +660,19 @@ class Executor:
         if should_wait is not None and not should_wait():
             return None
         end = time.monotonic() + seconds
+        if told is not None:
+            with ledger.span("proof_wait", act=self._doing[0], via="told") as proof:
+                while not told():
+                    self._unless_stopped()
+                    if time.monotonic() >= end + _TOLD_S:
+                        proof.set(ok=False)
+                        return None
+                    time.sleep(0.02)
+                self.finder.invalidate()
+                after = self.finder.read(self.windows.target(), self.finder.capture())
+                self.finder.record_change(before, after)
+                proof.set(ok=True)
+                return after
         rushed = self.more_follows and self._doing[0] == "click" and not self._risky_yes
         pace = {"still_s": 0.06, "gap_s": 0.03} if rushed else {}
         with ledger.span("proof_wait", act=self._doing[0]) as proof:
@@ -685,6 +720,7 @@ class Executor:
         def act() -> None:
             nonlocal invoked
             self.stop.check()
+            self._show_press()
             with ledger.span("input_dispatch", via="a11y"):
                 invoked = bool(invoke(element))
 
@@ -695,6 +731,7 @@ class Executor:
             move_pointer=False,
             should_wait=lambda: invoked,
             fast_proof=self._turbo_a11y(),
+            told=self._until or self._stays_empty(scene, spot),
         )
         return invoked, (after if invoked else None)
 
@@ -708,6 +745,12 @@ class Executor:
             return False, None
         scene = self._prepare_a11y_target(scene, spot, "type")
         written = False
+        had = self._value(spot, scene) if self.finder.types_directly(scene.window) else None
+
+        def there() -> bool:
+            self.finder.invalidate()
+            value = self._value(spot, self.finder.now())
+            return value is not None and value != had and _contains(value, text)
 
         def act() -> None:
             nonlocal written
@@ -722,6 +765,7 @@ class Executor:
             move_pointer=False,
             should_wait=lambda: written,
             fast_proof=self._turbo_a11y(),
+            told=None if had is None else _twice(there),
         )
         return written, (after if written else None)
 
@@ -784,9 +828,29 @@ class Executor:
                     "The click would go into the wrong window.",
                     f"Move or close {_covering(top)}, then try again.",
                 )
-        return self._effect(
-            scene, lambda: self.hands.click(*spot.place, button, double), spot.place
-        )
+        def click() -> None:
+            self._show_press()
+            self.hands.click(*spot.place, button, double)
+
+        return self._effect(scene, click, spot.place, told=self._stays_empty(scene, spot))
+
+    def _stays_empty(self, scene: Scene, spot: Spot) -> Callable[[], bool] | None:
+        """How to tell that the clear key worked on an empty Calculator, where nothing changes."""
+        display = getattr(self.finder.elements, "display", None)
+        window = scene.window
+        if window is None or not callable(display) or normal(spot.name) not in CLEAR:
+            return None
+
+        def empty() -> bool:
+            return display(window) == ("", "0")
+
+        return empty if empty() else None
+
+    def _show_press(self) -> None:
+        """Let the ghost cursor press down with the click. Nothing waits for it."""
+        press = getattr(self.overlay, "press", None)
+        if press is not None:
+            press()
 
     def _hit(
         self, scene: Scene, spot: Spot, button: str = "left", double: bool = False
@@ -1803,6 +1867,18 @@ def _shows(value: str, wanted: str) -> bool:
     return re.fullmatch(r"[\d.,]+ ?%?", wanted.strip()) is not None and (
         _number(value) == number and len(re.findall(r"\d+(?:[.,]\d+)?", value)) == 1
     )
+
+
+def _twice(check: Callable[[], bool]) -> Callable[[], bool]:
+    """The same check, true only when it still holds a moment later."""
+
+    def both() -> bool:
+        if not check():
+            return False
+        time.sleep(0.1)
+        return check()
+
+    return both
 
 
 def _contains(value: str, text: str) -> bool:

@@ -353,14 +353,78 @@ def test_ghost_paint_does_not_rebuild_its_polygon(
     assert layer._ghost_poly is not None
 
 
-def test_the_overlay_glide_lasts_one_theme_duration(qapp, backdrop, screens, motion) -> None:
+def test_a_longer_way_takes_longer_up_to_a_limit(qapp, backdrop, screens, motion) -> None:
     overlay = PointerOverlay(screens=screens, parent=backdrop)
+    layer = overlay.layers[0]
+    took = []
+    for x in (60, 120, 380):
+        layer.glide_to(20, 100, 0)
+        assert overlay.glide_to(x, 100) is layer
+        assert layer._glide is not None
+        took.append(layer._glide.duration())
 
-    layer = overlay.glide_to(100, 100)
+    assert took == sorted(took) and took[0] < took[1] < took[2]
+    assert took[0] > theme.GHOST_GLIDE_START_MS and took[2] == theme.GHOST_GLIDE_MS
 
-    assert layer is overlay.layers[0]
-    assert layer._glide is not None
-    assert layer._glide.duration() == theme.GHOST_GLIDE_MS
+
+def test_the_ghost_moves_like_a_hand_and_does_not_miss(qapp, backdrop, screens, motion) -> None:
+    layer = PointerLayer(screens[0], parent=backdrop)
+    layer.glide_to(100, 200, 0)
+    sides = []
+    for x in (400, 100):
+        begun = QPointF(layer._ghost)
+        layer.glide_to(x, 200, 400)
+        _pause_glide(layer)
+        path = _ghost_at_glide_times(layer, range(0, 400, 20))
+        steps = [abs(b.x() - a.x()) for a, b in zip(path, path[1:], strict=False)]
+        assert max(steps[0], steps[-1]) < max(steps) / 5  # soft at both ends
+        sides.append(path[10].y() - 200)
+        assert 5 < abs(sides[-1]) <= 13
+        _finish_glide(layer)
+        assert layer._ghost == QPointF(x, 200) != begun
+    # On the way back it bends the other way as seen from the hand, so on the same side here.
+    assert sides[0] * sides[1] > 0
+
+
+def test_the_ghost_stays_between_the_actions_of_a_task(
+    qapp, backdrop, screens, motion, monkeypatch, pump
+) -> None:
+    monkeypatch.setattr("ydev_pilot.overlay.pointer.GHOST_LINGER_MS", 10)
+    monkeypatch.setattr(theme, "GHOST_STAY_MS", 10)
+    overlay = PointerOverlay(screens=screens, parent=backdrop)
+    layer = overlay.layers[0]
+    overlay.hold(True)
+    overlay.show_point(340, 180, "Sete")
+    overlay.glide_to(340, 180)
+    _pause_glide(layer)
+    _finish_glide(layer)
+    overlay.rest()
+    QTest.qWait(theme.GHOST_FADE_MS + 100)
+
+    assert layer._ring is None and not layer._label
+    assert layer._ghost == QPointF(340, 180) and layer._ghost_alpha == 1.0
+    assert not layer.isHidden()
+
+    overlay.hold(False)
+    wait_for(layer.isHidden, pump, "the ghost stayed after the task")
+    overlay.glide_to(100, 100)
+    assert layer._ghost == QPointF(340, 180)  # the next task goes on from there
+
+
+def test_a_click_presses_the_ghost_where_it_is(qapp, backdrop, screens, motion) -> None:
+    layer = PointerLayer(screens[0], parent=backdrop)
+    layer.press()
+    assert layer._pressing is None  # there is no ghost to press
+    layer.glide_to(200, 100, 0)
+    full = layer._ghost_poly.boundingRect().height()
+    layer.press()
+    layer._pressing.pause()
+    layer._pressing.setCurrentTime(theme.GHOST_PRESS_MS // 2)
+
+    assert layer._ghost_poly.boundingRect().height() < 0.85 * full
+    assert layer._ghost == QPointF(200, 100)
+    layer._pressing.setCurrentTime(theme.GHOST_PRESS_MS)
+    assert layer._ghost_poly.boundingRect().height() == pytest.approx(full)
 
 
 def test_the_overlay_glide_jumps_at_once_under_reduced_motion(

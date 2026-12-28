@@ -28,7 +28,13 @@ SHADOW_PASSES = 5
 
 RING_RADIUS = 18
 ARROW_MS = 420
-GHOST_GLIDE_MS = 320
+#: The longest way of the ghost cursor. A shorter way takes less, down to the start value.
+GHOST_GLIDE_MS = 480
+GHOST_GLIDE_START_MS = 190
+GHOST_GLIDE_MS_PER_POINT = 0.9
+GHOST_PRESS_MS = 260
+#: How long the ghost cursor waits for a next task before it leaves.
+GHOST_STAY_MS = 2500
 GHOST_FADE_MS = 220
 GHOST_LINGER_MS = 420
 
@@ -293,6 +299,11 @@ def _os_prefers_high_contrast() -> bool:
             return False
     # Linux keeps the current palettes in this change.
     return False
+
+
+def ease_like_a_hand(part: float) -> float:
+    """How far a hand has come after this part of the time: a soft start and a soft arrival."""
+    return part**3 * (10.0 + part * (6.0 * part - 15.0))
 
 
 def motion_duration() -> int:

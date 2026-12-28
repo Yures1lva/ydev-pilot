@@ -64,6 +64,12 @@ def path_of(name: str) -> str | None:
     return known[1] if known else None
 
 
+def other_program(name: str, app: str) -> bool:
+    """Whether app is for sure another program. The title of a chat can say "Calculadora"."""
+    wanted, its = path_of(name), path_of(app)
+    return wanted is not None and its is not None and wanted != its
+
+
 def named_in(request: str) -> str | None:
     """The program that a request wants to work in, or None when it names none for sure."""
     said = plain(request)
