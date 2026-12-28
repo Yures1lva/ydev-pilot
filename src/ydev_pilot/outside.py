@@ -103,7 +103,7 @@ class Outside:
             raise CommandFailed("The person said no, so nothing was done.", "declined")
         self._known.add(viewer)
 
-    def _window(self, viewer: str, program: str = "") -> ChosenWindow:
+    def _window(self, viewer: str, program: str = "", *, looks: bool = False) -> ChosenWindow:
         """The window to work in: the named program, the one from before, or the one in front."""
         from ydev_pilot import api
         from ydev_pilot.agent.result import CommandFailed
@@ -120,7 +120,13 @@ class Outside:
                 )
         else:
             window = chosen.target() if chosen is not None else source.target()
+            if window is None and chosen is not None and looks:
+                # A dialog closed. Only look goes on in another window: nothing is done unseen.
+                same = [one for one in source.windows() if one.app == chosen.app and not one.own]
+                window = _main_window(same[0], same) if same else None
         if window is None:
+            if chosen is not None and not looks:
+                raise CommandFailed("The window has closed.", "not_found", fix="Look again first.")
             self._windows.pop(viewer, None)
             raise CommandFailed(
                 "There is no window to work in.", "not_found", fix="Open a program with open first."
@@ -140,7 +146,7 @@ class Outside:
         from ydev_pilot import api
         from ydev_pilot.perception.screen import downscale, png_base64
 
-        chosen = self._window(viewer, program)
+        chosen = self._window(viewer, program, looks=True)
         screen, elements = api._only(self._runtime, chosen)
         image, _ = downscale(screen.capture().image, _PICTURE)
         self._pictures[viewer] = image.size

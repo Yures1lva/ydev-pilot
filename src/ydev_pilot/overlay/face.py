@@ -239,9 +239,13 @@ class Face(QObject):
 class StatusFace(QWidget):
     """The small face in the bar."""
 
+    RADIUS = 10.5
+
     def __init__(self, color: QColor, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFixedSize(30, 30)
+        #: The face is on its way between the icon and the bar and is painted there.
+        self.travels = False
         self.face = Face(self, color)
 
     def showEvent(self, event) -> None:  # noqa: N802
@@ -253,4 +257,9 @@ class StatusFace(QWidget):
         self.face.sleep()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        self.face.paint(QPainter(self), QPointF(self.width() / 2, self.height() / 2), 10.5)
+        if not self.travels:
+            self.face.paint(QPainter(self), self.middle, self.RADIUS)
+
+    @property
+    def middle(self) -> QPointF:
+        return QPointF(self.width() / 2, self.height() / 2)

@@ -26,12 +26,9 @@ from PySide6.QtGui import (
     QCursor,
     QFont,
     QGuiApplication,
-    QIcon,
     QLinearGradient,
     QPainter,
-    QPainterPath,
     QPen,
-    QPixmap,
     QRegion,
     QScreen,
 )
@@ -49,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from ydev_pilot.interfaces import Bar
-from ydev_pilot.overlay import strings, theme, timeline
+from ydev_pilot.overlay import icons, morph, strings, theme, timeline
 from ydev_pilot.overlay.confirm import InlineConfirm
 from ydev_pilot.overlay.face import Face, StatusFace
 from ydev_pilot.overlay.theme import Palette, Status, font, rgba
@@ -77,7 +74,9 @@ MIC_CHIP_HEIGHT = 38
 MIC_LABEL_MIN_WIDTH = 28
 # The painter's hinted text width can differ from the font metrics by a fraction of a pixel.
 MIC_LABEL_SLACK = 2
-MIC_LABEL_X = 10
+MIC_ICON = 18
+MIC_ICON_X = 10
+MIC_LABEL_X = MIC_ICON_X + MIC_ICON + 6
 MIC_BARS_GAP = 6
 MIC_BARS_WIDTH = 16
 MIC_TRAILING_PAD = 12
@@ -103,118 +102,6 @@ def css(color: QColor) -> str:
 
 def rule(selector: str, *declarations: str) -> str:
     return f"{selector} {{ {'; '.join(declarations)}; }}"
-
-
-def tinted_standard_icon(widget: QWidget, standard: QStyle.StandardPixmap, color: QColor) -> QIcon:
-    pixmap = widget.style().standardIcon(standard).pixmap(18, 18)
-    painter = QPainter(pixmap)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(pixmap.rect(), color)
-    painter.end()
-    return QIcon(pixmap)
-
-
-def _gear_icon(color: QColor, size: int = 18) -> QIcon:
-    """Paint a crisp, HiDPI-aware gear icon for the settings button."""
-    icon = QIcon()
-    for scale in (1, 2):
-        pixmap = QPixmap(size * scale, size * scale)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        pixmap.setDevicePixelRatio(float(scale))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        center = size / 2.0
-        teeth = 8
-        outer = size * 0.42
-        inner = size * 0.30
-        hole = size * 0.145
-        step = (2.0 * math.pi) / teeth
-        tip_half = step * 0.16
-        root_half = step * 0.25
-        path = QPainterPath()
-        path.setFillRule(Qt.FillRule.OddEvenFill)
-        points: list[QPointF] = []
-        for idx in range(teeth):
-            angle = idx * step
-            for offset, radius in (
-                (-root_half, inner),
-                (-tip_half, outer),
-                (tip_half, outer),
-                (root_half, inner),
-            ):
-                theta = angle + offset
-                points.append(
-                    QPointF(
-                        center + radius * math.cos(theta),
-                        center + radius * math.sin(theta),
-                    )
-                )
-        path.moveTo(points[0])
-        for point in points[1:]:
-            path.lineTo(point)
-        path.closeSubpath()
-        path.addEllipse(QPointF(center, center), hole, hole)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(color))
-        painter.drawPath(path)
-        painter.end()
-        icon.addPixmap(pixmap)
-    return icon
-
-
-def _stop_icon(color: QColor, size: int = 18) -> QIcon:
-    """Paint a crisp, HiDPI-aware rounded stop square for the stop button."""
-    icon = QIcon()
-    inset = size * 0.24
-    side = size - 2 * inset
-    corner = size * 0.10
-    for scale in (1, 2):
-        pixmap = QPixmap(size * scale, size * scale)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        pixmap.setDevicePixelRatio(float(scale))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(color))
-        painter.drawRoundedRect(inset, inset, side, side, corner, corner)
-        painter.end()
-        icon.addPixmap(pixmap)
-    return icon
-
-
-def _timeline_icon(color: QColor, size: int = 18) -> QIcon:
-    """Paint three dots on a line, each with its text."""
-    icon = QIcon()
-    for scale in (1, 2):
-        pixmap = QPixmap(size * scale, size * scale)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        pixmap.setDevicePixelRatio(float(scale))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.setBrush(color)
-        for y in (0.2, 0.5, 0.8):
-            painter.drawEllipse(QPointF(size * 0.17, size * y), 1.1, 1.1)
-            painter.drawLine(QPointF(size * 0.42, size * y), QPointF(size * 0.88, size * y))
-        painter.end()
-        icon.addPixmap(pixmap)
-    return icon
-
-
-def _minimize_icon(color: QColor, size: int = 18) -> QIcon:
-    """Paint the low line that stands for minimizing."""
-    icon = QIcon()
-    for scale in (1, 2):
-        pixmap = QPixmap(size * scale, size * scale)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        pixmap.setDevicePixelRatio(float(scale))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(size * 0.24, size * 0.62), QPointF(size * 0.76, size * 0.62))
-        painter.end()
-        icon.addPixmap(pixmap)
-    return icon
 
 
 class GlassPanel(QWidget):
@@ -314,8 +201,11 @@ class IdleOrb(GlassPanel):
         self.face.sleep()
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        self.face.paint(QPainter(self), *self.face_place())
+
+    def face_place(self) -> tuple[QPointF, float]:
         body = QRectF(self.body_rect)
-        self.face.paint(QPainter(self), body.center(), min(body.width(), body.height()) / 2.9)
+        return body.center(), min(body.width(), body.height()) / 2.9
 
 
 class Caption(GlassPanel):
@@ -332,8 +222,8 @@ class Caption(GlassPanel):
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.stop = QToolButton(self)
         self.stop.setObjectName("iconButton")
-        self.stop.setIconSize(QSize(16, 16))
-        self.stop.setIcon(_stop_icon(palette.text))
+        self.stop.setIconSize(QSize(20, 20))
+        self.stop.setIcon(icons.icon("stop", palette.text))
         self.stop.hide()
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hide()
@@ -456,6 +346,7 @@ class MicWaveButton(QAbstractButton):
         super().__init__(parent)
         self._p = palette
         self._level = 0.0
+        self._by_key = False
         self._label = strings.mic_label(strings.DEFAULT_LOCALE)
         self.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
         self.setCheckable(True)
@@ -504,21 +395,38 @@ class MicWaveButton(QAbstractButton):
         self._level = max(0.0, min(1.0, float(level)))
         self.update()
 
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        # The window gives its first control the focus when it opens. That needs no ring.
+        self._by_key = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+        )
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self._by_key = False
+        super().focusOutEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setLayoutDirection(self.layoutDirection())
-        background = self._p.control_active if self.isChecked() else self._p.control
-        painter.setBrush(background)
-        painter.setPen(QPen(self._p.border_strong, 1.0))
+        muted = self.isChecked()
+        ink = self._p.error if muted else self._p.listening
+        painter.setBrush(rgba(ink, 46 if self.underMouse() else 30))
+        painter.setPen(QPen(self._p.accent, 1.0) if self._by_key else Qt.PenStyle.NoPen)
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
+        picture = QRect(MIC_ICON_X, (self.height() - MIC_ICON) // 2, MIC_ICON, MIC_ICON)
+        painter.drawPixmap(
+            QStyle.visualRect(self.layoutDirection(), self.rect(), picture),
+            icons.pixmap("mic_off" if muted else "mic", ink, MIC_ICON),
+        )
         label_rect = self.label_rect()
         painter.setFont(self.font())
-        painter.setPen(self._p.control_text if self.isChecked() else self._p.text)
+        painter.setPen(self._p.text)
         painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self._label)
 
-        active = self._p.control_text if self.isChecked() else self._p.listening
-        painter.setPen(QPen(active, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(ink, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         baseline = self.height() / 2
         pattern = (0.45, 0.75, 1.0, 0.7, 0.4)
         visible_level = 0.08 if self.isChecked() else max(0.12, self._level)
@@ -1180,16 +1088,16 @@ class Pill(QWidget):
         self._stop.setFixedSize(36, 36)
         self._stop.setAccessibleName(strings.text(self._locale, "stop_task"))
         self._stop.setToolTip(strings.text(self._locale, "stop_task"))
-        self._stop.setIconSize(QSize(18, 18))
-        self._stop.setIcon(_stop_icon(self._p.text))
+        self._stop.setIconSize(QSize(20, 20))
+        self._stop.setIcon(icons.icon("stop", self._p.text))
         self._stop.clicked.connect(self._stop_clicked)
         self._stop.setVisible(False)
 
         self._timeline = QToolButton(self._bar)
         self._timeline.setObjectName("iconButton")
         self._timeline.setFixedSize(36, 36)
-        self._timeline.setIconSize(QSize(18, 18))
-        self._timeline.setIcon(_timeline_icon(self._p.text))
+        self._timeline.setIconSize(QSize(20, 20))
+        self._timeline.setIcon(icons.icon("history", self._p.text))
         self._timeline.clicked.connect(self.timeline_requested)
 
         self._settings = QToolButton(self._bar)
@@ -1197,15 +1105,15 @@ class Pill(QWidget):
         self._settings.setFixedSize(36, 36)
         self._settings.setAccessibleName(strings.text(self._locale, "settings_models"))
         self._settings.setToolTip(strings.text(self._locale, "settings_title"))
-        self._settings.setIconSize(QSize(18, 18))
-        self._settings.setIcon(_gear_icon(self._p.text))
+        self._settings.setIconSize(QSize(20, 20))
+        self._settings.setIcon(icons.icon("settings", self._p.text))
         self._settings.clicked.connect(self.settings_requested)
 
         self._minimize = QToolButton(self._bar)
         self._minimize.setObjectName("iconButton")
         self._minimize.setFixedSize(36, 36)
-        self._minimize.setIconSize(QSize(18, 18))
-        self._minimize.setIcon(_minimize_icon(self._p.text))
+        self._minimize.setIconSize(QSize(20, 20))
+        self._minimize.setIcon(icons.icon("fold", self._p.text))
         self._minimize.clicked.connect(self.minimize)
 
         self._close = QToolButton(self._bar)
@@ -1214,14 +1122,14 @@ class Pill(QWidget):
         self._close.setAccessibleName(strings.text(self._locale, "close_ydev_pilot"))
         self._close.setToolTip(strings.text(self._locale, "close"))
         self._close.clicked.connect(self.close_requested)
-        self._close.setIcon(
-            tinted_standard_icon(self, QStyle.StandardPixmap.SP_DialogCloseButton, self._p.text)
-        )
+        self._close.setIconSize(QSize(20, 20))
+        self._close.setIcon(icons.icon("close", self._p.text))
+        self._voice.setIconSize(QSize(20, 20))
         self._update_voice_icon()
 
         bar_layout = QHBoxLayout(self._bar)
         bar_layout.setContentsMargins(22, 16, 22, 14)
-        bar_layout.setSpacing(7)
+        bar_layout.setSpacing(4)
         bar_layout.addWidget(self._mic)
         bar_layout.addWidget(self._dot)
         bar_layout.addWidget(self._status_label)
@@ -1651,7 +1559,9 @@ class Pill(QWidget):
             self._caption.setGeometry(QRect(QPoint(left, top), size))
         self._shape = QRegion()
         for part in (self.reply, self.takeover_pill, self._bar, self._orb, self._caption):
-            if part.isVisibleTo(self):
+            # The face goes from the icon to the bar, so its place stays visible on the way.
+            moving = part is self._orb and self._bar._fade is not None
+            if part.isVisibleTo(self) or moving:
                 self._shape += part.body_rect.translated(part.pos()).adjusted(-1, -1, 1, 1)
         self._note_places()
         if self._needs_mask:
@@ -1800,8 +1710,7 @@ class Pill(QWidget):
         self._is_collapsed = True
         self.reply.fade(False)
         self.takeover_pill.fade(False)
-        self._bar.fade(False)
-        self._orb.fade(True)
+        self._morph(False)
 
     def expand_from_orb(self, *, focus: bool = False) -> None:
         if self._brief:
@@ -1814,8 +1723,7 @@ class Pill(QWidget):
             if not self._room(self.geometry().center()).contains(self.geometry()):
                 self._settle()
             self._is_collapsed = False
-            self._orb.fade(False)
-            self._bar.fade(True)
+            self._morph(True)
             if self._takeover_active:
                 self.takeover_pill.raise_()
                 self.takeover_pill.fade(True)
@@ -1825,6 +1733,53 @@ class Pill(QWidget):
             self.activateWindow()
             self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
             self._field.selectAll()
+
+    def _morph(self, opening: bool) -> None:
+        """Let the bar grow out of the icon or go back into it, from where it is now."""
+        running = self._bar._fade
+        effect = self._bar.graphicsEffect()
+        if running is not None:
+            running.stop()
+        start = effect.open if isinstance(effect, morph.Morph) else float(not opening)
+        if theme.reduced_motion() or not self.isVisible():
+            self._end_morph(opening)
+            return
+        if not isinstance(effect, morph.Morph):
+            effect = morph.Morph(
+                self._bar, self._p, theme.PILL_RADIUS, self._dot.face, self._face_ends, start
+            )
+            self._bar.setGraphicsEffect(effect)
+        self._dot.travels = True
+        self._bar.show()
+        self._orb.hide()
+        way = abs(float(opening) - start)
+        motion = QVariantAnimation(self)
+        motion.setStartValue(start)
+        motion.setEndValue(float(opening))
+        motion.setDuration(round((morph.OPEN_MS if opening else morph.CLOSE_MS) * max(0.3, way)))
+        motion.setEasingCurve(morph.curve(opening))
+        motion.valueChanged.connect(effect.set_open)
+        motion.finished.connect(lambda: self._end_morph(opening))
+        self._bar._fade = motion
+        motion.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def _end_morph(self, open_: bool) -> None:
+        self._bar._fade = None
+        self._dot.travels = False
+        self._orb.setVisible(not open_)
+        self._bar.setVisible(open_)
+        self._bar.setGraphicsEffect(None)
+
+    def _face_ends(self) -> tuple[QPointF, float, QPointF, float]:
+        """The face in the icon and in the bar: middle and radius, as the bar sees them."""
+        middle, radius = self._orb.face_place()
+        small = QPointF(self._dot.mapTo(self._bar, QPoint(0, 0)))
+        return (
+            middle + QPointF(self._orb.pos() - self._bar.pos()),
+            radius,
+            small + self._dot.middle,
+            self._dot.RADIUS,
+        )
 
     def show_pill(self) -> None:
         if self._opening is not None or self.isVisible() or theme.reduced_motion():
@@ -1877,13 +1832,9 @@ class Pill(QWidget):
         self.stop_requested.emit()
 
     def _update_voice_icon(self) -> None:
-        icon = (
-            QStyle.StandardPixmap.SP_MediaVolume
-            if self._voice.isChecked()
-            else QStyle.StandardPixmap.SP_MediaVolumeMuted
-        )
-        color = self._p.control_text if self._voice.isChecked() else self._p.text
-        self._voice.setIcon(tinted_standard_icon(self, icon, color))
+        on = self._voice.isChecked()
+        color = self._p.accent if on else self._p.text_dim
+        self._voice.setIcon(icons.icon("speaker" if on else "speaker_off", color))
 
     def _apply_styles(self) -> None:
         p = self._p
@@ -1908,16 +1859,12 @@ class Pill(QWidget):
                     rule("QLineEdit#message:focus", f"border-color: {css(p.accent)}"),
                     rule(
                         "QToolButton#iconButton",
-                        f"background: {css(p.control)}",
-                        f"border: 1px solid {css(p.border)}",
+                        "background: transparent",
+                        "border: 1px solid transparent",
                         "border-radius: 17px",
-                        "padding: 7px",
+                        "padding: 6px",
                     ),
                     rule("QToolButton#iconButton:hover", f"background: {css(p.control_hover)}"),
-                    rule(
-                        "QToolButton#iconButton:checked",
-                        f"background: {css(p.control_active)}",
-                    ),
                     rule("QToolButton#iconButton:focus", f"border-color: {css(p.accent)}"),
                 ]
             )

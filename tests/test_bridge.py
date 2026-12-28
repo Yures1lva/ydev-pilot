@@ -213,6 +213,59 @@ def test_a_floating_button_is_not_the_window(
     assert ("Seven" in [control["name"] for control in look["controls"]]) is tiny
 
 
+def dialog(running: Running) -> Pane:
+    """A dialog of the Calculator whose button closes it, like the one to choose a file."""
+    desk = running.desk
+    pane = Pane(7, "Open file", app="Calculator", box=(60, 50, 300, 200), pid=1)
+
+    def close() -> None:
+        desk.panes.remove(pane)
+        desk.active = desk.pane(1)
+
+    pane.button("Import", close)
+    desk.panes.insert(0, pane)
+    desk.active = pane
+    return pane
+
+
+@pytest.mark.parametrize("by_place", [False, True])
+def test_a_click_that_closes_its_window_worked(running: Running, by_place: bool) -> None:
+    dialog(running)
+    click = {"x": 40, "y": 40} if by_place else {"target": "Import"}
+    first, told, blind, look = (
+        answer[0]
+        for answer in use(
+            running,
+            ("look", {"program": "Calculator"}),
+            ("click", click),
+            ("click", {"target": "Seven"}),
+            ("look", {}),
+        )
+    )
+    assert first["title"] == "Open file"
+    assert told["ok"] and "closed" in told["summary"], told
+    # Nothing is done in a window that the assistant has not seen.
+    assert not blind["ok"] and running.desk.pane(1).typed == ""
+    assert look["ok"] and look["title"] == "Calculator", look
+
+
+def test_a_key_that_closes_its_window_worked(running: Running) -> None:
+    pane = dialog(running)
+    close = pane.controls[0].act
+    pane.on_key = lambda keys: close()
+    told = use(running, ("look", {"program": "Calculator"}), ("press_keys", {"keys": ["enter"]}))
+    assert told[1][0]["ok"] and "closed" in told[1][0]["summary"], told
+
+
+def test_a_window_that_was_closed_before_the_click_is_a_failure(running: Running) -> None:
+    pane = dialog(running)
+    use(running, ("look", {"program": "Calculator"}))
+    running.desk.panes.remove(pane)
+    running.desk.active = running.desk.pane(1)
+    told = use(running, ("click", {"target": "Import"}))[0][0]
+    assert not told["ok"] and running.desk.pane(1).typed == "", told
+
+
 def shapes(running: Running) -> tuple[Control, Control]:
     first = Control("button", "Clip", (10, 200, 40, 20), lambda: None)
     last = Control("button", "Track", (120, 200, 40, 20))

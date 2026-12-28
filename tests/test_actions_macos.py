@@ -25,6 +25,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     monkeypatch.setattr(Quartz, "CGEventPost", lambda tap, event: events.append(event))
     monkeypatch.setattr(Quartz, "CGEventPostToPid", lambda pid, event: events.append(event))
     monkeypatch.setattr(macos, "_front_pid", lambda: 10)
+    monkeypatch.setattr(macos, "_file_panel", lambda pid: False)
     return events
 
 
@@ -160,6 +161,28 @@ def test_keyboard_event_is_posted_to_the_front_app(
     MacBackend().key_down("a")
 
     assert targets == [42]
+
+
+def test_a_file_panel_gets_the_keys_like_from_a_real_keyboard(
+    sent: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ways: list[str] = []
+    monkeypatch.setattr(Quartz, "CGEventPostToPid", lambda pid, event: ways.append("program"))
+    monkeypatch.setattr(Quartz, "CGEventPost", lambda tap, event: ways.append("keyboard"))
+    panels = iter((True, False))
+    monkeypatch.setattr(macos, "_file_panel", lambda pid: next(panels))
+    backend = MacBackend()
+
+    # The panel closes while the shortcut is held: every key still comes up where it went down.
+    backend.key_down("cmd")
+    backend.key_down("a")
+    backend.key_up("a")
+    backend.key_up("cmd")
+    assert ways == ["keyboard"] * 4
+
+    backend.key_down("a")
+    backend.key_up("a")
+    assert ways[4:] == ["program"] * 2
 
 
 @pytest.mark.parametrize("key", ["f9", "down", "page_down", "home", "delete"])

@@ -92,6 +92,11 @@ class MacWindows(DesktopWindows):
             front = next((w for w, on_top in found if not on_top or w.id == window.id), window)
             if front.focused and front.id == window.id:
                 return True
+            if any(on_top and w.id == window.id for w, on_top in found) and any(
+                w.focused and w.pid == window.pid for w, _ in found
+            ):
+                # A tip or a palette is on top as soon as its program is in front.
+                return True
             if time.monotonic() >= deadline:
                 # A sheet or dialog of the same app may be in front of its window.
                 return front.focused and front.pid == window.pid

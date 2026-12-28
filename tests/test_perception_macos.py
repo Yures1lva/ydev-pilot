@@ -92,3 +92,34 @@ def test_it_never_raises_its_own_window(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", raised)
 
     assert not macos.MacWindows().activate(macos.Window(1, pid=os.getpid()))
+
+
+def test_a_tip_is_in_front_with_its_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [
+        {
+            "kCGWindowNumber": number,
+            "kCGWindowLayer": layer,
+            "kCGWindowOwnerPID": 10,
+            "kCGWindowBounds": {"X": 0, "Y": 0, "Width": wide, "Height": high},
+            "kCGWindowOwnerName": "Editor",
+        }
+        for number, layer, wide, high in ((1, 3, 176, 78), (2, 0, 1470, 833))
+    ]
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", lambda *args: entries)
+    monkeypatch.setattr(macos.ax, "AXUIElementSetAttributeValue", lambda *args: 0)
+    monkeypatch.setattr(macos.MacWindows, "_element", lambda self, window: (None, None))
+    monkeypatch.setattr(macos, "NSRunningApplication", _NoApp)
+
+    source = macos.MacWindows()
+
+    assert source.activate(source.windows()[0])
+
+
+class _NoApp:
+    @staticmethod
+    def runningApplicationWithProcessIdentifier_(pid: int) -> None:
+        return None
+
+    @staticmethod
+    def runningApplicationsWithBundleIdentifier_(bundle: str) -> list[object]:
+        return []

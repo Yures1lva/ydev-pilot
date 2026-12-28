@@ -24,6 +24,10 @@ class CommandFailed(RuntimeError):
         self.fix = fix
 
 
+class WindowGone(CommandFailed):
+    """The one window that the task may use has closed."""
+
+
 @dataclass(frozen=True)
 class AgentResult:
     """code is done, not_found, unverified, needs_user, declined, model_error, stopped or limit.

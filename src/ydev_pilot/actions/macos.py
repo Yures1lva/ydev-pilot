@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import time
 
+import ApplicationServices as ax
 import Quartz
 
 from ydev_pilot.keyboard_macos import characters
@@ -36,6 +37,10 @@ _US_LETTERS = dict(zip("asdfhgzxcv", range(10), strict=True)) | {
     "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34,
     "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
 }  # fmt: skip
+#: Panels to open or save a file, and the box for a path that Cmd+Shift+G opens in them.
+_FILE_PANELS = {"open-panel", "save-panel", "GoToWindow"}
+#: Seconds for which the way of the keys holds while a text is typed.
+_WAY_S = 0.5
 #: Button number, event for down, up and for moving while it is held.
 _BUTTONS = {
     "left": (
@@ -72,6 +77,21 @@ def _front_pid() -> int:
     )
 
 
+def _file_panel(pid: int) -> bool:
+    """Whether the keyboard of this program is in a panel to open or save a file.
+
+    A service of macOS draws these panels. It hears the keyboard, but not the events that are
+    sent to the program.
+    """
+    application = ax.AXUIElementCreateApplication(pid)
+    ax.AXUIElementSetMessagingTimeout(application, 0.3)
+    error, window = ax.AXUIElementCopyAttributeValue(application, "AXFocusedWindow", None)
+    if error or window is None:
+        return False
+    error, name = ax.AXUIElementCopyAttributeValue(window, "AXIdentifier", None)
+    return not error and name in _FILE_PANELS
+
+
 class MacBackend:
     keys = frozenset(_KEYS)
 
@@ -87,6 +107,8 @@ class MacBackend:
         # Otherwise macOS ignores the real mouse for a quarter second after every event.
         Quartz.CGEventSourceSetLocalEventsSuppressionInterval(self._source, 0)
         self._flags = 0
+        self._to = 0
+        self._to_read = float("-inf")
         self._held: str | None = None
         self._place: tuple[int, int] | None = None
         self._characters: dict[str, tuple[int, int]] = {}
@@ -121,7 +143,18 @@ class MacBackend:
         )
         self._post(event, self._flags)
 
+    def _find_way(self, still_good_s: float = 0.0) -> None:
+        """Find the program that gets the next keys, 0 for the way of a real keyboard."""
+        if time.monotonic() - self._to_read < still_good_s:
+            return
+        pid = _front_pid()
+        self._to = 0 if pid and _file_panel(pid) else pid
+        self._to_read = time.monotonic()
+
     def key_down(self, key: str) -> None:
+        if not self._flags:
+            # All keys of a shortcut go the same way, or one would stay down.
+            self._find_way()
         self._flags |= _MODIFIERS.get(key, 0)
         self._press(key, True)
 
@@ -130,6 +163,7 @@ class MacBackend:
         self._press(key, False)
 
     def type_character(self, character: str) -> None:
+        self._find_way(_WAY_S)
         for down in (True, False):
             event = Quartz.CGEventCreateKeyboardEvent(self._source, 0, down)
             units = len(character.encode("utf-16-le")) // 2
@@ -157,9 +191,8 @@ class MacBackend:
             Quartz.CGEventSetIntegerValueField(event, Quartz.kCGMouseEventClickState, clicks)
         self._post(event, self._flags)
 
-    @staticmethod
     def _post(
-        event: object, modifiers: int, *, release: bool = False, keyboard: bool = False
+        self, event: object, modifiers: int, *, release: bool = False, keyboard: bool = False
     ) -> None:
         # A new event carries the keyboard state and private flags of this process. Only the
         # documented system flags and the modifiers set by Ydev Pilot may reach another app.
@@ -167,8 +200,8 @@ class MacBackend:
         if release:
             kept &= ~Quartz.kCGEventFlagMaskSecondaryFn
         Quartz.CGEventSetFlags(event, kept | modifiers)
-        if keyboard and (pid := _front_pid()):
-            Quartz.CGEventPostToPid(pid, event)
+        if keyboard and self._to:
+            Quartz.CGEventPostToPid(self._to, event)
         else:
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 

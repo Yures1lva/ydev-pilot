@@ -14,7 +14,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -111,18 +111,26 @@ class FakeSession:
 
 
 def _tray_icon(palette: theme.Palette) -> QIcon:
-    pixmap = QPixmap(32, 32)
-    pixmap.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(theme.rgba(palette.text, 90))
-    painter.setBrush(palette.panel_opaque)
-    painter.drawEllipse(3, 3, 26, 26)
-    painter.setPen(theme.rgba(palette.listening, 80))
-    painter.setBrush(palette.listening)
-    painter.drawEllipse(12, 12, 8, 8)
-    painter.end()
-    return QIcon(pixmap)
+    """The visor of Ydev Pilot in one color, which macOS fits to its menu bar."""
+    icon = QIcon()
+    for scale in (1, 2):
+        pixmap = QPixmap(22 * scale, 22 * scale)
+        pixmap.fill(QColor(0, 0, 0, 0))
+        pixmap.setDevicePixelRatio(float(scale))
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(palette.text)
+        painter.drawEllipse(QRectF(2, 2, 18, 18))
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.drawRoundedRect(QRectF(4.4, 7, 13.2, 8), 4, 4)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        for x in (7.4, 12.4):
+            painter.drawRoundedRect(QRectF(x, 8.8, 2.2, 4.4), 1.1, 1.1)
+        painter.end()
+        icon.addPixmap(pixmap)
+    icon.setIsMask(sys.platform == "darwin")
+    return icon
 
 
 class TrayController(QObject):

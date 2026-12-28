@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ydev_pilot.overlay import strings
+from ydev_pilot.overlay import icons, strings
 from ydev_pilot.overlay.confirm import SCREEN_GAP, SHADOW_ROOM, breakable, draw_card
 from ydev_pilot.overlay.pointer import exclude_from_capture
 from ydev_pilot.overlay.theme import FONT_PX, FONT_SMALL_PX, Palette, font
@@ -361,7 +361,7 @@ class TimelinePanel(QWidget):
         title.setObjectName("title")
         title.setFont(font(FONT_PX + 2))
         self.close_button = QToolButton(self)
-        self.close_button.setText("✕")
+        self.close_button.setIcon(icons.icon("close", self._p.text_dim))
         self.close_button.setFixedSize(30, 30)
         self.close_button.setAccessibleName(self._texts["close"])
         self.close_button.setToolTip(self._texts["close"])

@@ -35,7 +35,7 @@ from ydev_pilot.agent.finder import (
     usable,
 )
 from ydev_pilot.agent.phrases import SITES, WEB_SEARCH
-from ydev_pilot.agent.result import CommandFailed, failure
+from ydev_pilot.agent.result import CommandFailed, WindowGone, failure
 from ydev_pilot.agent.scene import (
     ENTRIES,
     Box,
@@ -111,6 +111,8 @@ _VALUE = "the value box for {}"
 _FIELD = "the text field for {}"
 #: Commands that change nothing on the computer, so no action budget counts them.
 _PASSIVE = {"point", "wait"}
+#: Actions that often close the window they act in: OK, Import, Escape.
+_MAY_CLOSE = {"click", "press_keys", "drag", "drag_between"}
 #: Shortcuts that work without a window.
 _GLOBAL_KEYS = {"win", "cmd", "alt", "mod", "print_screen"}
 _YES_NO = {
@@ -201,6 +203,7 @@ class Executor:
         self._risky_yes = False
         self._reasked = False
         self._pressed = 0
+        self._acted = False
         #: Set while another planned action follows, which looks at the screen again by itself.
         self.more_follows = False
         #: Tells that the press that is on its way worked.
@@ -306,6 +309,7 @@ class Executor:
             self.clear_ring()
             before = self.finder.settle(scene)
             self.hands.drag(start, end)
+            self._acted = True
             shot = wait_until_still(
                 self.finder.capture, check=self._unless_stopped, box=covered
             )
@@ -344,7 +348,7 @@ class Executor:
         self.finder.invalidate()
         self._doing, self._approved, self._pressed = (action, arguments), "", 0
         self._yes, self._risky_yes, self._reasked = {}, False, False
-        self._checked_place = False
+        self._checked_place = self._acted = False
         self.report("planned")
         try:
             if self.budget is not None and action not in _PASSIVE:
@@ -357,16 +361,31 @@ class Executor:
             self.report("failed", error="Task stopped")
             raise
         except Exception as exc:
-            ended = failure(exc)
-            error = ended.summary
-            result = StepResult(
-                False, error, error, code=ended.code, reason=ended.reason, fix=ended.fix
-            )
+            result = self._closed_by_it(action, exc) or self._failed(exc)
         status = "done" if result.ok else "denied" if result.code == "declined" else "failed"
         seconds = round(time.monotonic() - begun, 2)
         self.finder.invalidate()
         self.report(status, error=result.error, how=result.how, seconds=seconds)
         return result
+
+    @staticmethod
+    def _failed(exc: Exception) -> StepResult:
+        ended = failure(exc)
+        error = ended.summary
+        return StepResult(
+            False, error, error, code=ended.code, reason=ended.reason, fix=ended.fix
+        )
+
+    def _closed_by_it(self, action: str, exc: Exception) -> StepResult | None:
+        """A window that closes right after a click or a key is what the click or key did.
+
+        Called a failure, it would be done a second time, in another window.
+        """
+        if not isinstance(exc, WindowGone) or not self._acted or action not in _MAY_CLOSE:
+            return None
+        return StepResult(
+            True, "Done, and the window closed. Look at the program again.", changed=True
+        )
 
     def report(self, status: str, *, error: str = "", **details: Any) -> None:
         """Tell everybody who listens what happens, and keep it in the action log."""
@@ -672,6 +691,7 @@ class Executor:
         if self.before_act is not None:
             self.before_act(place)
         act()
+        self._acted = True
         self.finder.invalidate()
         if should_wait is not None and not should_wait():
             return None

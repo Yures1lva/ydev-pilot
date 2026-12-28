@@ -472,3 +472,21 @@ def test_the_setup_script_saves_no_key(
     with pytest.raises(SystemExit):
         ligar_gemini.main()
     assert not chain["stored"]
+
+
+def test_a_window_that_fades_away_is_gone_and_not_a_missing_permission() -> None:
+    from ydev_pilot.agent.result import CommandFailed, WindowGone
+
+    listed = [Window(1, "Open", "Editor")]
+
+    class Source:
+        def windows(self) -> list[Window]:
+            return list(listed)
+
+    def no_picture(window: Window) -> Shot:
+        listed.clear()
+        raise CommandFailed("no picture", "unavailable")
+
+    chosen = only_window.ChosenWindow(Source(), listed[0])  # type: ignore[arg-type]
+    with pytest.raises(WindowGone):
+        only_window.WindowScreen(chosen, no_picture).capture()

@@ -9,6 +9,7 @@ them by mistake, but they have no name.
 from __future__ import annotations
 
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -16,10 +17,13 @@ from typing import Any
 from PIL import Image
 
 from ydev_pilot.a11y.types import ElementSource, Snapshot
-from ydev_pilot.agent.result import CommandFailed
+from ydev_pilot.agent.result import CommandFailed, WindowGone
 from ydev_pilot.agent.scope import ScopedWindows
 from ydev_pilot.interfaces import Shot
 from ydev_pilot.perception.windows import Window, WindowSource
+
+#: How often a window without a picture is looked at again before that counts.
+_FADES = 10
 
 
 def photograph(window: Window) -> Shot:
@@ -87,7 +91,7 @@ class ChosenWindow(ScopedWindows):
         return super().bring_forward()
 
     def _gone(self) -> CommandFailed:
-        return CommandFailed(
+        return WindowGone(
             "The window you allowed is not there any more, so I stopped.",
             "not_found",
             fix="Open it again and repeat the request.",
@@ -109,7 +113,16 @@ class WindowScreen:
         self._take = take or photograph
 
     def capture(self, monitor: int | None = None) -> Shot:
-        return self._take(self._windows.chosen())
+        # A window that is fading away is still listed, but has no picture any more.
+        for _ in range(_FADES):
+            try:
+                return self._take(self._windows.chosen())
+            except WindowGone:
+                raise
+            except CommandFailed as error:
+                failed = error
+                time.sleep(0.05)
+        raise failed
 
     def capture_at(self, place: tuple[int, int]) -> Shot:
         return self.capture()
