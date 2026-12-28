@@ -343,7 +343,7 @@ class AgentLoop:
         scope = self.windows if isinstance(self.windows, ScopedWindows) else None
         if scope is not None:
             try:
-                scope.bring_forward()
+                self._in_place(scope)
             except CommandFailed as exc:
                 # Nothing was done yet, so the task ends before its first action.
                 return self._end(failure(exc))

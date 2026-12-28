@@ -4,6 +4,7 @@ A control is looked for by its exact name, then by the eyes, then by a close nam
 """
 
 import hashlib
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -57,6 +58,13 @@ _LOOKS = 3
 _AGAIN_S = 1.0
 #: A picture this old shows, together with two new ones, that a window stands still.
 _OLD_ENOUGH_S = 0.3
+_STRUCTURED = re.compile(r"""\s*[\[{].*["':].*[\]}]\s*$""", re.DOTALL)
+#: What a person or a model says for the button that closes a window.
+_TO_CLOSE = re.compile(
+    r"\b(?:close|closes|closing|fecha\w*|feche\w*|cerrar|cierra|fermer|chiud\w*|schlie\w*|kapat|x)\b"
+    r"|[×✕✖]",
+    re.IGNORECASE,
+)
 #: The ring of Ydev Pilot covers a whole monitor and lets every click through. Its bar does not.
 _RING_SIZE = 600_000
 
@@ -155,26 +163,40 @@ class Finder:
         direct = getattr(self.elements, "presses_directly", None)
         return window is not None and callable(direct) and bool(direct(window))
 
-    def may_stay_behind(self, window: Window | None) -> bool:
-        """Whether the person can keep another window in front while this one is worked in."""
-        return (
-            window is not None and self.presses_directly(window) and not self._covered(window)
-        )
+    def types_directly(self, window: Window | None) -> bool:
+        """Whether the fields of this window take a text without the keyboard."""
+        direct = getattr(self.elements, "types_directly", None)
+        return window is not None and callable(direct) and bool(direct(window))
 
-    def look(self, *, to_act: bool = True, to_press: bool = False) -> Scene:
+    def may_stay_behind(self, window: Window | None) -> bool:
+        """Whether the person can keep another window in front while this one is worked in.
+
+        It comes to the front only when the place of an action itself is covered, because the
+        person has to see what happens there.
+        """
+        return self.presses_directly(window)
+
+    def look(
+        self, *, to_act: bool = True, to_press: bool = False, to_type: bool = False
+    ) -> Scene:
         """Read the window the user means, and bring it to the front to act in it.
 
-        to_press says that a button is pressed next. Where that needs no mouse, the window only
-        has to be visible, and the person keeps the window they work in.
+        to_press says that a button is pressed next, to_type that a text is entered. Where that
+        needs no mouse and no keyboard, the window stays where it is, and the person keeps the
+        window they work in.
         """
         self.stop.check()
         self.clear_ring()
         window = self.windows.target()
-        in_front = to_act and not (to_press and self.presses_directly(window))
+        in_place = to_act and (
+            (to_press and self.presses_directly(window))
+            or (to_type and self.types_directly(window))
+        )
         if (
             window is not None
             and not window.focused
-            and (in_front or self._covered(window))
+            and not in_place
+            and (to_act or self._covered(window))
             # Under approve_all the window comes up with the yes to the action, not before it.
             and not getattr(self.windows, "asks", False)
             and self.windows.activate(window)
@@ -311,6 +333,14 @@ class Finder:
                 "The action had an empty target.",
                 "Name the control to use.",
             )
+        if _STRUCTURED.match(target):
+            # A model made up a code. The eyes would take it for whatever looks like it.
+            raise CommandFailed(
+                "That is not the name of a control, so I did not click.",
+                "not_found",
+                "The target was a piece of code.",
+                "Use the name of the control as the screen shows it.",
+            )
         for _ in range(_LOOKS):
             spot, elsewhere = self.named(target, scene), ""
             if spot is None:
@@ -323,6 +353,14 @@ class Finder:
                         raise
             spot = spot or self._similar(target, scene)
             if spot is not None:
+                closes = spot.element is not None and spot.element.closes_window
+                if closes and spot.how == "eyes" and not _TO_CLOSE.search(target):
+                    raise CommandFailed(
+                        "I only found the button that closes the window, so I did not click.",
+                        "not_found",
+                        "Nobody asked to close anything.",
+                        "Use the name of the control as the screen shows it.",
+                    )
                 return scene, usable(spot)
             self.rest(_AGAIN_S)
             before, scene = scene, self.look()

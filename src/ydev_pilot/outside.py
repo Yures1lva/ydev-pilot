@@ -169,8 +169,14 @@ class Outside:
         from ydev_pilot import api
 
         chosen = self._window(viewer)
-        chosen.bring_forward()
-        return api._act(work, windows=chosen, viewer=viewer)
+
+        def in_place(executor: Executor) -> StepResult:
+            # What needs the keyboard or the mouse brings the window to the front by itself.
+            if not executor.finder.may_stay_behind(chosen.target()):
+                chosen.bring_forward()
+            return work(executor)
+
+        return api._act(in_place, windows=chosen, viewer=viewer)
 
     def _click(
         self,

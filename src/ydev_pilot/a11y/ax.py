@@ -23,7 +23,9 @@ _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _SELECTED_ROLES = {"tab", "listitem", "treeitem"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
 #: Programs whose buttons are pressed without the mouse, so the person can go on using it.
-_DIRECT_APPS = {"com.apple.calculator"}
+_DIRECT_APPS = {"com.apple.calculator", "com.apple.Notes"}
+#: Programs whose fields take a text without the keyboard.
+_DIRECT_TEXT = {"com.apple.Notes"}
 _KEPT_HANDLES = 1000
 _CANNOT_COMPLETE = -25204
 _PERMISSION_NOTE = (
@@ -67,6 +69,7 @@ class AxSource:
         self._made = 0
         #: Whether the window read last belongs to a program whose buttons need no mouse.
         self.direct = False
+        self._text = False
 
     def presses_directly(self, window: Window) -> bool:
         """Whether the buttons of this window are pressed without the mouse."""
@@ -75,10 +78,55 @@ class AxSource:
         except Exception:
             return False
 
+    def types_directly(self, window: Window) -> bool:
+        """Whether the fields of this window take a text without the keyboard."""
+        try:
+            return _bundle_id(window.pid) in _DIRECT_TEXT
+        except Exception:
+            return False
+
+    def set_text(
+        self, element: Element, text: str, *, replace: bool = True, timeout_s: float = 1.0
+    ) -> bool:
+        """Add a text to a field without the keyboard. False means that nothing was written.
+
+        It never replaces anything: a text goes to the caret, or to the end when the field has no
+        caret, and a selection stays as it is.
+        """
+        node = self._handles.get(element.ref)
+        if replace or node is None or not element.enabled or element.role != "textbox":
+            return False
+        services = self._services
+        services.AXUIElementSetMessagingTimeout(node, timeout_s)
+        place = self._caret(node) if element.focused else self._attribute(
+            node, "AXNumberOfCharacters"
+        )
+        if place is None:
+            return False
+        caret = services.AXValueCreate(services.kAXValueTypeCFRange, (int(place), 0))
+        if services.AXUIElementSetAttributeValue(node, "AXSelectedTextRange", caret) != 0:
+            return False
+        error = services.AXUIElementSetAttributeValue(node, "AXSelectedText", text)
+        return error in {0, _CANNOT_COMPLETE}
+
+    def _writable(self, node: Any) -> bool:
+        error, writable = self._services.AXUIElementIsAttributeSettable(node, "AXValue", None)
+        return error == 0 and bool(writable)
+
+    def _caret(self, node: Any) -> int | None:
+        """The end of the selection, so that a text never takes the place of what is selected."""
+        chosen = self._attribute(node, "AXSelectedTextRange")
+        if chosen is None:
+            return None
+        found, area = self._services.AXValueGetValue(
+            chosen, self._services.kAXValueTypeCFRange, None
+        )
+        return int(area[0]) + int(area[1]) if found else None
+
     def invoke(self, element: Element, *, timeout_s: float = 1.0) -> bool:
         """Press a button without the mouse. False means that nothing was pressed."""
         node = self._handles.get(element.ref)
-        if node is None or not element.enabled:
+        if node is None or not element.enabled or element.role != "button":
             return False
         self._services.AXUIElementSetMessagingTimeout(node, timeout_s)
         error = self._services.AXUIElementPerformAction(node, "AXPress")
@@ -106,6 +154,7 @@ class AxSource:
         if window is None:
             return Snapshot(app="", window="", elements=(), source="ax", note="no window is open")
         self.direct = self.presses_directly(window)
+        self._text = self.types_directly(window)
         try:
             budget = TraversalBudget(max_elements, timeout_s, self._clock)
             root = self._root(window)
@@ -234,6 +283,9 @@ class AxSource:
             subrole,
         )
         enabled = bool(self._attribute(node, "AXEnabled"))
+        if self._text and role == "textbox" and self._attribute(node, "AXEnabled") is None:
+            # The body of a note does not say whether it is enabled. A locked one is read-only.
+            enabled = self._writable(node)
         focused = bool(self._attribute(node, "AXFocused"))
         if box is None:
             return None
@@ -252,9 +304,16 @@ class AxSource:
         name = self._name(node)
         raw_value = self._attribute(node, "AXValue")
         value = str(raw_value) if role in _VALUE_ROLES and raw_value is not None else None
+        if self._text and role == "textbox" and value is None and (
+            self._attribute(node, "AXNumberOfCharacters") == 0
+        ):
+            value = ""  # An empty note gives no value at all.
         checked = self._checked(raw_value) if role in _CHECKED_ROLES else None
         selected = self._selected(node, role, raw_value)
         closes_window = role == "button" and clean_name(subrole) == "AXCloseButton"
+        direct = (self.direct and role == "button" and not closes_window) or (
+            self._text and role == "textbox" and clean_name(subrole) != "AXSecureTextField"
+        )
         return Element(
             id=element_id,
             role=role,
@@ -267,9 +326,7 @@ class AxSource:
             selected=selected,
             visible=shown,
             closes_window=closes_window,
-            ref=self._handle(node)
-            if self.direct and role == "button" and not closes_window
-            else "",
+            ref=self._handle(node) if direct else "",
         )
 
     def _name(self, node: Any) -> str:

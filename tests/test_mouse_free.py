@@ -6,12 +6,13 @@ from typing import Any
 import pytest
 
 from calculator import calculator, display
-from fake_desktop import Pane
+from fake_desktop import Control, Pane
 from test_a11y_ax import WINDOW, FakeElement, FakeValueRef, make_source
 from test_one_answer import Planner
-from test_only_window import ask, start  # noqa: F401
+from test_only_window import Remote, ask, start  # noqa: F401
 from ydev_pilot import api
 from ydev_pilot.a11y import ax
+from ydev_pilot.interfaces import BrainReply
 from ydev_pilot.safety.killswitch import KillSwitch
 from ydev_pilot.safety.takeover import TakeoverWatcher
 
@@ -110,7 +111,7 @@ def test_only_the_buttons_of_the_calculator_get_a_handle(monkeypatch) -> None:
 
     source._services.AXUIElementPerformAction = act
 
-    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.Notes")
+    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.TextEdit")
     assert not any(e.ref for e in source.snapshot(window=WINDOW).elements)
     assert not source.direct
 
@@ -125,6 +126,120 @@ def test_only_the_buttons_of_the_calculator_get_a_handle(monkeypatch) -> None:
     assert source.invoke(seven)
     answer[0] = -25206  # The button does not know this action.
     assert not source.invoke(seven)
+
+
+class Writer(Remote):
+    """Writes one text into the note and says that it is done."""
+
+    def step(self, messages: list[Any], tools: list[Any], **options: Any) -> BrainReply:
+        self.sent.append((messages, tools))
+        call = {"name": "done", "arguments": {"summary": "Escrevi."}}
+        if len(self.sent) == 1:
+            call = {"name": "type_text", "arguments": {"text": "comprar pão"}}
+        return BrainReply(tool_calls=[{"function": call}])
+
+
+def notes(start: Any, *, takes: bool = True, covers: bool = False) -> tuple[Any, Pane, Pane]:  # noqa: F811
+    """Notes with an open note behind the window that the person works in.
+
+    That window always lies on the edge of Notes. With covers it hides the place of the text.
+    """
+    desk = start(Writer(), approve_all=False)
+    note = Pane(1, "Notas", app="Notas", box=(20, 40, 320, 300))
+    field = Control("textbox", "nota", (20, 40, 280, 200), value="antes ")
+    note.controls.append(field)
+    note.focused = field
+    mine = Pane(2, "Carta", app="Pages", box=(60, 60, 300, 300) if covers else (300, 40, 400, 300))
+    letter = Control("textbox", "carta", (20, 40, 200, 100), value="")
+    mine.controls.append(letter)
+    mine.focused = letter
+    desk.panes[:], desk.active = [mine, note], mine
+    read = desk._elements
+
+    def elements(pane: Any, first: int) -> list[Any]:
+        found = read(pane, first)
+        return [replace(e, ref=str(e.id)) for e in found] if pane is note else found
+
+    def set_text(element: Any, text: str, *, replace: bool = True, timeout_s: float = 1.0) -> bool:
+        assert not replace
+        if takes:
+            field.value = f"{field.value}{text}"
+        return takes
+
+    desk._elements, desk.set_text = elements, set_text
+    desk.presses_directly = desk.types_directly = lambda window: window.id == note.id
+    api._get_runtime().config["auto"] = True
+    return desk, note, mine
+
+
+@pytest.mark.parametrize("covers", [False, True])
+def test_a_text_goes_into_the_note_and_not_into_my_letter(start, covers: bool) -> None:  # noqa: F811
+    desk, note, mine = notes(start, covers=covers)
+    result, _ = ask("escreve comprar pão no Notas")
+    assert result["ok"], result
+    assert note.controls[0].value == "antes comprar pão"
+    assert mine.controls[0].value == ""
+    assert not [event for event in desk.events if event[0] in {"type", "left"}]
+    assert (desk.active is mine) != covers
+
+
+def test_a_note_that_refuses_gets_the_text_by_keyboard_once(start) -> None:  # noqa: F811
+    desk, note, mine = notes(start, takes=False)
+    result, _ = ask("escreve comprar pão no Notas")
+    assert result["ok"], result
+    assert note.controls[0].value == "antes comprar pão"
+    assert mine.controls[0].value == ""
+    assert [event for event in desk.events if event[0] == "type"] == [("type", "comprar pão")]
+
+
+def test_a_text_never_replaces_what_is_selected(monkeypatch) -> None:
+    note = FakeElement(AXRole="AXTextArea", AXTitle="nota", AXValue="abc", AXFocused=True)
+    note.attributes |= {"AXSelectedTextRange": FakeValueRef((1, 2)), "AXNumberOfCharacters": 9}
+    secret = FakeElement(AXRole="AXTextField", AXSubrole="AXSecureTextField", AXTitle="senha")
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=[note, secret]))
+    calls: list[Any] = []
+    answers = {"AXSelectedTextRange": 0, "AXSelectedText": 0}
+    services = source._services
+    services.kAXValueTypeCFRange = "range"
+    services.AXUIElementSetMessagingTimeout = lambda node, seconds: 0
+    services.AXValueCreate = lambda kind, value: value
+    services.AXValueGetValue = lambda value, kind, output: (True, value.value)
+
+    def write(node: Any, name: str, value: Any) -> int:
+        calls.append((name, value))
+        return answers[name]
+
+    services.AXUIElementSetAttributeValue = write
+
+    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.calculator")
+    assert not any(e.ref for e in source.snapshot(window=WINDOW).elements)
+    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.Notes")
+    field, password = source.snapshot(window=WINDOW).elements
+    assert field.ref and not password.ref
+
+    # The body of a real note does not say whether it is enabled.
+    del note.attributes["AXEnabled"]
+    for writable in (False, True):
+        services.AXUIElementIsAttributeSettable = lambda node, name, out, w=writable: (0, w)
+        field = source.snapshot(window=WINDOW).elements[0]
+        assert field.enabled == writable
+    # An empty one has no value, and one that cannot be read must not look empty.
+    del note.attributes["AXValue"]
+    for count, value in ((0, ""), (9, None)):
+        note.attributes["AXNumberOfCharacters"] = count
+        assert source.snapshot(window=WINDOW).elements[0].value == value
+
+    assert source.set_text(field, "x", replace=False)
+    assert calls == [("AXSelectedTextRange", (3, 0)), ("AXSelectedText", "x")]
+    calls.clear()
+    assert source.set_text(replace(field, focused=False), "x", replace=False)
+    assert calls[0] == ("AXSelectedTextRange", (9, 0))
+    calls.clear()
+    assert not source.set_text(field, "x")  # Replacing a whole note is never done this way.
+    assert not source.invoke(field) and not calls
+    answers["AXSelectedTextRange"] = -25200
+    assert not source.set_text(field, "x", replace=False)
+    assert [name for name, _ in calls] == ["AXSelectedTextRange"]
 
 
 def test_moving_the_mouse_pauses_only_while_the_task_needs_it() -> None:

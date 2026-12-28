@@ -502,20 +502,30 @@ def _choose_window(runtime: Runtime, windows: WindowSource, request: str) -> Cho
 def _open_named(windows: WindowSource, request: str) -> None:
     """Open the program that the request names when no window of it can be seen."""
     from ydev_pilot.actions.installed import named_in
-    from ydev_pilot.agent.commands import Command
-    from ydev_pilot.agent.result import CommandFailed
     from ydev_pilot.agent.scope import ScopedWindows
     from ydev_pilot.agent.targets import window_named
 
     name = None if isinstance(windows, ScopedWindows) else named_in(request)
-    if name is None or window_named(name, windows.windows()) is not None:
-        return
+    if name is not None and window_named(name, windows.windows()) is None:
+        _open_program(windows, name)
+
+
+def _open_program(windows: WindowSource, name: str, *others: str) -> None:
+    """Open a program and wait for its window. others are its names in other languages."""
+    from ydev_pilot.agent.commands import Command
+    from ydev_pilot.agent.result import CommandFailed
+    from ydev_pilot.agent.targets import window_named
+
     step = _executor(windows).run(Command("open", f"{name} app"))
-    if not step.ok:
+
+    def shown() -> bool:
+        return any(window_named(each, windows.windows()) for each in (name, *others))
+
+    if not step.ok and not shown():
         raise CommandFailed(step.error, step.code, step.reason, step.fix)
     # The screen changes as soon as a program starts, and its window comes later.
     runtime, end = _get_runtime(), time.monotonic() + _FOLLOW_S
-    while window_named(name, windows.windows()) is None:
+    while not shown():
         runtime.stop.check()
         if time.monotonic() >= end:
             raise CommandFailed(
@@ -524,6 +534,76 @@ def _open_named(windows: WindowSource, request: str) -> None:
                 fix="Open its window yourself, then try again.",
             )
         time.sleep(0.1)
+
+
+def _ready_notes(
+    windows: WindowSource, request: str, commands: list[Command] | None
+) -> list[Command] | None:
+    """Get Notes ready for a text, so that only the writing itself is left to do.
+
+    Whatever opens Notes also starts a new note: the one it shows then belongs to the person, and
+    nobody chose it for this text.
+    """
+    from ydev_pilot.actions.installed import programs
+    from ydev_pilot.agent.commands import Command
+    from ydev_pilot.agent.notes import for_notes, spoken_note
+    from ydev_pilot.agent.scope import ScopedWindows
+    from ydev_pilot.agent.targets import window_named
+
+    if isinstance(windows, ScopedWindows):
+        return commands
+    note = spoken_note(request) or for_notes(commands)
+    if note is None:
+        return commands
+    # The window carries the name in the language of the Mac.
+    names = sorted(n for n, path in programs().values() if path.endswith("/Notes.app"))
+
+    def shown() -> Window | None:
+        listed = windows.windows()
+        return next((w for n in names if (w := window_named(n, listed)) is not None), None)
+
+    window = shown()
+    fresh = note.fresh or window is None
+    if window is None or note.open:
+        _open_program(windows, *names)
+        window = shown()
+    assert window is not None
+    if fresh:
+        _new_note(windows, window)
+    return [Command("type", window.app, text=note.text)]
+
+
+def _new_note(windows: WindowSource, window: Window) -> None:
+    """Start an empty note. Without one nothing is written, never into another note."""
+    from ydev_pilot.agent.notes import NEW_NOTE
+    from ydev_pilot.agent.result import CommandFailed
+
+    executor, stop = _executor(windows), _get_runtime().stop
+    pressed, end = False, time.monotonic() + _FOLLOW_S
+    with executor.working_in(window):
+        while time.monotonic() < end:
+            stop.check()
+            elements = executor.finder.look(to_press=True).elements
+            fields = [e for e in elements if e.role == "textbox" and e.enabled]
+            if len(fields) == 1 and fields[0].value == "":
+                return
+            button = next(
+                (e for e in elements if e.role == "button" and e.enabled
+                 and _plain(e.name).strip() in NEW_NOTE), None,
+            )  # fmt: skip
+            if button is not None and not pressed:
+                pressed = True
+                executor.click_on(button.name)
+                executor.finder.invalidate()
+                continue
+            time.sleep(0.1)
+            executor.finder.invalidate()
+    raise CommandFailed(
+        "I could not start a new note, so I wrote nothing.",
+        "needs_user",
+        "The note that is open belongs to you.",
+        "Open an empty note yourself, then ask me again.",
+    )
 
 
 #: What these programs show is secret, so a yes for one of them is never kept.
@@ -1043,6 +1123,8 @@ def run_task(
             commands = follow_up(goal)
             if commands is None:
                 commands = parse(goal)
+            if mode == "do" and not runtime.config.get("dry_run"):
+                commands = _ready_notes(windows, goal, commands)
             if _remote(runtime):
                 result = _remote_task(
                     runtime, goal, mode, max_steps, context, max_seconds, windows, commands

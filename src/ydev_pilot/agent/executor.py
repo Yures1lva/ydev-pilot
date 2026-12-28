@@ -8,8 +8,8 @@ import json
 import os
 import re
 import time
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -533,8 +533,13 @@ class Executor:
             if not changed(before, now, there):
                 self._effect(now, click, there)
 
-    def _look(self, to_act: bool = True, to_press: bool = False) -> Scene:
-        scene = self.finder.look(to_act=to_act, to_press=to_press and self._a11y_actions != "off")
+    def _look(
+        self, to_act: bool = True, to_press: bool = False, to_type: bool = False
+    ) -> Scene:
+        direct = self._a11y_actions != "off"
+        scene = self.finder.look(
+            to_act=to_act, to_press=to_press and direct, to_type=to_type and direct
+        )
         if to_act:
             judged = self.policy.judge("press", window=scene.window)
             if judged.forbidden:
@@ -583,6 +588,7 @@ class Executor:
                 and (
                     front.focused
                     or (verb == "click" and self.finder.presses_directly(scene.window))
+                    or (verb == "type" and self.finder.types_directly(scene.window))
                 )
             )
             if not ready and self.windows.activate(scene.window):
@@ -1086,18 +1092,48 @@ class Executor:
             size, value = abs(moved - value) / count, moved
         raise _unproven(f"{spot.name} is at {value:g}, and I could not bring it to {goal:g}.")
 
+    def _takes_text(self, scene: Scene, spot: Spot | None) -> bool:
+        """Whether this field takes a text without the keyboard."""
+        return (
+            spot is not None
+            and spot.element is not None
+            and bool(spot.element.ref)
+            and self._a11y_actions == "auto"
+            and self.finder.types_directly(scene.window)
+        )
+
+    @contextmanager
+    def working_in(self, window: Window) -> Iterator[None]:
+        """Work in this window, whichever one the person has in front."""
+        from ydev_pilot.perception.only_window import ChosenWindow
+
+        source = self.windows
+        self.windows = self.finder.windows = ChosenWindow(source, window)
+        try:
+            yield
+        finally:
+            self.windows = self.finder.windows = source
+
     def _do_type(self, command: Command) -> StepResult:
-        scene, spot = self._look(), None
+        scene, spot = self._look(to_type=True), None
         window = window_named(command.target, scene.windows) if command.target else None
         if window is not None and not window.launcher:
+            if self._a11y_actions == "auto" and self.finder.types_directly(window):
+                with self.working_in(window):
+                    return self._do_type(replace(command, target=""))
             self.windows.activate(window)
             scene = self._look()
         elif command.target:
             scene, spot = self.finder.find(command.target, scene, _FIELD)
         spot = spot or _field(scene)
+        direct = self._takes_text(scene, spot)
+        if not direct and scene.window is not None and not scene.window.focused:
+            # The keyboard writes into the window in front.
+            scene = self._look()
+            spot = (self._again(spot, scene) or spot) if spot else _field(scene)
         if scene.window is None and spot is None:
             raise _no_window("type anything", "The text")
-        where = spot.name if spot else title(scene.window)
+        where = (spot.name if spot else "") or title(scene.window)
         text = command.text
         self._permit("type", scene, f"Type {self._said(text)} into {where}", spot, text=text)
         turbo = (
@@ -1114,7 +1150,7 @@ class Executor:
             spot is not None
             and spot.element is not None
             and spot.element.ref
-            and self._prefer_a11y_actions()
+            and (direct or self._prefer_a11y_actions())
         ):
             written, after = self._a11y_set_text(scene, spot, text, replace=False)
             if written:
@@ -1129,6 +1165,10 @@ class Executor:
                 raise _unproven(
                     f"I typed into {where}, but I cannot see whether the text arrived there."
                 )
+            if direct:
+                # Refused, so nothing was written. The keyboard needs the window in front.
+                scene = self._look()
+                spot = self._again(spot, scene) or spot
         if spot is not None and not (spot.element and spot.element.focused):
             self._hit(scene, spot)
         ready = _in_front(self.finder.now())
@@ -1143,6 +1183,7 @@ class Executor:
                 and spot.element.ref
                 and self._allow_a11y_fallback()
                 and not self._prefer_a11y_actions()
+                and not direct
             ):
                 written, after = self._a11y_set_text(ready, spot, text, replace=False)
                 if written:
