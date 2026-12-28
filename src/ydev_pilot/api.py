@@ -973,7 +973,17 @@ def _watch_takeover(runtime: Runtime, mode: str) -> AbstractContextManager[Any]:
         return nullcontext()
     from ydev_pilot.safety.takeover import TakeoverWatcher
 
-    return TakeoverWatcher(runtime.stop, position, actuator=actuator, bus=runtime.bus)
+    before = getattr(actuator, "last_input", 0.0)
+
+    def mouse_free() -> bool:
+        """Only buttons that need no mouse so far. The first real input ends it for this task."""
+        return bool(getattr(runtime._elements, "direct", False)) and (
+            getattr(actuator, "last_input", 0.0) == before
+        )
+
+    return TakeoverWatcher(
+        runtime.stop, position, actuator=actuator, bus=runtime.bus, mouse_free=mouse_free
+    )
 
 
 def _handover_report(command: Command, step: StepResult) -> str:

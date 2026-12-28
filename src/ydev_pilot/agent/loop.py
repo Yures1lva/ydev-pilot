@@ -38,6 +38,7 @@ from ydev_pilot.interfaces import (
     Shot,
 )
 from ydev_pilot.perception.change import ScreenSignature, motion, moved_on, sign, target_box
+from ydev_pilot.perception.only_window import ChosenWindow
 from ydev_pilot.perception.screen import capture_for, downscale
 from ydev_pilot.perception.windows import Window, WindowSource, make_windows
 from ydev_pilot.providers.openai_compat import vision_message
@@ -357,7 +358,7 @@ class AgentLoop:
                 if self.overlay is not None:
                     self.overlay.clear()
                 # A scoped task raises its app again when another one came to the front.
-                front = scope.bring_forward() if scope is not None else None
+                front = self._in_place(scope) if scope is not None else None
                 shot = capture_for(self.screen, front or self.windows.target())
                 self._shot = shot
                 window = self._window = front or self.windows.target()
@@ -624,6 +625,21 @@ class AgentLoop:
             if not isinstance(target, str) or not target.strip():
                 raise ActionParseError("Provide a non-empty target for click")
         return ToolCall(call.name, arguments, call.call_id)
+
+    def _in_place(self, scope: ScopedWindows) -> Window:
+        """The window of the task: in front, or just in sight when its buttons need no mouse.
+
+        A key or a text brings it to the front by itself.
+        """
+        window = scope.target()
+        if (
+            window is not None
+            and self.executor is not None
+            and isinstance(scope, ChosenWindow)
+            and self.executor.finder.may_stay_behind(window)
+        ):
+            return window
+        return scope.bring_forward()
 
     def _execute_proven(self, call: ToolCall) -> StepResult:
         """Run one model command through the same proof path as parsed commands and the API."""

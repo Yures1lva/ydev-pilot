@@ -221,7 +221,8 @@ class Executor:
         arguments = {"target": target, "button": button, "double": double}
 
         def click() -> StepResult:
-            return self._press(*self.finder.find(target, self._look()), button, double)
+            scene = self._look(to_press=button == "left" and not double)
+            return self._press(*self.finder.find(target, scene), button, double)
 
         return self._reported("click", arguments, click)
 
@@ -532,8 +533,8 @@ class Executor:
             if not changed(before, now, there):
                 self._effect(now, click, there)
 
-    def _look(self, to_act: bool = True) -> Scene:
-        scene = self.finder.look(to_act=to_act)
+    def _look(self, to_act: bool = True, to_press: bool = False) -> Scene:
+        scene = self.finder.look(to_act=to_act, to_press=to_press and self._a11y_actions != "off")
         if to_act:
             judged = self.policy.judge("press", window=scene.window)
             if judged.forbidden:
@@ -576,9 +577,15 @@ class Executor:
         """Pre-send visual safety check: ensure target window is in front and unoccluded."""
         if scene.window is not None:
             front = self.windows.target()
-            if (
-                front is None or front.id != scene.window.id or not front.focused
-            ) and self.windows.activate(scene.window):
+            ready = (
+                front is not None
+                and front.id == scene.window.id
+                and (
+                    front.focused
+                    or (verb == "click" and self.finder.presses_directly(scene.window))
+                )
+            )
+            if not ready and self.windows.activate(scene.window):
                 scene = self.finder.now()
         self._clear_the_way(scene, spot)
         top = self.finder.window_at(spot.place)
@@ -785,7 +792,10 @@ class Executor:
             and spot.element is not None
             and bool(spot.element.ref)
         )
-        prefer_a11y = can_a11y and self._prefer_a11y_actions()
+        prefer_a11y = can_a11y and (
+            self._prefer_a11y_actions()
+            or (self._a11y_actions == "auto" and self.finder.presses_directly(scene.window))
+        )
         risky = bool(press_risk(spot.name, spot.role))
         if prefer_a11y:
             dispatched, after = self._a11y_invoke(scene, spot)
@@ -873,7 +883,7 @@ class Executor:
     # The commands
 
     def _do_click(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look())
+        scene, spot = self.finder.find(command.target, self._look(to_press=True))
         if command.on and self._state(spot, scene):
             return StepResult(True, f"{spot.name} was already selected.", how=spot.how)
         return self._press(scene, spot)

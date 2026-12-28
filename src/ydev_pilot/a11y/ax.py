@@ -22,6 +22,10 @@ from ydev_pilot.perception.windows import Window, WindowSource, make_windows
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _SELECTED_ROLES = {"tab", "listitem", "treeitem"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
+#: Programs whose buttons are pressed without the mouse, so the person can go on using it.
+_DIRECT_APPS = {"com.apple.calculator"}
+_KEPT_HANDLES = 1000
+_CANNOT_COMPLETE = -25204
 _PERMISSION_NOTE = (
     "Accessibility permission is required. Enable Ydev Pilot in "
     "System Settings > Privacy & Security > Accessibility."
@@ -40,6 +44,13 @@ def _window_id(element: Any) -> int:
     return window_id(element)
 
 
+def _bundle_id(pid: int) -> str:
+    from AppKit import NSRunningApplication
+
+    program = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+    return str(program.bundleIdentifier() or "") if program is not None else ""
+
+
 class AxSource:
     """Read the accessibility tree of one window."""
 
@@ -52,6 +63,36 @@ class AxSource:
         self._services = _load_ax()
         self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
+        self._handles: dict[str, Any] = {}
+        self._made = 0
+        #: Whether the window read last belongs to a program whose buttons need no mouse.
+        self.direct = False
+
+    def presses_directly(self, window: Window) -> bool:
+        """Whether the buttons of this window are pressed without the mouse."""
+        try:
+            return _bundle_id(window.pid) in _DIRECT_APPS
+        except Exception:
+            return False
+
+    def invoke(self, element: Element, *, timeout_s: float = 1.0) -> bool:
+        """Press a button without the mouse. False means that nothing was pressed."""
+        node = self._handles.get(element.ref)
+        if node is None or not element.enabled:
+            return False
+        self._services.AXUIElementSetMessagingTimeout(node, timeout_s)
+        error = self._services.AXUIElementPerformAction(node, "AXPress")
+        # Without an answer in time the press may have arrived. A second one could do harm, and
+        # the screen shows whether it worked.
+        return error in {0, _CANNOT_COMPLETE}
+
+    def _handle(self, node: Any) -> str:
+        self._made += 1
+        ref = f"ax:{self._made}"
+        self._handles[ref] = node
+        while len(self._handles) > _KEPT_HANDLES:
+            del self._handles[next(iter(self._handles))]
+        return ref
 
     def snapshot(
         self,
@@ -64,6 +105,7 @@ class AxSource:
         window = window or self._windows.target()
         if window is None:
             return Snapshot(app="", window="", elements=(), source="ax", note="no window is open")
+        self.direct = self.presses_directly(window)
         try:
             budget = TraversalBudget(max_elements, timeout_s, self._clock)
             root = self._root(window)
@@ -225,6 +267,9 @@ class AxSource:
             selected=selected,
             visible=shown,
             closes_window=closes_window,
+            ref=self._handle(node)
+            if self.direct and role == "button" and not closes_window
+            else "",
         )
 
     def _name(self, node: Any) -> str:

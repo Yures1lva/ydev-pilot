@@ -56,6 +56,7 @@ class TakeoverWatcher:
         grace_seconds: float = GRACE_SECONDS,
         resume_after: float = RESUME_AFTER,
         still_threshold: float = STILL_THRESHOLD,
+        mouse_free: Callable[[], bool] = lambda: False,
     ) -> None:
         self._stop = stop
         self._position = position
@@ -68,6 +69,8 @@ class TakeoverWatcher:
         self.grace_seconds = grace_seconds
         self.resume_after = resume_after
         self.still_threshold = still_threshold
+        #: True while the task does not need the mouse. The person can move it then.
+        self.mouse_free = mouse_free
 
         self._anchor: tuple[int, int] | None = None
         self._paused_by_me = False
@@ -109,6 +112,10 @@ class TakeoverWatcher:
             elif now - self._last_human >= self.resume_after:
                 self._resume(pos)
             return self.active
+
+        if self.mouse_free():
+            self._anchor = pos
+            return False
 
         last_input = float(getattr(self._actuator, "last_input", 0.0) or 0.0)
         pointer = getattr(self._actuator, "pointer", None)

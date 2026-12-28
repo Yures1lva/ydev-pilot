@@ -150,15 +150,31 @@ class Finder:
 
     # Looking
 
-    def look(self, *, to_act: bool = True) -> Scene:
-        """Read the window the user means, and bring it to the front to act in it."""
+    def presses_directly(self, window: Window | None) -> bool:
+        """Whether the buttons of this window are pressed without the mouse."""
+        direct = getattr(self.elements, "presses_directly", None)
+        return window is not None and callable(direct) and bool(direct(window))
+
+    def may_stay_behind(self, window: Window | None) -> bool:
+        """Whether the person can keep another window in front while this one is worked in."""
+        return (
+            window is not None and self.presses_directly(window) and not self._covered(window)
+        )
+
+    def look(self, *, to_act: bool = True, to_press: bool = False) -> Scene:
+        """Read the window the user means, and bring it to the front to act in it.
+
+        to_press says that a button is pressed next. Where that needs no mouse, the window only
+        has to be visible, and the person keeps the window they work in.
+        """
         self.stop.check()
         self.clear_ring()
         window = self.windows.target()
+        in_front = to_act and not (to_press and self.presses_directly(window))
         if (
             window is not None
             and not window.focused
-            and (to_act or self._covered(window))
+            and (in_front or self._covered(window))
             # Under approve_all the window comes up with the yes to the action, not before it.
             and not getattr(self.windows, "asks", False)
             and self.windows.activate(window)
