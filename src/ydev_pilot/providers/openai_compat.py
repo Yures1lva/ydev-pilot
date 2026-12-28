@@ -423,9 +423,8 @@ class OpenAICompatBrain:
                 if named and float(named[1]) <= MOST_PAUSE:
                     pauses -= 1
                     seconds = float(named[1]) + 0.5
-                    self._emit("loading")
+                    self._emit("limit", seconds, self._scrub(error_text(response)))
                     time.sleep(seconds)
-                    self._emit("ready", seconds)
                     continue
             if response.status_code in (400, 422):
                 refused = [k for k in _OPTIONAL if k in payload and k in response.text]
@@ -436,11 +435,10 @@ class OpenAICompatBrain:
             self._last_answer = time.monotonic()
             return response.json()
 
-    def _emit(self, phase: str, seconds: float = 0.0) -> None:
+    def _emit(self, phase: str, seconds: float = 0.0, reason: str = "") -> None:
         if self._on_event is not None:
-            self._on_event(
-                {"role": self.role, "model": self.model, "phase": phase, "seconds": seconds}
-            )
+            event = {"role": self.role, "model": self.model, "phase": phase, "seconds": seconds}
+            self._on_event({**event, "reason": reason} if reason else event)
 
     def _scrub(self, text: str) -> str:
         return redact_text(text, self._secrets) if self._secrets else text

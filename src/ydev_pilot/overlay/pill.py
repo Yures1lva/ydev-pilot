@@ -1021,6 +1021,8 @@ class Pill(QWidget):
     reply_voice_changed = Signal(bool)
     settings_requested = Signal()
     timeline_requested = Signal()
+    #: Where on the screen the menu should open.
+    menu_requested = Signal(QPoint)
     close_requested = Signal()
     confirm_answered = Signal(str, str)
 
@@ -1690,6 +1692,14 @@ class Pill(QWidget):
             if part.isVisibleTo(self) and part.rect().contains(part.mapFrom(self, pos)):
                 return part
         return None
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802
+        """The right button on the icon or the bar opens the menu of the menu bar."""
+        if self._drag_target(event.pos()) is None:
+            event.ignore()
+            return
+        event.accept()
+        self.menu_requested.emit(event.globalPos())
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:

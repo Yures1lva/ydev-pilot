@@ -362,7 +362,7 @@ class AgentLoop:
                     model_image, _ = downscale(shot.image, self.max_side)
                     active = f"{window.app} {window.title}".strip() if window else ""
                     recent = "\n".join(self._history[-_REMEMBERED:]) or "No actions yet."
-                    if self._history:
+                    if self._history and proven:
                         recent += f"\n{_GO_ON}"
                     grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                     prompt = (
@@ -432,7 +432,10 @@ class AgentLoop:
                     if call.name == "done":
                         if self.executor is not None and proven == 0:
                             raise ActionParseError(
-                                "The task cannot be done before an action has been checked"
+                                "The task cannot be done before an action has been checked. "
+                                "You have done nothing yet, so a result that is on the screen "
+                                "is from before. Carry out every step of the goal now, and clear "
+                                "an old entry first"
                             )
                         summary = str(call.arguments["summary"])
                         self._emit_action("done", call.name, call.arguments, step)

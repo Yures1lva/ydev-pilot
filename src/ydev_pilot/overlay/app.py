@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import signal
 import sys
@@ -139,6 +140,8 @@ class TrayController(QObject):
         set_mic_muted: Callable[[bool], None],
         set_reply_voice: Callable[[bool], None],
         set_autostart: Callable[[bool], None],
+        set_auto: Callable[[bool], None],
+        auto_enabled: bool,
         quit_app: Callable[[], None],
         autostart_enabled: bool,
         autostart_available: bool,
@@ -163,6 +166,9 @@ class TrayController(QObject):
         self.voice_action = self.menu.addAction(strings.text(self.locale, "voice_replies"))
         self.voice_action.setCheckable(True)
         self.voice_action.setChecked(True)
+        self.auto_action = self.menu.addAction(strings.text(self.locale, "auto_mode"))
+        self.auto_action.setCheckable(True)
+        self.auto_action.setChecked(auto_enabled)
         self.autostart_action = self.menu.addAction(
             strings.text(self.locale, "start_at_login")
         )
@@ -179,6 +185,7 @@ class TrayController(QObject):
         self.mute_action.triggered.connect(set_mic_muted)
         self.voice_action.triggered.connect(set_reply_voice)
         self.autostart_action.triggered.connect(set_autostart)
+        self.auto_action.triggered.connect(set_auto)
         self.quit_action.triggered.connect(quit_app)
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.icon = QSystemTrayIcon(_tray_icon(palette), self)
@@ -482,9 +489,12 @@ class OverlayApp(QObject):
         hotkey_settings: dict[str, Any] | None = None,
         hotkeys_factory: Callable[[Callable[[], None], Callable[[], None]], Any] | None = None,
         locale: str | None = None,
+        auto: bool = False,
+        save_auto: Callable[[bool], None] = lambda enabled: None,
     ) -> None:
         super().__init__()
         self.session = session
+        self._save_auto = save_auto
         selected = str(locale or "").strip()
         if selected and selected.casefold() not in {"auto", "multi", "multilingual"}:
             self.locale = strings.resolve_locale(selected)
@@ -544,6 +554,8 @@ class OverlayApp(QObject):
             set_mic_muted=self._set_mic_muted,
             set_reply_voice=self._set_reply_voice,
             set_autostart=self._set_autostart,
+            set_auto=self._set_auto,
+            auto_enabled=auto,
             quit_app=self.quit,
             autostart_enabled=self._autostart_enabled(),
             autostart_available=autostart is not None,
@@ -617,6 +629,7 @@ class OverlayApp(QObject):
         self.pill.text_edited.connect(self._schedule_idle)
         self.pill.settings_requested.connect(self._open_model_settings)
         self.pill.timeline_requested.connect(self._toggle_timeline)
+        self.pill.menu_requested.connect(self.tray.menu.popup)
         self.pill.cancel_requested.connect(self.session.cancel)
         self.pill.mic_muted_changed.connect(self._set_mic_muted)
         self.pill.reply_voice_changed.connect(self._set_reply_voice)
@@ -768,6 +781,12 @@ class OverlayApp(QObject):
         self.pill._update_voice_icon()
         self.tray.sync(mic_muted=self.pill._mic.isChecked(), reply_voice=enabled)
         self.session.set_reply_voice(enabled)
+
+    def _set_auto(self, enabled: bool) -> None:
+        """Only the person turns this on, here. What is done without a card shows in the history."""
+        self._save_auto(enabled)
+        if enabled and not self.timeline_panel.isVisible():
+            self._toggle_timeline()
 
     def _autostart_enabled(self) -> bool:
         if self._autostart is None:
@@ -925,6 +944,12 @@ class OverlayApp(QObject):
                 self._schedule_idle()
         elif event_type == "takeover":
             self._set_takeover(bool(data.get("active", False)))
+        elif event_type == "model" and data.get("phase") == "limit":
+            seconds = str(math.ceil(float(data.get("seconds") or 0)))
+            self._wake()
+            self.pill.set_notice(
+                strings.format_text(self.locale, "model_limit", seconds=seconds)
+            )
         elif event_type == "notice":
             message = str(data.get("message", ""))
             if message:
@@ -1040,6 +1065,18 @@ def _set_dpi_awareness() -> None:
         pass
 
 
+def _save_auto(enabled: bool) -> None:
+    """Switch the auto mode of the open program at once, and keep the choice."""
+    from ydev_pilot import api
+    from ydev_pilot.config import load_config, save_config
+
+    api._get_runtime().config["auto"] = enabled
+    try:
+        save_config({**load_config(), "auto": enabled})
+    except (OSError, ValueError) as error:
+        log.warning("the auto mode was not saved", exc_info=error)
+
+
 def run_up(config: dict[str, Any]) -> int:
     """Build and run the resident duplex session with the floating overlay."""
     from ydev_pilot import api, outside
@@ -1058,6 +1095,8 @@ def run_up(config: dict[str, Any]) -> int:
         application_bus=application_bus,
         hotkey_settings=dict(config.get("hotkeys") or {}),
         locale=str(config.get("language") or "").strip() or None,
+        auto=bool(config.get("auto")),
+        save_auto=_save_auto,
     )
     session_overlay = SessionOverlay(overlay.pointer, parent=overlay, pill=overlay.pill)
     api.attach_overlay(session_overlay)

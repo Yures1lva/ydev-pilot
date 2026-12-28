@@ -277,9 +277,14 @@ def test_a_limit_per_minute_is_waited_out_and_a_long_one_is_told(
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
 
     brain = gemini(handler, monkeypatch)
+    events: list[dict[str, object]] = []
+    brain._on_event = events.append
     if waited:
         assert brain.step([{"role": "user", "content": "Hi"}], []).content == "ok"
     else:
         with pytest.raises(ProviderError, match="is used up for now"):
             brain.step([{"role": "user", "content": "Hi"}], [])
     assert slept == pytest.approx(waited)
+    assert [event["phase"] for event in events if event["phase"] == "limit"] == ["limit"][
+        : len(waited)
+    ]

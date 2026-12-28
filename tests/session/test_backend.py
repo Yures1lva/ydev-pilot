@@ -99,6 +99,12 @@ def test_models_load_in_the_order_the_first_request_needs_them(runtime: FakeRunt
     assert events == [{"role": "eyes", "model": "x", "phase": "loading"}]
 
 
+def test_a_remote_model_is_asked_once_whatever_it_is_used_for(runtime: FakeRuntime) -> None:
+    runtime.config["hosted"] = "gemini"
+    LocalBackend(runtime).preload(lambda event: None)
+    assert runtime.loaded == ["decider"]
+
+
 def test_the_agent_gets_the_request_and_the_conversation_apart(
     runtime: FakeRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:

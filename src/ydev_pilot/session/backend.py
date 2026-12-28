@@ -32,6 +32,7 @@ class LocalBackend:
         """Load what the first request needs, in that order. One server can hold all of them."""
         runtime = self.runtime
         runtime.bus.on("model", lambda **event: on_model(event))
+        asked: set[tuple[str, str]] = set()
         for model in (
             getattr(runtime.get_decider(), "client", None),
             getattr(runtime.get_grounder(), "brain", None),
@@ -39,6 +40,13 @@ class LocalBackend:
         ):
             if not hasattr(model, "load"):
                 continue
+            if self._remote:
+                # There is nothing to load, and each try counts against the limit of the key. One
+                # still tells at the start whether the key works.
+                served = (getattr(model, "base_url", ""), getattr(model, "model", ""))
+                if served in asked:
+                    continue
+                asked.add(served)
             try:
                 model.load()
             except ModelError as error:

@@ -93,7 +93,7 @@ class Outside:
         from ydev_pilot import api
         from ydev_pilot.agent.result import CommandFailed
 
-        if viewer in self._known:
+        if viewer in self._known or self._runtime.auto:
             return
         if not api._ask(f"Let {viewer} use this computer until Ydev Pilot closes?"):
             raise CommandFailed("The person said no, so nothing was done.", "declined")

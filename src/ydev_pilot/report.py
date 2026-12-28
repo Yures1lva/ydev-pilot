@@ -124,6 +124,12 @@ class RunReport:
             return [(f"Loading {name}. The first answer can take a minute.", False)]
         if phase == "ready":
             return [(f"{name} is ready after {_seconds(data) or 'loading'}", False)]
+        if phase == "limit":
+            reason = " ".join(str(data.get("reason", "")).split())
+            return [
+                (f"The limit of {name} is reached. Going on in {_seconds(data)}.", False),
+                (f"  {reason[:400]}", True),
+            ]
         return [(f"  {role} {name} answered in {_seconds(data)}", True)]
 
     def _decision(self, data: dict[str, Any]) -> list[tuple[str, bool]]:

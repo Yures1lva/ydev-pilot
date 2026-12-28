@@ -8,6 +8,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlparse
 
+from ydev_pilot.actions.installed import path_of
+
 _NON_WORD = re.compile(r"[\W_]+")
 # A field code in the Exec key of a desktop entry, such as %U, or %% for a literal %
 _EXEC_FIELD_CODE = re.compile(r"%(.)")
@@ -374,7 +376,7 @@ def open_target(
             launcher(["open", str(path) if is_path else what])
         else:
             # A launcher that returns a non-zero exit code means macOS could not find the app.
-            if launcher(["open", "-a", what]):
+            if launcher(["open", "-a", path_of(what) or what]):
                 raise FileNotFoundError(f"Cannot find an app, URL or path named {what}")
         return
     if is_url or is_path:

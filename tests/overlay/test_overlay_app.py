@@ -3,7 +3,7 @@ import threading
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRect, Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QContextMenuEvent, QCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
@@ -1477,3 +1477,80 @@ def test_closing_the_program_takes_an_open_question_away(qapp, backdrop, pump) -
     card = app.question
     app.close()
     assert not card.isVisible() and not app._cards and session.confirm_answers == []
+
+
+def test_the_auto_mode_is_switched_in_the_menu_and_opens_the_history(qapp, backdrop, pump) -> None:
+    saved: list[bool] = []
+    app = OverlayApp(
+        FakeSession(),
+        pill=Pill(),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
+        locale="pt-BR",
+        save_auto=saved.append,
+    )
+    app.start()
+    try:
+        assert app.tray.auto_action.text() == "Modo auto (sem perguntar)"
+        assert not app.tray.auto_action.isChecked()
+        app.tray.auto_action.trigger()
+        assert saved == [True] and app.timeline_panel.isVisible()
+        app.tray.auto_action.trigger()
+        assert saved == [True, False] and app.timeline_panel.isVisible()
+    finally:
+        app.close()
+
+
+def test_the_auto_mode_is_kept(tmp_path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from ydev_pilot import api, config
+    from ydev_pilot.overlay.app import _save_auto
+
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(config, "config_path", lambda: path)
+    runtime = SimpleNamespace(config={})
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    for enabled in (True, False):
+        _save_auto(enabled)
+        assert runtime.config["auto"] is enabled
+        assert config.load_config()["auto"] is enabled
+
+
+def test_the_right_button_on_the_icon_opens_the_menu(qapp, backdrop, pump) -> None:
+    app = OverlayApp(
+        FakeSession(),
+        pill=Pill(),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
+    )
+    app.start()
+    try:
+        for part in (app.pill._bar, app.pill._orb):
+            if part is app.pill._orb:
+                app.pill.minimize()
+                wait_for(app.pill._orb.isVisible, pump, "the icon did not come")
+            middle = part.rect().center()
+            event = QContextMenuEvent(
+                QContextMenuEvent.Reason.Mouse, middle, part.mapToGlobal(middle)
+            )
+            QCoreApplication.sendEvent(part, event)
+            assert app.tray.menu.isVisible()
+            assert app.tray.auto_action in app.tray.menu.actions()
+            app.tray.menu.close()
+    finally:
+        app.close()
+
+
+def test_the_bar_tells_when_the_limit_of_the_model_makes_it_wait(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    try:
+        app.locale = "pt-BR"
+        session.emit("model", role="brain", model="x", phase="limit", seconds=55.2, reason="quota")
+        wait_for(
+            lambda: app.pill._transcript.text() == "A IA chegou no limite. Continuo em 56 s.",
+            pump,
+            "the limit was not shown",
+        )
+    finally:
+        app.close()

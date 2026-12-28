@@ -5,6 +5,7 @@ What counts is the control that gets pressed, not the title of the window or the
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -347,11 +348,21 @@ class SafetyPolicy:
     """approve_all asks before every action, risky or not, and wins over yolo."""
 
     def __init__(
-        self, *, yolo: bool = False, dry_run: bool = False, approve_all: bool = False
+        self,
+        *,
+        yolo: bool = False,
+        dry_run: bool = False,
+        approve_all: bool = False,
+        auto: Callable[[], bool] = lambda: False,
     ) -> None:
-        self.yolo = yolo
+        self._yolo, self._auto = yolo, auto
         self.dry_run = dry_run
         self.approve_all = approve_all
+
+    @property
+    def yolo(self) -> bool:
+        """The auto mode is read each time, so that turning it off counts for a running task."""
+        return self._yolo or self._auto()
 
     def judge(
         self,

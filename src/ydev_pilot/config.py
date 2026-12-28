@@ -54,6 +54,9 @@ _DEFAULTS: dict[str, Any] = {
     # True: ask before every single action, risky or not. Wins over allow_risky and --yolo.
     "approve_all": False,
     "allow_risky": False,
+    # The auto mode of the menu: no card before a program is used or a risky action is done. Money,
+    # passwords and password managers still ask. Wins over approve_all.
+    "auto": False,
     # Keep a line per finished task and remind a local language model of the last ones.
     "task_history": False,
     # Empty: the language of the system.

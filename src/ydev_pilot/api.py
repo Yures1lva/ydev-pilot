@@ -99,7 +99,9 @@ class Runtime:
 
         self.config = config
         # The configuration file has it on. A runtime made by hand says so itself.
-        self.consent = Consent(lambda: bool(self.config.get("approve_all")))
+        self.consent = Consent(
+            lambda: bool(self.config.get("approve_all")) and not self.auto
+        )
         if windows is None:
             from ydev_pilot.perception.windows import make_windows
 
@@ -127,6 +129,11 @@ class Runtime:
         self._elements = elements
         self._voice: VoiceSetup | None = None
         ledger.configure(config, _log_path(self))
+
+    @property
+    def auto(self) -> bool:
+        """The auto mode: the person wants no cards, only the history of what was done."""
+        return bool(self.config.get("auto"))
 
     @property
     def windows(self) -> WindowSource:
@@ -379,6 +386,7 @@ def _policy(runtime: Runtime) -> SafetyPolicy:
         ),
         dry_run=bool(runtime.config.get("dry_run")),
         approve_all=runtime.consent.required,
+        auto=lambda: runtime.auto,
     )
 
 
@@ -491,6 +499,33 @@ def _choose_window(runtime: Runtime, windows: WindowSource, request: str) -> Cho
     return ChosenWindow(windows, window)
 
 
+def _open_named(windows: WindowSource, request: str) -> None:
+    """Open the program that the request names when no window of it can be seen."""
+    from ydev_pilot.actions.installed import named_in
+    from ydev_pilot.agent.commands import Command
+    from ydev_pilot.agent.result import CommandFailed
+    from ydev_pilot.agent.scope import ScopedWindows
+    from ydev_pilot.agent.targets import window_named
+
+    name = None if isinstance(windows, ScopedWindows) else named_in(request)
+    if name is None or window_named(name, windows.windows()) is not None:
+        return
+    step = _executor(windows).run(Command("open", f"{name} app"))
+    if not step.ok:
+        raise CommandFailed(step.error, step.code, step.reason, step.fix)
+    # The screen changes as soon as a program starts, and its window comes later.
+    runtime, end = _get_runtime(), time.monotonic() + _FOLLOW_S
+    while window_named(name, windows.windows()) is None:
+        runtime.stop.check()
+        if time.monotonic() >= end:
+            raise CommandFailed(
+                f"I opened {name}, but no window of it came up.",
+                "not_found",
+                fix="Open its window yourself, then try again.",
+            )
+        time.sleep(0.1)
+
+
 #: What these programs show is secret, so a yes for one of them is never kept.
 _SECRET_APPS = re.compile(
     r" (?:1password|bitwarden|lastpass|dashlane|keepass\w*|keychain|chaves|passwords?|senhas) "
@@ -509,7 +544,7 @@ def _let_see(runtime: Runtime, windows: WindowSource, window: Window, viewer: st
     name = f"{app} ({title})" if app and title and title != app else app or title or "the window"
     kept = bool(app) and not runtime.consent.required and not _SECRET_APPS.search(_plain(app))
     seen = (viewer, app, window.pid)
-    if kept and seen in runtime.shown:
+    if kept and (seen in runtime.shown or runtime.auto):
         return
     prompt = f"Show {app} to {viewer} until Ydev Pilot closes?" if kept else (
         f"Show {name} to {viewer}?"
@@ -1083,6 +1118,8 @@ def _remote_task(
             remember(commands)
         if result.ok or result.code not in {"not_found", "unverified"}:
             return result
+    if mode == "do" and not trace:
+        _open_named(windows, goal)
     loop = _loop(runtime, mode, _choose_window(runtime, windows, goal))
     tried: dict[str, Any] = {}
     if trace and isinstance(loop, RuntimeAgentLoop):
