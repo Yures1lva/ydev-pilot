@@ -37,7 +37,7 @@ _DEFAULTS: dict[str, Any] = {
     # Actions a task may do on the computer, also those that need no model. 0: no limit.
     "max_actions": 0,
     # 1: one action per model turn; 2: let the LLM planner also propose the next action.
-    # 0: eight with a remote model, where every answer takes a second, and one with a local model.
+    # 0: twelve with a remote model, where every answer takes a second, and one with a local model.
     "lookahead_steps": 0,
     "planner": "decision",
     "act_min_confidence": 0.6,

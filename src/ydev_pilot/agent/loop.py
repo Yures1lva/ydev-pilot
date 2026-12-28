@@ -22,6 +22,7 @@ from ydev_pilot.agent.result import (
     time_limit,
 )
 from ydev_pilot.agent.scope import ScopedWindows
+from ydev_pilot.agent.targets import normal
 from ydev_pilot.agent.tools import normalize_mode, tool_names, tool_schemas
 from ydev_pilot.events import EventBus
 from ydev_pilot.interfaces import (
@@ -139,6 +140,12 @@ def _boolean(value: object) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
     return bool(value)
+
+
+def _clears(call: "ToolCall") -> bool:
+    """Whether this presses the clear key of a calculator."""
+    target = str(call.arguments.get("target") or "")
+    return call.name == "click" and normal(target) in {"clear", "all clear"}
 
 
 def _recoverable(result: StepResult) -> bool:
@@ -361,7 +368,9 @@ class AgentLoop:
                 else:
                     model_image, _ = downscale(shot.image, self.max_side)
                     active = f"{window.app} {window.title}".strip() if window else ""
-                    recent = "\n".join(self._history[-_REMEMBERED:]) or "No actions yet."
+                    recent = "\n".join(self._history[-_REMEMBERED:]) or (
+                        "No actions yet. Whatever the window shows is from before this goal."
+                    )
                     if self._history and proven:
                         recent += f"\n{_GO_ON}"
                     grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
@@ -481,6 +490,13 @@ class AgentLoop:
                         finally:
                             self.executor.more_follows = False
                         if not result.ok:
+                            missed = result.code in {"unverified", "not_found"}
+                            if pending and missed and _clears(call):
+                                # "C" and then "AC": one of them has no effect, or is not there
+                                # under that name, when the display is clear. The result is
+                                # checked at the end anyway.
+                                self._history.append("The display was clear already.")
+                                break
                             if from_plan:
                                 pending.clear()
                             misses += 1

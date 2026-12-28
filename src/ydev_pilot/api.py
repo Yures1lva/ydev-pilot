@@ -1195,7 +1195,7 @@ def _loop(
             runtime.get_brain(),
             *hands,
             executor=executor,
-            lookahead=int(runtime.config.get("lookahead_steps") or (8 if chosen else 1)),
+            lookahead=int(runtime.config.get("lookahead_steps") or (12 if chosen else 1)),
             without=(
                 frozenset({"open"}) if chosen and runtime.consent.required else frozenset()
             ),
