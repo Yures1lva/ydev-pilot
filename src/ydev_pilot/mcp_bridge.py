@@ -2,7 +2,7 @@
 
 It hands every call to the Ydev Pilot that is open, so the person sees the arrows, answers the cards
 and can stop everything there, and macOS needs no permission for the other program. When Ydev Pilot
-is closed, it opens it in a Terminal window that everybody can see.
+is closed, it opens the program in Applications, or a Terminal window when there is none.
 """
 
 from __future__ import annotations
@@ -44,9 +44,16 @@ _ALIVE = 5.0
 
 
 def open_program() -> None:
-    """Open Ydev Pilot in the Terminal, whose permissions it already uses."""
+    """Open the program in Applications, or without one in a Terminal window."""
+    from ydev_pilot.mac_app import installed
+
     if sys.platform != "darwin":
         raise NotRunning
+    if (app := installed()) is not None:
+        subprocess.run(
+            ["/usr/bin/open", "-a", str(app)], check=True, capture_output=True, timeout=20
+        )
+        return
     script = Path(user_data_dir("ydev-pilot")) / "Abrir Ydev Pilot.command"
     script.parent.mkdir(parents=True, exist_ok=True)
     program = shlex.join([sys.executable, "-m", "ydev_pilot", "up"])
