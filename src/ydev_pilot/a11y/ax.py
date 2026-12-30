@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from ydev_pilot.a11y.base import (
@@ -62,7 +62,12 @@ class AxSource:
         windows: WindowSource | None = None,
         *,
         clock: Callable[[], float] | None = None,
+        mouse_free_apps: Iterable[str] = (),
+        electron_apps: Iterable[str] = (),
     ) -> None:
+        self._direct_apps = _DIRECT_APPS | set(mouse_free_apps)
+        self._electron_apps = set(electron_apps)
+        self._opened_up: set[int] = set()
         self._services = _load_ax()
         self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
@@ -75,7 +80,7 @@ class AxSource:
     def presses_directly(self, window: Window) -> bool:
         """Whether the buttons of this window are pressed without the mouse."""
         try:
-            return _bundle_id(window.pid) in _DIRECT_APPS
+            return _bundle_id(window.pid) in self._direct_apps
         except Exception:
             return False
 
@@ -200,10 +205,28 @@ class AxSource:
 
     def _root(self, window: Window) -> Any:
         application = self._services.AXUIElementCreateApplication(window.pid)
+        self._open_up(window.pid, application)
         for element in self._attribute(application, "AXWindows") or []:
             if _window_id(element) == window.id:
                 return element
         return self._attribute(application, "AXFocusedWindow")
+
+    def _open_up(self, pid: int, application: Any) -> None:
+        """Ask a program made with Electron for its controls, which it hides otherwise.
+
+        Only for programs the person named, and once for each run of them: it changes the program,
+        which may then act as if a screen reader were there. It lasts until that program closes.
+        """
+        if not self._electron_apps or pid in self._opened_up:
+            return
+        try:
+            if _bundle_id(pid) in self._electron_apps:
+                self._services.AXUIElementSetAttributeValue(
+                    application, "AXManualAccessibility", True
+                )
+        except Exception:
+            return
+        self._opened_up.add(pid)
 
     def _attribute(self, element: Any, name: str) -> Any:
         error, value = self._services.AXUIElementCopyAttributeValue(element, name, None)
@@ -335,7 +358,8 @@ class AxSource:
         checked = self._checked(raw_value) if role in _CHECKED_ROLES else None
         selected = self._selected(node, role, raw_value)
         closes_window = role == "button" and clean_name(subrole) == "AXCloseButton"
-        direct = (self.direct and role == "button" and not closes_window) or (
+        # Every button gets a handle: one that another window covers is out of reach for the mouse.
+        direct = (role == "button" and enabled and not closes_window) or (
             self._text and role == "textbox" and clean_name(subrole) != "AXSecureTextField"
         )
         return Element(

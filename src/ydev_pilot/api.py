@@ -15,8 +15,8 @@ from urllib.parse import urlsplit
 
 from platformdirs import user_data_dir
 
-from ydev_pilot import __version__, ledger
-from ydev_pilot.config import load_config, resolve_model
+from ydev_pilot import __version__, diagnostics, ledger
+from ydev_pilot.config import HOSTED_COMPANIES, load_config, resolve_model
 from ydev_pilot.events import EventBus
 from ydev_pilot.interfaces import STT, TTS, Actuator, Brain, Grounder, Overlay, Point, Screen
 from ydev_pilot.safety.killswitch import KillSwitch
@@ -251,7 +251,12 @@ class Runtime:
         if self._elements is None:
             from ydev_pilot.a11y import make_source
 
-            self._elements = make_source()
+            named = {
+                name: [str(app) for app in apps]
+                for name in ("mouse_free_apps", "electron_apps")
+                if isinstance(apps := self.config.get(name), list) and apps
+            }
+            self._elements = make_source(**named)
         if self.consent.required:
             from ydev_pilot.safety.consent import guard_elements
 
@@ -392,6 +397,7 @@ def _policy(runtime: Runtime) -> SafetyPolicy:
 
 def _ask(prompt: str) -> bool:
     """Ask the user in the way the caller chose, or in the overlay."""
+    diagnostics.asked()
     runtime = _get_runtime()
     confirmer = _task_confirmer.get()
     if confirmer is not None:
@@ -444,7 +450,6 @@ def _decision_log(runtime: Runtime) -> DecisionLog | None:
 
 #: How long a program that a task opens may take to show its window.
 _FOLLOW_S = 8.0
-_PROVIDERS = {"gemini": "Google", "hf": "Hugging Face", "ollama": "Ollama Cloud"}
 
 
 def _remote(runtime: Runtime) -> bool:
@@ -803,7 +808,7 @@ def _senses(
 
 
 def _provider(runtime: Runtime) -> str:
-    return _PROVIDERS.get(str(runtime.config.get("hosted")), "the remote model")
+    return HOSTED_COMPANIES.get(str(runtime.config.get("hosted")), "the remote model")
 
 
 def _only(runtime: Runtime, windows: WindowSource) -> tuple[Screen, ElementSource]:
@@ -896,6 +901,7 @@ def _failed(error: Exception, **details: Any) -> dict[str, Any]:
         "reason": ended.reason,
         "code": ended.code,
         "fix": ended.fix,
+        **({"cause": ended.cause} if ended.cause else {}),
         **details,
     }
 
@@ -908,12 +914,18 @@ def _act(
     **details: Any,
 ) -> dict[str, Any]:
     """Let the executor do one thing and tell the caller what came of it."""
+    from ydev_pilot.agent.result import NOTHING, UNCERTAIN
+
+    executor = None
     try:
         _refuse_while_asking()
         with ledger.task():
-            result = work(_executor() if windows is None else _executor(windows, viewer))
+            executor = _executor() if windows is None else _executor(windows, viewer)
+            result = work(executor)
     except Exception as exc:
-        return _failed(exc, **details)
+        # Stopped in the middle, or closed under its hands: what went out before counts.
+        touched = bool(getattr(executor, "touched", False))
+        return {**_failed(exc, **details), "state": UNCERTAIN if touched else NOTHING}
     if result.point is not None and "x" in details:
         details.update(x=result.point.x, y=result.point.y)
     answer = {
@@ -926,6 +938,7 @@ def _act(
     }
     if not result.ok:
         answer.update(error=result.error, reason=result.reason, fix=result.fix)
+        answer.update(cause=result.cause, state=result.state)
     return answer
 
 
@@ -1031,16 +1044,11 @@ def click(
 
 
 def type_text(text: str, target: str | None = None, enter: bool = False) -> dict[str, Any]:
-    from ydev_pilot.agent.commands import Command
-
-    def work(executor: Executor) -> StepResult:
-        typed = executor.run(Command("type", target or "", text=text))
-        if typed.ok and enter:
-            sent = executor.run(Command("press", keys=("enter",)))
-            return sent if not sent.ok else typed
-        return typed
-
-    return _act(work, characters=len(text), enter=enter)
+    return _act(
+        lambda executor: executor.write(text, target or "", enter),
+        characters=len(text),
+        enter=enter,
+    )
 
 
 def press_keys(keys: list[str]) -> dict[str, Any]:

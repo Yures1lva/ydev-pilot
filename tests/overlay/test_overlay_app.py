@@ -1570,3 +1570,62 @@ def test_the_bar_tells_when_the_limit_of_the_model_makes_it_wait(qapp, backdrop,
         )
     finally:
         app.close()
+
+
+def test_pause_stays_until_resume_through_a_takeover_and_the_end_of_a_task(
+    qapp, backdrop, pump
+) -> None:
+    app, session = make_app(backdrop)
+    pill, tray = app.pill, app.tray
+    said = {key: strings.text(app.locale, key) for key in (
+        "pause_task", "resume_task", "paused_by_you", "takeover_paused"
+    )}  # fmt: skip
+    try:
+        pump(0.05)
+        assert pill._pause.isHidden()
+        assert tray.pause_action.isEnabled() and tray.pause_action.text() == said["pause_task"]
+
+        session.emit("session.state", acting=True, held=False)
+        wait_for(lambda: not pill._pause.isHidden(), pump, "no pause button while it works")
+        pill._pause.click()
+        assert session.holds == [True]
+        wait_for(lambda: pill.takeover_active, pump, "the bar does not show the pause")
+        assert pill.takeover_pill.text == said["paused_by_you"]
+        assert pill._pause.accessibleName() == tray.pause_action.text() == said["resume_task"]
+
+        # A moved mouse comes and goes, and the task ends. The person did not press Resume.
+        session.emit("takeover", active=True)
+        session.emit("takeover", active=False)
+        session.emit("session.state", acting=False, paused=False, held=True)
+        session.emit("response.done", response_id="r1", status="completed")
+        pump(0.1)
+        assert pill.takeover_active and not pill._pause.isHidden()
+        assert pill.takeover_pill.text == said["paused_by_you"]
+
+        tray.pause_action.trigger()
+        assert session.holds == [True, False] and session.cancel_count == 0
+        wait_for(lambda: not pill.takeover_active, pump, "the bar still shows the pause")
+        assert pill._pause.isHidden() and tray.pause_action.text() == said["pause_task"]
+
+        session.emit("takeover", active=True)
+        wait_for(lambda: pill.takeover_active, pump, "a takeover is not shown any more")
+        assert pill.takeover_pill.text == said["takeover_paused"]
+    finally:
+        app.close()
+
+
+def test_a_covered_window_is_told_without_its_name_and_the_request_comes_back(
+    qapp, backdrop, pump
+) -> None:
+    app, session = make_app(backdrop)
+    try:
+        session.emit("input_text", text="Click Send")
+        session.emit("recovery", cause="window_covered", active=True)
+        waits = strings.text(app.locale, "recovering_covered")
+        wait_for(lambda: app.pill._transcript.text() == waits, pump, "the wait is not told")
+        session.emit("recovery", cause="window_covered", active=False)
+        wait_for(
+            lambda: app.pill._transcript.text() == "Click Send", pump, "the notice stayed"
+        )
+    finally:
+        app.close()

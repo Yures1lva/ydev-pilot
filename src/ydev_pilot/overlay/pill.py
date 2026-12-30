@@ -547,7 +547,8 @@ class TakeoverPill(GlassPanel):
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
         super().__init__(palette, TAKEOVER_PILL_HEIGHT // 2, parent)
         self._locale = strings.DEFAULT_LOCALE
-        self._text = strings.text(self._locale, "takeover_paused")
+        self._key = "takeover_paused"
+        self._text = strings.text(self._locale, self._key)
         self.setObjectName("takeoverPill")
         self.setFont(font(theme.FONT_PX, QFont.Weight.DemiBold))
         body_height = max(TAKEOVER_PILL_HEIGHT, self.fontMetrics().height() + 14)
@@ -564,7 +565,15 @@ class TakeoverPill(GlassPanel):
     def set_locale(self, locale: str) -> None:
         self._locale = strings.resolve_locale(locale)
         self.setLayoutDirection(strings.layout_direction(self._locale))
-        self._text = strings.text(self._locale, "takeover_paused")
+        self._show_text()
+
+    def set_held(self, held: bool) -> None:
+        """Tell a pause of the button, which waits for Resume, from one of a moved mouse."""
+        self._key = "paused_by_you" if held else "takeover_paused"
+        self._show_text()
+
+    def _show_text(self) -> None:
+        self._text = strings.text(self._locale, self._key)
         self.setAccessibleName(self._text)
         self.setToolTip(self._text)
         self.updateGeometry()
@@ -925,12 +934,14 @@ class Pill(QWidget):
     text_edited = Signal()
     cancel_requested = Signal()
     stop_requested = Signal()
+    hold_requested = Signal(bool)  # True to pause, False to go on
     mic_muted_changed = Signal(bool)
     reply_voice_changed = Signal(bool)
     settings_requested = Signal()
     timeline_requested = Signal()
     #: Where on the screen the menu should open.
     menu_requested = Signal(QPoint)
+    moved_by_person = Signal()
     close_requested = Signal()
     confirm_answered = Signal(str, str)
 
@@ -948,6 +959,7 @@ class Pill(QWidget):
         self._state = "idle"
         self._resume_state = "idle"
         self._takeover_active = False
+        self._held = self._acting = False
         self._asking = False
         self._last_request = ""
         self._is_collapsed = False
@@ -1093,6 +1105,14 @@ class Pill(QWidget):
         self._stop.clicked.connect(self._stop_clicked)
         self._stop.setVisible(False)
 
+        self._pause = QToolButton(self._bar)
+        self._pause.setObjectName("iconButton")
+        self._pause.setFixedSize(36, 36)
+        self._pause.setIconSize(QSize(20, 20))
+        self._pause.clicked.connect(lambda: self.hold_requested.emit(not self._held))
+        self._pause.setVisible(False)
+        self._sync_pause()
+
         self._timeline = QToolButton(self._bar)
         self._timeline.setObjectName("iconButton")
         self._timeline.setFixedSize(36, 36)
@@ -1136,6 +1156,7 @@ class Pill(QWidget):
         bar_layout.addWidget(self._transcript, 1)
         bar_layout.addWidget(self._field, 2)
         bar_layout.addWidget(self._voice)
+        bar_layout.addWidget(self._pause)
         bar_layout.addWidget(self._stop)
         bar_layout.addWidget(self._timeline)
         bar_layout.addWidget(self._settings)
@@ -1145,7 +1166,8 @@ class Pill(QWidget):
 
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
-        self.setTabOrder(self._voice, self._stop)
+        self.setTabOrder(self._voice, self._pause)
+        self.setTabOrder(self._pause, self._stop)
         self.setTabOrder(self._stop, self._timeline)
         self.setTabOrder(self._timeline, self._settings)
         self.setTabOrder(self._settings, self._minimize)
@@ -1166,6 +1188,8 @@ class Pill(QWidget):
         self._update_voice_icon()
         # Keep a visible way to stop Ydev Pilot while it works on a task.
         self._stop.setVisible(bool(acting) or bool(speaking))
+        self._acting = bool(acting)
+        self._pause.setVisible(self._acting or self._held)
         self._caption.stop.setVisible(bool(acting) or bool(speaking))
         self._show_caption()
         if speaking:
@@ -1224,6 +1248,7 @@ class Pill(QWidget):
         self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
         self._stop.setAccessibleName(strings.text(self._locale, "stop_task"))
         self._stop.setToolTip(strings.text(self._locale, "stop_task"))
+        self._sync_pause()
         self._caption.setLayoutDirection(direction)
         self._caption.stop.setAccessibleName(strings.text(self._locale, "stop_task"))
         self._caption.stop.setToolTip(strings.text(self._locale, "stop_task"))
@@ -1273,6 +1298,22 @@ class Pill(QWidget):
         self._resume_state = state
         if not self._takeover_active:
             self._apply_state(state)
+
+    def set_held(self, held: bool) -> None:
+        """Show whether the person pressed Pause. The button then offers to go on."""
+        self._held = bool(held)
+        self._pause.setVisible(self._acting or self._held)
+        self._sync_pause()
+        self.takeover_pill.set_held(self._held)
+        self._show_caption()
+        self._arrange()
+
+    def _sync_pause(self) -> None:
+        name = "resume" if self._held else "pause"
+        label = strings.text(self._locale, f"{name}_task")
+        self._pause.setIcon(icons.icon(name, self._p.text))
+        self._pause.setAccessibleName(label)
+        self._pause.setToolTip(label)
 
     def set_takeover(self, active: bool) -> None:
         """Show or hide the human-takeover status pill while preserving the underlying state."""
@@ -1325,6 +1366,17 @@ class Pill(QWidget):
             if not self.reply.is_streaming:
                 self.reply.retention_timer.start(DEFAULT_RETENTION_MS)
         self._set_bar_text(text, partial=False)
+
+    def set_progress(self, text: str) -> None:
+        """Take the place of the request while its steps run, so a notice gives way to it."""
+        self._last_request = text
+        self._hearing = False
+        self._set_bar_text(text, partial=False)
+
+    def end_notice(self) -> None:
+        """Put the request of the running task back in the place of a notice that is over."""
+        self._hearing = False
+        self._set_bar_text(self._last_request, partial=False)
 
     def listen(self) -> None:
         """Show only the icon and what is heard. Text that is being typed keeps the bar open."""
@@ -1484,6 +1536,30 @@ class Pill(QWidget):
         self._update_responsive_controls(width)
         self._arrange()
 
+    def _grip(self) -> QRect:
+        """What the person sees and drags, on the screen: the icon or the bar."""
+        if self._is_collapsed:
+            return QRect(self._orb.mapToGlobal(QPoint(0, 0)), self._orb.size())
+        return self._bar.geometry().translated(self.pos())
+
+    def place_now(self) -> tuple[QScreen, tuple[float, float]]:
+        """The screen, and the middle of the icon or the bar as shares of its free part."""
+        middle = self._grip().center()
+        room = self._room(middle)
+        x = (middle.x() - room.x()) / max(room.width(), 1)
+        y = (middle.y() - room.y()) / max(room.height(), 1)
+        shares = (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
+        return QGuiApplication.screenAt(middle) or self.screen(), shares
+
+    def put_back(self, room: QRect, place: tuple[float, float]) -> None:
+        """Go where the person left it. The whole bar stays on the screen."""
+        width, high = self.width(), self._bar.height()
+        x, y = room.x() + place[0] * room.width(), place[1] * room.height()
+        left = min(max(round(x - width / 2), room.left()), room.right() + 1 - width)
+        icon = min(max(round(x - ORB_SIZE / 2), room.left()), room.right() + 1 - ORB_SIZE)
+        self._orb_x = min(max(icon - left, 0), width - ORB_SIZE)
+        self._put(room, left, min(max(round(y - high / 2), 0), room.height() - high), width)
+
     def _room(self, point: QPoint) -> QRect:
         """The free part of the screen that this point is on."""
         return (QGuiApplication.screenAt(point) or self.screen()).availableGeometry()
@@ -1497,7 +1573,7 @@ class Pill(QWidget):
         if not self.isWindow():
             return
         orb = QRect(self._orb.mapToGlobal(QPoint(0, 0)), self._orb.size())
-        held = orb if self._is_collapsed else self._bar.geometry().translated(self.pos())
+        held = self._grip()
         room = self._room(held.center())
         width = min(PILL_MAX_WIDTH, room.width())
         last = room.right() + 1 - width
@@ -1667,6 +1743,7 @@ class Pill(QWidget):
                 room = self._room(self.geometry().center())
                 if by_us and (self._is_collapsed or not room.contains(self.geometry())):
                     self._settle()
+                self.moved_by_person.emit()
             else:
                 if part in (self._orb, self._caption):
                     self._orb.activated.emit()

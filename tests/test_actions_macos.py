@@ -216,3 +216,14 @@ def test_missing_permission_says_where_to_allow_it(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(Quartz, "CGRequestPostEventAccess", lambda: False)
     with pytest.raises(PermissionError, match="Privacy & Security > Accessibility"):
         MacBackend()
+
+
+def test_it_knows_which_key_the_layout_lacks(
+    sent: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(MacBackend, "_layout", lambda self: {"p": (35, 0)})
+    backend = MacBackend()
+    assert backend.lacks(["ctrl", "`"]) == "`"
+    assert backend.lacks(["cmd", "shift", "p"]) is None
+    assert backend.lacks(["enter"]) is None
+    assert sent == []

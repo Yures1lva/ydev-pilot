@@ -47,6 +47,12 @@ _DEFAULTS: dict[str, Any] = {
     # Direct accessibility actions (AT-SPI2 DoAction/EditableText/Value):
     # "auto", "always", "turbo", or "off".
     "a11y_actions": "auto",
+    # Bundle ids of Mac programs whose buttons are pressed in place, with another window in front.
+    # Only for programs where you tried it: some say yes to such a press and do nothing.
+    "mouse_free_apps": [],
+    # Bundle ids of Mac programs made with Electron, such as "com.microsoft.VSCode", that are asked
+    # to show their buttons and fields. They may then act as if a screen reader were there.
+    "electron_apps": [],
     "dry_run": False,
     # Time every stage of a task and write the spans to the action log.
     "ledger": True,
@@ -59,6 +65,8 @@ _DEFAULTS: dict[str, Any] = {
     "auto": False,
     # Keep a line per finished task and remind a local language model of the last ones.
     "task_history": False,
+    # Keep for a week how each step of Claude and ChatGPT ended, without texts, titles or names.
+    "diagnostics": True,
     # Empty: the language of the system.
     "language": "",
     # Free text of the user that every plan and answer follows.
@@ -118,6 +126,43 @@ _HOSTED: dict[str, dict[str, Any]] = {
         # It gives no shares for its answers, which the decision planner lives on.
         "planner": "llm",
     },
+    "openai": {
+        "base_url": "https://api.openai.com/v1",
+        "api_key_env": "OPENAI_API_KEY",
+        "api_key_keychain": "Ydev Pilot OpenAI",
+        "brain": "gpt-6-luna",
+        "eyes": "gpt-6-luna",
+        "decider": "gpt-6-luna",
+        # With any other level this address refuses tools.
+        "reasoning_effort": "none",
+        "planner": "llm",
+    },
+    "claude": {
+        "runtime": "anthropic",
+        "base_url": "https://api.anthropic.com",
+        "api_key_env": "ANTHROPIC_API_KEY",
+        "api_key_keychain": "Ydev Pilot Claude",
+        "brain": "claude-opus-5-6",
+        "eyes": "claude-opus-5-6",
+        "decider": "claude-opus-5-6",
+        "reasoning_effort": "low",
+        "adapter": "pixels",
+        "planner": "llm",
+    },
+}
+#: Who gets the data, for the questions and the settings.
+HOSTED_COMPANIES = {
+    "gemini": "Google",
+    "openai": "OpenAI",
+    "claude": "Anthropic",
+    "hf": "Hugging Face",
+    "ollama": "Ollama Cloud",
+}
+#: What the settings offer, the preset first. Other names can be typed.
+HOSTED_MODELS = {
+    "gemini": ("gemini-3.5-flash-lite",),
+    "openai": ("gpt-6-luna",),
+    "claude": ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"),
 }
 
 
@@ -149,10 +194,10 @@ def hosted_config(name: str) -> dict[str, Any]:
     try:
         preset = _HOSTED[name]
     except KeyError as error:
-        raise ValueError("hosted must be hf, ollama or gemini") from error
+        raise ValueError("hosted must be hf, ollama, gemini, openai or claude") from error
     config = profile_config("balanced")
     shared = {
-        "runtime": "openai",
+        "runtime": preset.get("runtime", "openai"),
         "base_url": preset["base_url"],
         "api_key_env": preset["api_key_env"],
     }
@@ -165,7 +210,7 @@ def hosted_config(name: str) -> dict[str, Any]:
     config["eyes"] = {
         **shared,
         "model": preset["eyes"],
-        "adapter": "generic-json",
+        "adapter": preset.get("adapter", "generic-json"),
         "vision": True,
     }
     config["decider"] = {**shared, "model": preset["decider"]}

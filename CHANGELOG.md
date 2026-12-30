@@ -4,6 +4,28 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Pause and Resume in the bar and the tray menu. The pause holds until Resume, whatever the mouse, a new request or Stop do.
+- A failed step tells its `cause` and its `state`, and `status` tells what Ydev Pilot waits for.
+- `expect` on `click`, `type_text` and `press_keys` refuses a step when another conversation is open.
+- `mouse_free_apps` names more Mac programs whose buttons are pressed in place.
+- Model settings let you choose who thinks: Gemini, ChatGPT (OpenAI API), Claude (Anthropic API) or this computer. Keys go only to the macOS keychain.
+- `setup --hosted openai` and `setup --hosted claude`. Claude needs the new extra `ydev-pilot[claude]`.
+- The `pixels` adapter for eyes that answer in pixels of the picture.
+- `ydev-pilot diagnostics` shows how the steps of Claude and ChatGPT ended and what stopped them. It keeps no texts, titles or names, for a week, on this computer.
+- The bar tells the program and the step while a list of steps runs, and comes back where you left it, for each screen.
+- `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
+
+### Changed
+
+- Typing stops before the next character when another program takes the keyboard, and a shortcut that the keyboard layout lacks presses no key at all.
+- A covered control is waited for up to 7.5 seconds. For Claude and ChatGPT a covered button without risk is pressed by its handle, and no ring is drawn over the other window.
+- Claude and ChatGPT follow a dialog of the program with `look`. Nothing is done while a dialog is open that they have not seen.
+- A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
+- Moving the mouse no longer interrupts a look.
+- Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

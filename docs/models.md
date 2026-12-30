@@ -294,6 +294,7 @@ Ollama was not running during this test, so Terminus 1 also served as the decide
 | `qwen2.5-vl` | Qwen2.5-VL `bbox_2d` pixel output after smart resize |
 | `os-atlas` | OS-Atlas-Base `<\|box_start\|>` normalized box and point output |
 | `generic-json` | A vision model returning `{"x": 100, "y": 200}` or `{"found": false}` |
+| `pixels` | A vision model that points in pixels of the picture it got, such as Claude |
 
 Adapters map model coordinates back through image downscaling, monitor origin and display scale. Keep the adapter matched to the model's documented output format.
 

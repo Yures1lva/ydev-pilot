@@ -212,6 +212,7 @@ class DuplexSession:
 
         self._active: _Request | None = None
         self._takeover = False
+        self._held = False
         self._waiting: deque[_Request] = deque()
         self._turns: deque[Turn] = deque(maxlen=HISTORY_TURNS)
         self._questions: list[_Question] = []
@@ -284,6 +285,24 @@ class DuplexSession:
         """Stop the running task, the spoken reply and everything that waits."""
         self._post(self._cancel)
 
+    @property
+    def asking(self) -> bool:
+        """Whether a card waits for the answer of the person."""
+        return bool(self._questions)
+
+    def pause(self) -> None:
+        """Do nothing more on the computer until resume. It counts at once, from any thread."""
+        self._hold(True)
+
+    def resume(self) -> None:
+        self._hold(False)
+
+    def _hold(self, held: bool) -> None:
+        hold = getattr(self.backend, "hold", None)
+        if hold is not None:
+            hold(held)
+            self._post(self._set_held, held)
+
     def answer_confirm(self, response_id: str, choice: str) -> None:
         self._post(self._clicked, response_id, choice)
 
@@ -345,6 +364,7 @@ class DuplexSession:
             "thinking": request is not None and not acting and not request.response,
             "acting": acting,
             "paused": self._takeover,
+            "held": self._held,
             "mic_muted": self._muted,
             "reply_voice": self.reply_voice,
             "voice": self._voice_state,
@@ -761,6 +781,14 @@ class DuplexSession:
                 self._end_reply(request)
         elif kind == "takeover":
             self._set_takeover(bool(data.get("active", False)))
+        elif kind in ("recovery", "progress"):
+            self._publish(kind, response_id=response_id, **data)
+
+    def _set_held(self, held: bool) -> None:
+        if held != self._held:
+            self._held = held
+            self._publish("paused", active=held)
+            self._publish_state()
 
     def _set_takeover(self, active: bool) -> None:
         active = bool(active)

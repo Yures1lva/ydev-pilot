@@ -1503,6 +1503,9 @@ def test_input_that_was_already_on_its_way_stops_at_the_next_press_once_a_questi
         def position(self) -> tuple[int, int]:
             return (0, 0)
 
+        def lacks(self, names: list[str]) -> None:
+            return None
+
         def __getattr__(self, name: str) -> Any:
             return lambda *values: self.events.append((name, *values))
 

@@ -100,6 +100,8 @@ stop = "escape escape"
 | `cursor_speed` | Float, `0.2` | Seconds the mouse pointer takes to its target. `0` moves it at once |
 | `monitor` | Integer, `0` | Display used for screenshots and grounding. `0` follows the display under the cursor; `1` to `N` pins that display |
 | `takeover` | Boolean, `true` | Pause the task automatically when you move the mouse and resume once still |
+| `mouse_free_apps` | List of strings, `[]` | macOS: bundle ids of more programs whose buttons are pressed in place, without the mouse and with another window in front. Add one only after you tried it, because some programs accept such a press and do nothing |
+| `electron_apps` | List of strings, `[]` | macOS: bundle ids of programs made with Electron, such as `com.microsoft.VSCode`, that are asked to show their buttons and fields. Without it they often show none. The program may then act as if a screen reader were there, until it closes |
 | `a11y_actions` | String, `"auto"` | Direct accessibility control execution (`AT-SPI2` `DoAction`, `EditableText`, `Value` on Linux, always gated by pre-send visual occlusion checks, `SafetyPolicy` and post-action verification): `"auto"` (prefer on Wayland and fall back when pointer/keyboard input fails), `"always"` (try direct accessibility actions first everywhere with standard settle/proof waits and pointer/keyboard fallback), `"turbo"` (hybrid fast path: skip pointer glide and hover-settle on direct accessibility actions with immediate verification and automatic pointer/keyboard fallback for unsupported controls), or `"off"` |
 | `dry_run` | Boolean, `false` | Plan actions without sending mouse or keyboard input |
 | `approve_all` | Boolean, `false` | Ask before every action that touches the computer, risky or not. It wins over `allow_risky`, `--yolo` and `--allow-risky`. `false` asks only before risky actions. See [approve everything](safety.md#approve-everything) |
@@ -107,6 +109,7 @@ stop = "escape escape"
 | `yolo` | Boolean, unset | Additional risk override used by the CLI and policy |
 | `action_log` | String, platform data path | Overrides the JSONL action log location |
 | `task_history` | Boolean, `false` | Keep a line per finished task and send the last three to a language model on this machine. See [task history](safety.md#task-history) |
+| `diagnostics` | Boolean, `true` | Keep for a week how each step of Claude and ChatGPT ended, on this computer and without texts, titles or names of controls. See [diagnostics](window-control.md#diagnostics) |
 | `ledger` | Boolean, `true` | Time every stage of a task and write the spans to the action log. See [latency ledger](latency.md) |
 | `decision_log` | String, unset | Appends every decision of the decision model to this JSONL file: option IDs with their probabilities before calibration, without the goal, typed text or option texts |
 
@@ -186,7 +189,7 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm`, `vllm` and
 | `eyes.runtime` | String, `ollama` | Runtime used by the grounding model |
 | `eyes.model` | String, profile value | Grounding model identifier |
 | `eyes.context` | Integer, `4096` | Requested context window in tokens |
-| `eyes.adapter` | String, `deixis` in shipped profiles | Output parser: `deixis`, `holo`, `uitars`, `qwen2.5-vl`, `os-atlas` (OS-Atlas-Base) or `generic-json` |
+| `eyes.adapter` | String, `deixis` in shipped profiles | Output parser: `deixis`, `holo`, `uitars`, `qwen2.5-vl`, `os-atlas` (OS-Atlas-Base) `generic-json` or `pixels` |
 | `eyes.vision` | Boolean, `true` in shipped profiles | Enables image input for the eyes |
 | `eyes.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
 | `eyes.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`; dropped when the configuration is re-saved, so prefer `api_key_env`) |

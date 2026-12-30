@@ -1,0 +1,86 @@
+# Working in one window
+
+This page is about the steps that Claude and ChatGPT do through [the bridge](mcp.md): what gets in their way, how that is told, and what is known to work.
+
+## Causes
+
+A failed step has a `cause`. Only what was observed gets a name.
+
+| `cause` | Meaning | What helps |
+|---|---|---|
+| `window_covered` | A window of another program lies on the control. | Ydev Pilot waits 0.5, 1, 2 and 4 seconds by itself. Then move that window. |
+| `dialog_open` | The program has opened a dialog that was not looked at yet. | `look` shows the dialog. |
+| `focus_changed` | Another program took the keyboard. | Look, then decide what is missing. |
+| `pointer_moved` | The mouse or keyboard was used during the step, by a person or another program. | Wait until it rests. |
+| `paused_by_person` | Somebody pressed Pause. | Only Resume in Ydev Pilot ends it. |
+| `keyboard_layout` | The layout in use has no such key. | Use a menu, a button or the command palette. |
+| `pilot_approval` | Ydev Pilot needs a yes, and nobody could be asked. | Answer the card. |
+| `system_permission` | macOS does not allow it. | System Settings, Privacy & Security. |
+| `target_changed` | The name in `expect` is not shown, or the text left the field before Enter. | Open the right conversation. |
+| `draft_present` | The field of a messenger holds a text already. | Ask the person. |
+| `effect_unconfirmed` | The step may or may not have worked. | Look. |
+| `unknown` | Nothing shows why. | Look. |
+
+## States
+
+| `state` | Meaning |
+|---|---|
+| `not_done` | Nothing went out. The step may be tried again when the cause is gone. |
+| `partial` | The first half is done, such as a text without its Enter. |
+| `uncertain` | Something went out, and its effect was not seen. |
+
+After `partial` or `uncertain` the same step is refused until `look` was called. If it sends something, a card then asks the person. Ydev Pilot remembers such steps as keyed digests in memory, without their text, and forgets them when it closes.
+
+`do_steps` ends at the first step that fails and tells `done` and `failed_step`. Continue there instead of sending the whole list again.
+
+## What each action needs
+
+Tested means: with a drawn desktop in `tests/`, not with the real program. Nothing in this table was measured with the real VS Code or WhatsApp yet.
+
+| Action | Mouse | Window in front | Tested |
+|---|---|---|---|
+| Look, status | No | No | Yes |
+| Button of the Calculator, or of a program in `mouse_free_apps` | No | No | Yes |
+| Button without risk under another window | No, when the program offers a handle | No | Yes |
+| Other buttons, lists, tabs | Yes | Yes | Yes |
+| A place by `x` and `y`, a drag | Yes | Yes | Yes |
+| Text, Enter, shortcuts | No | Yes, checked before every character | Yes |
+| Dialog to choose a file | Yes | Yes | Only that it is found, followed and left |
+| Terminal, command palette | No | Yes | Only that the keys go to the right window |
+
+## Diagnostics
+
+Ydev Pilot keeps one line for each step of Claude and ChatGPT in `diagnostics.jsonl` in its user data directory, for 7 days and at most about 2,000 steps. A line has the day, the seconds since Ydev Pilot started, its version, the assistant, the tool, the program, a name for the window that means nothing after that run, the way it was done, `cause`, `state`, the program in front before and after, how far the mouse moved, the number of cards and the time it took.
+
+It has no typed text, no title, no name of a control or conversation, no path and no picture. Nothing sends it anywhere. Read an export before you share it, because it names your programs.
+
+```sh
+ydev-pilot diagnostics
+ydev-pilot diagnostics --export steps.json
+ydev-pilot diagnostics --clear
+```
+
+Set `diagnostics = false` in the configuration to keep nothing.
+
+`pointer_px` tells that the mouse moved, not who moved it. `cards` counts only the cards of Ydev Pilot: questions of Claude, ChatGPT or macOS are not seen here. If an assistant asks again and `cards` is 0, that question came from the assistant.
+
+### Does a floating window get in the way
+
+Do the same steps ten times in each setting, with test data, the same program, screen and keyboard layout. Export and clear between the settings.
+
+1. No floating window.
+2. The floating window beside the control.
+3. The floating window on the control.
+4. An ordinary window on the control.
+
+Compare `causes`, `front_changed`, `pointer_px` and the seconds. Only a difference between 1 and 2 or 3 says something about the floating window. This was not measured yet.
+
+## Programs made with Electron
+
+VS Code and others made with Electron may show no buttons to other programs. Then only the picture is left to find a control. With this setting Ydev Pilot [asks them to show their controls](https://electronjs.org/docs/latest/tutorial/accessibility):
+
+```toml
+electron_apps = ["com.microsoft.VSCode"]
+```
+
+The program may then act as if a screen reader were there, until it closes. This was tried only with a drawn program, so try it with test files first.

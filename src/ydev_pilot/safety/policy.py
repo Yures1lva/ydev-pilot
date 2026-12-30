@@ -17,6 +17,7 @@ Deed = Literal["press", "type", "keys", "open", "close"]
 
 _DELETE = "This can delete something for good."
 _SEND = "This sends something to other people."
+SENDS = _SEND
 _PAY = "This can cost money."
 _INSTALL = "This installs or removes software."
 _QUIT = "This can close programs with unsaved work."

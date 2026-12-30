@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 _MISSING = object()
 _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "api": ("ydev_pilot.api", None),
+    "diagnostics_module": ("ydev_pilot", "diagnostics"),
     "ledger": ("ydev_pilot", "ledger"),
     "ConfirmationUnavailable": ("ydev_pilot.agent.result", "ConfirmationUnavailable"),
     "available_profiles": ("ydev_pilot.config", "available_profiles"),
@@ -950,6 +951,45 @@ def logs(
     typer.echo(content, nl=False)
 
 
+@app.command()
+def diagnostics(
+    export: Annotated[
+        Path | None, typer.Option("--export", help="Write the kept steps to this new file.")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the numbers as JSON.")] = False,
+    clear: Annotated[bool, typer.Option("--clear", help="Delete what is kept.")] = False,
+) -> None:
+    """Show how the steps of Claude and ChatGPT ended, and what stopped them.
+
+    Nothing in it is a text, a title or the name of a control. Read an export before you share it.
+    """
+    kept = _attr("diagnostics_module")
+    if clear:
+        typer.echo("Deleted." if kept.clear() else "Nothing is kept.")
+        return
+    steps = kept.read()
+    if export is not None:
+        import json
+
+        try:
+            with export.open("x", encoding="utf-8") as handle:
+                json.dump(steps, handle, indent=1)
+        except OSError as error:
+            raise typer.BadParameter(str(error), param_hint="--export") from None
+        typer.echo(f"Wrote {len(steps)} steps to {export}. Read it before you share it.")
+        return
+    if as_json:
+        import json
+
+        typer.echo(json.dumps(kept.summary(steps), indent=2))
+        return
+    if not steps:
+        typer.echo("Claude and ChatGPT have done no step yet.")
+        return
+    typer.echo(kept.render(kept.summary(steps)))
+    typer.echo(f"Kept in {kept.path()}")
+
+
 @app.command("report")
 def latency_report(
     log: Annotated[
@@ -1144,7 +1184,7 @@ def setup(
         False, "--yes", help="Download the models, save the profile and check everything."
     ),
     hosted: str | None = typer.Option(
-        None, "--hosted", help="Test with hosted API models: hf, ollama or gemini."
+        None, "--hosted", help="Test with hosted API models: hf, ollama, gemini, openai or claude."
     ),
 ) -> None:
     """Recommend a profile for this computer and install its models with --yes."""

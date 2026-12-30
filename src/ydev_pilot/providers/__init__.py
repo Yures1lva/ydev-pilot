@@ -5,6 +5,7 @@ import httpx
 
 from ydev_pilot.config import CONTEXTS
 from ydev_pilot.interfaces import Brain
+from ydev_pilot.providers.claude import ClaudeBrain
 from ydev_pilot.providers.detect import RuntimeInfo, detect_runtimes
 from ydev_pilot.providers.ollama import OllamaBrain, OllamaClient
 from ydev_pilot.providers.openai_compat import (
@@ -21,6 +22,7 @@ RUNTIME_URLS = {
     "mlx-vlm": "http://127.0.0.1:8080/v1",
     "vllm": "http://127.0.0.1:8000/v1",
     "rapid-mlx": "http://127.0.0.1:8000/v1",
+    "anthropic": "https://api.anthropic.com",
 }
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
@@ -115,6 +117,15 @@ def make_brain(
             options["num_gpu"] = int(settings["num_gpu"])
         return OllamaBrain(base_url, str(model), **options)
     api_key, secrets = _resolve_api_key(settings, role)
+    if runtime == "anthropic":
+        return ClaudeBrain(
+            base_url,
+            str(model),
+            api_key=api_key,
+            secrets=secrets,
+            effort=str(settings.get("reasoning_effort") or "low"),
+            **options,
+        )
     return OpenAICompatBrain(
         base_url,
         str(model),
@@ -128,6 +139,7 @@ def make_brain(
 
 __all__ = [
     "RUNTIME_URLS",
+    "ClaudeBrain",
     "ModelEvent",
     "OllamaBrain",
     "OllamaClient",

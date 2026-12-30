@@ -43,11 +43,36 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Minimize",
         "close_ydev_pilot": "Close Ydev Pilot",
         "stop_task": "Stop task",
+        "pause_task": "Pause",
+        "resume_task": "Resume",
+        "paused_by_you": "Paused by you. Press Resume to go on.",
+        "recovering_covered": "Another window is in the way. Waiting for it to move.",
         "confirm_request_accessible": "Confirmation request",
         "confirm_prompt_accessible": "Confirmation prompt",
         "allow": "Allow",
         "deny": "Deny",
         "start_at_login": "Start at login",
+        "provider_title": "Who thinks for Ydev Pilot",
+        "provider_local": "This computer",
+        "provider_model": "Model",
+        "provider_key": "API key",
+        "provider_key_saved": "A key is stored in the macOS Keychain. Leave this empty to keep it.",
+        "provider_key_needed": "Paste the key here. It is stored only in the macOS Keychain.",
+        "provider_key_env": "The key comes from the environment variable {name}.",
+        "provider_key_bad": "Enter a valid API key of {company} first.",
+        "provider_sent": (
+            "{company} gets your requests, and pictures of one window after you allow it."
+        ),
+        "provider_billing": (
+            "{company} charges for the API by use. A ChatGPT or Claude subscription does not "
+            "cover it."
+        ),
+        "provider_free_note": (
+            "On the free tier, Google may use what it gets to improve its products."
+        ),
+        "provider_agree": "I agree to send this to {company}",
+        "provider_agree_first": "Tick the agreement first to use {company}.",
+        "provider_package": "Claude needs one more package. Run: {command}",
         "settings_models": "Model settings",
         "settings_title": "Settings",
         "settings_profile": "Profile",
@@ -211,11 +236,31 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "تصغير",
         "close_ydev_pilot": "إغلاق Ydev Pilot",
         "stop_task": "إيقاف المهمة",
+        "pause_task": "إيقاف مؤقت",
+        "resume_task": "استئناف",
+        "paused_by_you": "أوقفته مؤقتًا. اضغط على استئناف للمتابعة.",
+        "recovering_covered": "نافذة أخرى تحجب المكان. في انتظار إزاحتها.",
         "confirm_request_accessible": "طلب تأكيد",
         "confirm_prompt_accessible": "رسالة التأكيد",
         "allow": "السماح",
         "deny": "رفض",
         "start_at_login": "التشغيل عند تسجيل الدخول",
+        "provider_title": "من يفكّر لصالح Ydev Pilot",
+        "provider_local": "هذا الكمبيوتر",
+        "provider_model": "النموذج",
+        "provider_key": "مفتاح API",
+        "provider_key_saved": (
+            "يوجد مفتاح محفوظ في سلسلة مفاتيح macOS. اترك الحقل فارغًا للاحتفاظ به."
+        ),
+        "provider_key_needed": "الصق المفتاح هنا. يُحفظ في سلسلة مفاتيح macOS فقط.",
+        "provider_key_env": "يأتي المفتاح من متغير البيئة {name}.",
+        "provider_key_bad": "أدخل أولًا مفتاح API صالحًا من {company}.",
+        "provider_sent": "تتلقى {company} طلباتك، وصورًا لنافذة واحدة بعد أن تسمح بذلك.",
+        "provider_billing": "تحاسب {company} على استخدام API. اشتراك ChatGPT أو Claude لا يغطيه.",
+        "provider_free_note": "في الفئة المجانية، قد تستخدم Google ما تتلقاه لتحسين منتجاتها.",
+        "provider_agree": "أوافق على إرسال ذلك إلى {company}",
+        "provider_agree_first": "حدد الموافقة أولًا لاستخدام {company}.",
+        "provider_package": "يحتاج Claude إلى حزمة إضافية. شغّل: {command}",
         "settings_models": "إعدادات النماذج",
         "settings_title": "الإعدادات",
         "settings_profile": "الملف",
@@ -368,11 +413,34 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "ছোট করুন",
         "close_ydev_pilot": "Ydev Pilot বন্ধ করুন",
         "stop_task": "কাজ থামান",
+        "pause_task": "বিরতি দিন",
+        "resume_task": "আবার চালু করুন",
+        "paused_by_you": "আপনি বিরতি দিয়েছেন। চালিয়ে যেতে আবার চালু করুন চাপুন।",
+        "recovering_covered": "অন্য একটি উইন্ডো জায়গাটি ঢেকে রেখেছে। সেটি সরার অপেক্ষায়।",
         "confirm_request_accessible": "নিশ্চিতকরণের অনুরোধ",
         "confirm_prompt_accessible": "নিশ্চিতকরণের বার্তা",
         "allow": "অনুমতি দিন",
         "deny": "প্রত্যাখ্যান করুন",
         "start_at_login": "লগইনে চালু করুন",
+        "provider_title": "Ydev Pilot-এর হয়ে কে ভাবে",
+        "provider_local": "এই কম্পিউটার",
+        "provider_model": "মডেল",
+        "provider_key": "API কী",
+        "provider_key_saved": "macOS Keychain-এ একটি কী সংরক্ষিত আছে। সেটি রাখতে খালি রাখুন।",
+        "provider_key_needed": "কী এখানে পেস্ট করুন। এটি শুধু macOS Keychain-এ সংরক্ষিত হয়।",
+        "provider_key_env": "কী আসে এনভায়রনমেন্ট ভেরিয়েবল {name} থেকে।",
+        "provider_key_bad": "আগে {company}-এর একটি বৈধ API কী দিন।",
+        "provider_sent": "{company} আপনার অনুরোধ পায়, এবং আপনি অনুমতি দিলে একটি উইন্ডোর ছবি পায়।",
+        "provider_billing": (
+            "{company} ব্যবহার অনুযায়ী API-এর মূল্য নেয়। ChatGPT বা Claude সাবস্ক্রিপশনে "
+            "এটি অন্তর্ভুক্ত নয়।"
+        ),
+        "provider_free_note": (
+            "বিনামূল্যের স্তরে Google যা পায় তা তার পণ্য উন্নত করতে ব্যবহার করতে পারে।"
+        ),
+        "provider_agree": "আমি এটি {company}-কে পাঠাতে সম্মত",
+        "provider_agree_first": "{company} ব্যবহার করতে আগে সম্মতিতে টিক দিন।",
+        "provider_package": "Claude-এর আরও একটি প্যাকেজ দরকার। চালান: {command}",
         "settings_models": "মডেল সেটিংস",
         "settings_title": "সেটিংস",
         "settings_profile": "প্রোফাইল",
@@ -516,11 +584,40 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Minimieren",
         "close_ydev_pilot": "Ydev Pilot schließen",
         "stop_task": "Aufgabe stoppen",
+        "pause_task": "Pausieren",
+        "resume_task": "Fortsetzen",
+        "paused_by_you": "Von Ihnen pausiert. Mit „Fortsetzen“ geht es weiter.",
+        "recovering_covered": "Ein anderes Fenster ist im Weg. Warten, bis es frei ist.",
         "confirm_request_accessible": "Bestätigungsanfrage",
         "confirm_prompt_accessible": "Bestätigungsfrage",
         "allow": "Zulassen",
         "deny": "Ablehnen",
         "start_at_login": "Bei Anmeldung starten",
+        "provider_title": "Wer für Ydev Pilot denkt",
+        "provider_local": "Dieser Computer",
+        "provider_model": "Modell",
+        "provider_key": "API-Schlüssel",
+        "provider_key_saved": (
+            "Ein Schlüssel liegt im macOS-Schlüsselbund. Leer lassen, um ihn zu behalten."
+        ),
+        "provider_key_needed": (
+            "Schlüssel hier einfügen. Er wird nur im macOS-Schlüsselbund gespeichert."
+        ),
+        "provider_key_env": "Der Schlüssel kommt aus der Umgebungsvariable {name}.",
+        "provider_key_bad": "Gib zuerst einen gültigen API-Schlüssel von {company} ein.",
+        "provider_sent": (
+            "{company} erhält deine Anfragen und nach deiner Erlaubnis Bilder eines Fensters."
+        ),
+        "provider_billing": (
+            "{company} berechnet die API nach Nutzung. Ein Abo von ChatGPT oder Claude deckt "
+            "sie nicht ab."
+        ),
+        "provider_free_note": (
+            "Im kostenlosen Tarif darf Google die Daten zur Verbesserung seiner Produkte nutzen."
+        ),
+        "provider_agree": "Ich stimme zu, dies an {company} zu senden",
+        "provider_agree_first": "Stimme zuerst zu, um {company} zu nutzen.",
+        "provider_package": "Claude braucht ein weiteres Paket. Führe aus: {command}",
         "settings_models": "Modelleinstellungen",
         "settings_title": "Einstellungen",
         "settings_profile": "Profil",
@@ -697,11 +794,37 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Minimizar",
         "close_ydev_pilot": "Cerrar Ydev Pilot",
         "stop_task": "Detener la tarea",
+        "pause_task": "Pausar",
+        "resume_task": "Reanudar",
+        "paused_by_you": "En pausa por ti. Pulsa Reanudar para seguir.",
+        "recovering_covered": "Otra ventana tapa el lugar. Esperando a que se mueva.",
         "confirm_request_accessible": "Solicitud de confirmación",
         "confirm_prompt_accessible": "Mensaje de confirmación",
         "allow": "Permitir",
         "deny": "Denegar",
         "start_at_login": "Iniciar al abrir sesión",
+        "provider_title": "Quién piensa por Ydev Pilot",
+        "provider_local": "Este equipo",
+        "provider_model": "Modelo",
+        "provider_key": "Clave de API",
+        "provider_key_saved": (
+            "Ya hay una clave guardada en el Llavero de macOS. Déjalo vacío para conservarla."
+        ),
+        "provider_key_needed": "Pega la clave aquí. Solo se guarda en el Llavero de macOS.",
+        "provider_key_env": "La clave viene de la variable de entorno {name}.",
+        "provider_key_bad": "Introduce antes una clave de API válida de {company}.",
+        "provider_sent": (
+            "{company} recibe tus peticiones y, cuando lo permitas, imágenes de una ventana."
+        ),
+        "provider_billing": (
+            "{company} cobra la API por uso. Una suscripción a ChatGPT o Claude no la cubre."
+        ),
+        "provider_free_note": (
+            "En el plan gratuito, Google puede usar lo que recibe para mejorar sus productos."
+        ),
+        "provider_agree": "Acepto enviar esto a {company}",
+        "provider_agree_first": "Marca antes la aceptación para usar {company}.",
+        "provider_package": "Claude necesita un paquete más. Ejecuta: {command}",
         "settings_models": "Configuración de modelos",
         "settings_title": "Configuración",
         "settings_profile": "Perfil",
@@ -875,11 +998,40 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Réduire",
         "close_ydev_pilot": "Fermer Ydev Pilot",
         "stop_task": "Arrêter la tâche",
+        "pause_task": "Mettre en pause",
+        "resume_task": "Reprendre",
+        "paused_by_you": "Mis en pause par vous. Appuyez sur Reprendre pour continuer.",
+        "recovering_covered": "Une autre fenêtre gêne. En attente qu’elle se déplace.",
         "confirm_request_accessible": "Demande de confirmation",
         "confirm_prompt_accessible": "Message de confirmation",
         "allow": "Autoriser",
         "deny": "Refuser",
         "start_at_login": "Lancer à l’ouverture de session",
+        "provider_title": "Qui réfléchit pour Ydev Pilot",
+        "provider_local": "Cet ordinateur",
+        "provider_model": "Modèle",
+        "provider_key": "Clé API",
+        "provider_key_saved": (
+            "Une clé est enregistrée dans le Trousseau de macOS. Laissez vide pour la garder."
+        ),
+        "provider_key_needed": (
+            "Collez la clé ici. Elle est enregistrée uniquement dans le Trousseau de macOS."
+        ),
+        "provider_key_env": "La clé vient de la variable d’environnement {name}.",
+        "provider_key_bad": "Saisissez d’abord une clé API valide de {company}.",
+        "provider_sent": (
+            "{company} reçoit vos demandes et, avec votre accord, des images d’une fenêtre."
+        ),
+        "provider_billing": (
+            "{company} facture l’API à l’usage. Un abonnement ChatGPT ou Claude ne la couvre pas."
+        ),
+        "provider_free_note": (
+            "Avec l’offre gratuite, Google peut utiliser ce qu’il reçoit pour améliorer ses "
+            "produits."
+        ),
+        "provider_agree": "J’accepte d’envoyer ceci à {company}",
+        "provider_agree_first": "Cochez d’abord l’accord pour utiliser {company}.",
+        "provider_package": "Claude a besoin d’un paquet de plus. Exécutez : {command}",
         "settings_models": "Paramètres des modèles",
         "settings_title": "Paramètres",
         "settings_profile": "Profil",
@@ -1056,11 +1208,38 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "छोटा करें",
         "close_ydev_pilot": "Ydev Pilot बंद करें",
         "stop_task": "कार्य रोकें",
+        "pause_task": "रोककर रखें",
+        "resume_task": "फिर शुरू करें",
+        "paused_by_you": "आपने रोका है। आगे बढ़ने के लिए फिर शुरू करें दबाएँ।",
+        "recovering_covered": "दूसरी विंडो बीच में है। उसके हटने का इंतज़ार है।",
         "confirm_request_accessible": "पुष्टि का अनुरोध",
         "confirm_prompt_accessible": "पुष्टि संदेश",
         "allow": "अनुमति दें",
         "deny": "अस्वीकार करें",
         "start_at_login": "लॉगिन पर शुरू करें",
+        "provider_title": "Ydev Pilot के लिए कौन सोचता है",
+        "provider_local": "यह कंप्यूटर",
+        "provider_model": "मॉडल",
+        "provider_key": "API कुंजी",
+        "provider_key_saved": (
+            "macOS Keychain में एक कुंजी सहेजी हुई है। उसे रखने के लिए खाली छोड़ें।"
+        ),
+        "provider_key_needed": "कुंजी यहाँ पेस्ट करें। यह केवल macOS Keychain में सहेजी जाती है।",
+        "provider_key_env": "कुंजी एनवायरनमेंट वेरिएबल {name} से आती है।",
+        "provider_key_bad": "पहले {company} की मान्य API कुंजी डालें।",
+        "provider_sent": (
+            "{company} को आपके अनुरोध मिलते हैं, और आपकी अनुमति के बाद एक विंडो की तस्वीरें।"
+        ),
+        "provider_billing": (
+            "{company} API का शुल्क उपयोग के अनुसार लेता है। ChatGPT या Claude की सदस्यता "
+            "में यह शामिल नहीं है।"
+        ),
+        "provider_free_note": (
+            "मुफ़्त स्तर पर Google मिली जानकारी का उपयोग अपने उत्पाद सुधारने में कर सकता है।"
+        ),
+        "provider_agree": "मैं इसे {company} को भेजने के लिए सहमत हूँ",
+        "provider_agree_first": "{company} का उपयोग करने के लिए पहले सहमति पर टिक करें।",
+        "provider_package": "Claude को एक और पैकेज चाहिए। चलाएँ: {command}",
         "settings_models": "मॉडल सेटिंग",
         "settings_title": "सेटिंग",
         "settings_profile": "प्रोफ़ाइल",
@@ -1209,11 +1388,40 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Riduci a icona",
         "close_ydev_pilot": "Chiudi Ydev Pilot",
         "stop_task": "Ferma attività",
+        "pause_task": "Metti in pausa",
+        "resume_task": "Riprendi",
+        "paused_by_you": "In pausa per tua scelta. Premi Riprendi per continuare.",
+        "recovering_covered": "Un’altra finestra copre il punto. In attesa che si sposti.",
         "confirm_request_accessible": "Richiesta di conferma",
         "confirm_prompt_accessible": "Messaggio di conferma",
         "allow": "Consenti",
         "deny": "Nega",
         "start_at_login": "Avvia all’accesso",
+        "provider_title": "Chi pensa per Ydev Pilot",
+        "provider_local": "Questo computer",
+        "provider_model": "Modello",
+        "provider_key": "Chiave API",
+        "provider_key_saved": (
+            "Una chiave è già nel Portachiavi di macOS. Lascia vuoto per mantenerla."
+        ),
+        "provider_key_needed": (
+            "Incolla qui la chiave. Viene salvata solo nel Portachiavi di macOS."
+        ),
+        "provider_key_env": "La chiave viene dalla variabile d’ambiente {name}.",
+        "provider_key_bad": "Inserisci prima una chiave API valida di {company}.",
+        "provider_sent": (
+            "{company} riceve le tue richieste e, dopo il tuo consenso, immagini di una finestra."
+        ),
+        "provider_billing": (
+            "{company} addebita l’API in base all’uso. Un abbonamento a ChatGPT o Claude non "
+            "la copre."
+        ),
+        "provider_free_note": (
+            "Nel piano gratuito, Google può usare ciò che riceve per migliorare i suoi prodotti."
+        ),
+        "provider_agree": "Accetto di inviare questi dati a {company}",
+        "provider_agree_first": "Spunta prima il consenso per usare {company}.",
+        "provider_package": "Claude richiede un altro pacchetto. Esegui: {command}",
         "settings_models": "Impostazioni modelli",
         "settings_title": "Impostazioni",
         "settings_profile": "Profilo",
@@ -1387,11 +1595,41 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "最小化",
         "close_ydev_pilot": "Ydev Pilot を閉じる",
         "stop_task": "タスクを停止",
+        "pause_task": "一時停止",
+        "resume_task": "再開",
+        "paused_by_you": "あなたが一時停止しました。続けるには「再開」を押してください。",
+        "recovering_covered": "別のウィンドウが重なっています。移動するのを待っています。",
         "confirm_request_accessible": "確認リクエスト",
         "confirm_prompt_accessible": "確認メッセージ",
         "allow": "許可",
         "deny": "拒否",
         "start_at_login": "ログイン時に起動",
+        "provider_title": "Ydev Pilot の思考を担当",
+        "provider_local": "このコンピュータ",
+        "provider_model": "モデル",
+        "provider_key": "API キー",
+        "provider_key_saved": (
+            "キーは macOS のキーチェーンに保存されています。"
+            "そのまま使う場合は空欄にしてください。"
+        ),
+        "provider_key_needed": (
+            "ここにキーを貼り付けてください。macOS のキーチェーンにのみ保存されます。"
+        ),
+        "provider_key_env": "キーは環境変数 {name} から取得されます。",
+        "provider_key_bad": "先に {company} の有効な API キーを入力してください。",
+        "provider_sent": (
+            "{company} には依頼内容と、許可した後に 1 つのウィンドウの画像が送られます。"
+        ),
+        "provider_billing": (
+            "{company} の API は使用量に応じて課金されます。ChatGPT や Claude "
+            "のサブスクリプションには含まれません。"
+        ),
+        "provider_free_note": (
+            "無料枠では、Google が受け取った内容を製品の改善に使うことがあります。"
+        ),
+        "provider_agree": "{company} への送信に同意します",
+        "provider_agree_first": "{company} を使うには、先に同意にチェックを入れてください。",
+        "provider_package": "Claude には追加のパッケージが必要です。実行: {command}",
         "settings_models": "モデル設定",
         "settings_title": "設定",
         "settings_profile": "プロファイル",
@@ -1546,11 +1784,34 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "최소화",
         "close_ydev_pilot": "Ydev Pilot 닫기",
         "stop_task": "작업 중지",
+        "pause_task": "일시 중지",
+        "resume_task": "다시 시작",
+        "paused_by_you": "사용자가 일시 중지했습니다. 계속하려면 다시 시작을 누르세요.",
+        "recovering_covered": "다른 창이 가리고 있습니다. 비켜날 때까지 기다리는 중입니다.",
         "confirm_request_accessible": "확인 요청",
         "confirm_prompt_accessible": "확인 메시지",
         "allow": "허용",
         "deny": "거부",
         "start_at_login": "로그인할 때 시작",
+        "provider_title": "Ydev Pilot의 사고를 맡을 곳",
+        "provider_local": "이 컴퓨터",
+        "provider_model": "모델",
+        "provider_key": "API 키",
+        "provider_key_saved": "macOS 키체인에 키가 저장되어 있습니다. 유지하려면 비워 두세요.",
+        "provider_key_needed": "여기에 키를 붙여 넣으세요. macOS 키체인에만 저장됩니다.",
+        "provider_key_env": "키는 환경 변수 {name}에서 가져옵니다.",
+        "provider_key_bad": "먼저 {company}의 유효한 API 키를 입력하세요.",
+        "provider_sent": "{company}에 요청 내용과, 허용한 뒤에는 창 하나의 이미지가 전송됩니다.",
+        "provider_billing": (
+            "{company}의 API는 사용량에 따라 요금이 부과됩니다. ChatGPT나 Claude 구독에는 "
+            "포함되지 않습니다."
+        ),
+        "provider_free_note": (
+            "무료 등급에서는 Google이 받은 내용을 제품 개선에 사용할 수 있습니다."
+        ),
+        "provider_agree": "{company}(으)로 보내는 것에 동의합니다",
+        "provider_agree_first": "{company}을(를) 사용하려면 먼저 동의에 체크하세요.",
+        "provider_package": "Claude에는 패키지가 하나 더 필요합니다. 실행: {command}",
         "settings_models": "모델 설정",
         "settings_title": "설정",
         "settings_profile": "프로필",
@@ -1704,11 +1965,37 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Minimizar",
         "close_ydev_pilot": "Fechar Ydev Pilot",
         "stop_task": "Parar tarefa",
+        "pause_task": "Pausar",
+        "resume_task": "Retomar",
+        "paused_by_you": "Pausado por você. Aperte Retomar para continuar.",
+        "recovering_covered": "Outra janela está na frente. Esperando ela sair.",
         "confirm_request_accessible": "Solicitação de confirmação",
         "confirm_prompt_accessible": "Mensagem de confirmação",
         "allow": "Permitir",
         "deny": "Negar",
         "start_at_login": "Iniciar ao entrar",
+        "provider_title": "Quem pensa pelo Ydev Pilot",
+        "provider_local": "Este computador",
+        "provider_model": "Modelo",
+        "provider_key": "Chave da API",
+        "provider_key_saved": (
+            "Já há uma chave guardada nas Chaves do macOS. Deixe vazio para mantê-la."
+        ),
+        "provider_key_needed": "Cole a chave aqui. Ela fica guardada só nas Chaves do macOS.",
+        "provider_key_env": "A chave vem da variável de ambiente {name}.",
+        "provider_key_bad": "Informe antes uma chave de API válida de {company}.",
+        "provider_sent": (
+            "{company} recebe seus pedidos e, depois que você permitir, imagens de uma janela."
+        ),
+        "provider_billing": (
+            "{company} cobra a API por uso. A assinatura do ChatGPT ou do Claude não cobre isso."
+        ),
+        "provider_free_note": (
+            "No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele."
+        ),
+        "provider_agree": "Concordo em enviar isso para: {company}",
+        "provider_agree_first": "Marque antes a concordância para usar: {company}.",
+        "provider_package": "O Claude precisa de mais um pacote. Execute: {command}",
         "settings_models": "Configurações de modelos",
         "settings_title": "Configurações",
         "settings_profile": "Perfil",
@@ -1882,11 +2169,37 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Punguza",
         "close_ydev_pilot": "Funga Ydev Pilot",
         "stop_task": "Simamisha kazi",
+        "pause_task": "Sitisha",
+        "resume_task": "Endelea",
+        "paused_by_you": "Umesitisha. Bonyeza Endelea ili kuendelea.",
+        "recovering_covered": "Dirisha lingine limeziba. Inasubiri liondoke.",
         "confirm_request_accessible": "Ombi la uthibitisho",
         "confirm_prompt_accessible": "Ujumbe wa uthibitisho",
         "allow": "Ruhusu",
         "deny": "Kataa",
         "start_at_login": "Anza unapoingia",
+        "provider_title": "Nani anafikiria kwa ajili ya Ydev Pilot",
+        "provider_local": "Kompyuta hii",
+        "provider_model": "Modeli",
+        "provider_key": "Ufunguo wa API",
+        "provider_key_saved": (
+            "Ufunguo umehifadhiwa katika Keychain ya macOS. Acha wazi ili kuuweka."
+        ),
+        "provider_key_needed": "Bandika ufunguo hapa. Unahifadhiwa katika Keychain ya macOS pekee.",
+        "provider_key_env": "Ufunguo unatoka kwenye kigezo cha mazingira {name}.",
+        "provider_key_bad": "Kwanza weka ufunguo sahihi wa API wa {company}.",
+        "provider_sent": (
+            "{company} hupokea maombi yako, na picha za dirisha moja baada ya wewe kuruhusu."
+        ),
+        "provider_billing": (
+            "{company} hutoza API kulingana na matumizi. Usajili wa ChatGPT au Claude hauihusishi."
+        ),
+        "provider_free_note": (
+            "Kwenye mpango wa bure, Google inaweza kutumia inachopokea kuboresha bidhaa zake."
+        ),
+        "provider_agree": "Nakubali kutuma hivi kwa {company}",
+        "provider_agree_first": "Kwanza weka alama ya kukubali ili kutumia {company}.",
+        "provider_package": "Claude inahitaji kifurushi kimoja zaidi. Endesha: {command}",
         "settings_models": "Mipangilio ya modeli",
         "settings_title": "Mipangilio",
         "settings_profile": "Wasifu",
@@ -2061,11 +2374,40 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "Küçült",
         "close_ydev_pilot": "ydev-pilot'ı kapat",
         "stop_task": "Görevi durdur",
+        "pause_task": "Duraklat",
+        "resume_task": "Sürdür",
+        "paused_by_you": "Siz duraklattınız. Devam etmek için Sürdür'e basın.",
+        "recovering_covered": "Başka bir pencere önde. Çekilmesi bekleniyor.",
         "confirm_request_accessible": "Onay isteği",
         "confirm_prompt_accessible": "Onay sorusu",
         "allow": "İzin ver",
         "deny": "Reddet",
         "start_at_login": "Oturum açılışında başlat",
+        "provider_title": "Ydev Pilot için kim düşünüyor",
+        "provider_local": "Bu bilgisayar",
+        "provider_model": "Model",
+        "provider_key": "API anahtarı",
+        "provider_key_saved": (
+            "macOS Anahtar Zinciri'nde bir anahtar kayıtlı. Korumak için boş bırakın."
+        ),
+        "provider_key_needed": (
+            "Anahtarı buraya yapıştırın. Yalnızca macOS Anahtar Zinciri'nde saklanır."
+        ),
+        "provider_key_env": "Anahtar {name} ortam değişkeninden geliyor.",
+        "provider_key_bad": "Önce geçerli bir {company} API anahtarı girin.",
+        "provider_sent": (
+            "{company} isteklerinizi ve izin verdikten sonra bir pencerenin görüntülerini alır."
+        ),
+        "provider_billing": (
+            "{company} API'yi kullanıma göre ücretlendirir. ChatGPT veya Claude aboneliği "
+            "bunu kapsamaz."
+        ),
+        "provider_free_note": (
+            "Ücretsiz katmanda Google, aldıklarını ürünlerini geliştirmek için kullanabilir."
+        ),
+        "provider_agree": "Bunun {company} şirketine gönderilmesini kabul ediyorum",
+        "provider_agree_first": "{company} kullanmak için önce onayı işaretleyin.",
+        "provider_package": "Claude için bir paket daha gerekli. Çalıştırın: {command}",
         "settings_models": "Model ayarları",
         "settings_title": "Ayarlar",
         "settings_profile": "Profil",
@@ -2239,11 +2581,29 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "minimize": "最小化",
         "close_ydev_pilot": "关闭 Ydev Pilot",
         "stop_task": "停止任务",
+        "pause_task": "暂停",
+        "resume_task": "继续",
+        "paused_by_you": "已由你暂停。按“继续”即可接着做。",
+        "recovering_covered": "另一个窗口挡住了位置。正在等它移开。",
         "confirm_request_accessible": "确认请求",
         "confirm_prompt_accessible": "确认提示",
         "allow": "允许",
         "deny": "拒绝",
         "start_at_login": "登录时启动",
+        "provider_title": "由谁为 Ydev Pilot 思考",
+        "provider_local": "这台电脑",
+        "provider_model": "模型",
+        "provider_key": "API 密钥",
+        "provider_key_saved": "macOS 钥匙串中已保存密钥。留空即可继续使用。",
+        "provider_key_needed": "在此粘贴密钥。它只保存在 macOS 钥匙串中。",
+        "provider_key_env": "密钥来自环境变量 {name}。",
+        "provider_key_bad": "请先输入有效的 {company} API 密钥。",
+        "provider_sent": "{company} 会收到你的请求，以及在你允许后收到一个窗口的图片。",
+        "provider_billing": "{company} 的 API 按用量收费。ChatGPT 或 Claude 订阅不包含此费用。",
+        "provider_free_note": "在免费层级，Google 可能会使用收到的内容来改进其产品。",
+        "provider_agree": "我同意将这些内容发送给 {company}",
+        "provider_agree_first": "要使用 {company}，请先勾选同意。",
+        "provider_package": "Claude 还需要一个软件包。请运行：{command}",
         "settings_models": "模型设置",
         "settings_title": "设置",
         "settings_profile": "配置",

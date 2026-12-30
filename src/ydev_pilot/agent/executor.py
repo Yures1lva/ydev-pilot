@@ -8,8 +8,9 @@ import json
 import os
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -35,7 +36,21 @@ from ydev_pilot.agent.finder import (
     usable,
 )
 from ydev_pilot.agent.phrases import SITES, WEB_SEARCH
-from ydev_pilot.agent.result import CommandFailed, WindowGone, failure
+from ydev_pilot.agent.result import (
+    COVERED,
+    DIALOG,
+    DRAFT,
+    FOCUS,
+    HELD,
+    NOTHING,
+    OUTSIDE_INPUT,
+    PARTIAL,
+    RECIPIENT,
+    UNCERTAIN,
+    CommandFailed,
+    WindowGone,
+    failure,
+)
 from ydev_pilot.agent.scene import (
     ENTRIES,
     Box,
@@ -87,16 +102,20 @@ from ydev_pilot.perception.change import (
     what_moved,
 )
 from ydev_pilot.perception.screen import downscale
-from ydev_pilot.perception.windows import Window, WindowSource
+from ydev_pilot.perception.windows import Window, WindowSource, dialog_over
 from ydev_pilot.providers.openai_compat import vision_message
 from ydev_pilot.safety.consent import Consent
 from ydev_pilot.safety.killswitch import KillSwitch, PausedError, StoppedError
-from ydev_pilot.safety.policy import Deed, SafetyPolicy, press_risk
+from ydev_pilot.safety.policy import SENDS, Deed, SafetyPolicy, is_system_dialog, press_risk
 
 _EFFECT_S = 1.5  # how long an action may take to show something
 _TOLD_S = 1.5  # how much longer when the program itself says whether it worked
 _OPEN_S = 15.0
 _SCROLLS = 12
+#: Waits for a window that covers a control to go away. After the last one the person has to act.
+_UNCOVER_S = (0.5, 1.0, 2.0, 4.0)
+#: How long a look at the window with the keyboard holds. Keys come in bursts far apart.
+_FOCUS_S = 0.01
 #: A second click on one of these does the same as the first one.
 _REPEATABLE = {"tab", "link", "listitem", "treeitem", "radio", "textbox"}
 _FIELDS = {"textbox", "combobox"}
@@ -127,7 +146,8 @@ class StepResult:
     """What became of one command.
 
     error says what went wrong, reason why and fix what the user can do. how tells what found the
-    control or did the work. changed means that something on the screen is different now.
+    control or did the work. changed means that something on the screen is different now. cause
+    names what was in the way, and state what a failure left behind, both as in agent.result.
     """
 
     ok: bool
@@ -139,10 +159,29 @@ class StepResult:
     reason: str = ""
     fix: str = ""
     point: Point | None = None
+    cause: str = ""
+    state: str = ""
+
+
+@dataclass(frozen=True)
+class _Written:
+    """A text that waits for its Enter, and where it was written."""
+
+    text: str
+    window: Window | None
+    spot: Spot | None
 
 
 class _LookAgain(Exception):
     """The user has answered a question, and the screen may be a different one now."""
+
+
+class _NothingSent(Exception):
+    """error came up before the first key went out."""
+
+    def __init__(self, error: CommandFailed) -> None:
+        super().__init__(str(error))
+        self.error = error
 
 
 class Executor:
@@ -210,6 +249,13 @@ class Executor:
         self._until: Callable[[], bool] | None = None
         self._checked_place = False
         self._opening: tuple[Scene, Scene, Callable[[], None], Place] | None = None
+        #: Whether anything went out to the computer since this executor was made.
+        self.touched = False
+        #: A name that has to be in the window, such as the person a message is for.
+        self.expected = ""
+        self._will_send = False
+        self._written: _Written | None = None
+        self._waited = False
 
     @property
     def hands(self) -> Actuator:
@@ -222,6 +268,22 @@ class Executor:
         """Do a command once. It starts again with a new look when the user took over meanwhile."""
         work = partial(getattr(self, f"_do_{command.action}"), command)
         return self._reported(*command_event(command), work)
+
+    def write(self, text: str, target: str = "", enter: bool = False) -> StepResult:
+        """Type a text and press Enter after it, but only while the text still stands there."""
+        self._will_send, self._written = enter, None
+        try:
+            typed = self.run(Command("type", target, text=text))
+            if not typed.ok or not enter or self.policy.dry_run:
+                return typed
+            sent = self.run(Command("press", keys=("enter",)))
+            if sent.ok:
+                return typed
+            # The text is there, whatever became of Enter. Typed again, it would be there twice.
+            pressed = self._acted or sent.state == UNCERTAIN
+            return replace(sent, state=UNCERTAIN if pressed else PARTIAL)
+        finally:
+            self._will_send, self._written = False, None
 
     def click_on(
         self,
@@ -253,6 +315,15 @@ class Executor:
             front = self.windows.target()
             self._clear_ends([front.box] if front is not None else [], (x, y))
             scene = self.finder.look_at((x, y))
+            if (
+                self._one_window
+                and front is not None
+                and scene.window is not None
+                and scene.window.id != front.id
+                and not self._floats_on(scene.window, front)
+            ):
+                # The caller saw one window only, and something else lies on that place of it.
+                raise self._in_the_way(scene.window, "that place", "click", front)
             element = control_at((x, y), scene.elements)
             name = element.name if element and element.name else f"{x},{y}"
             return self._press(scene, Spot((x, y), name, "system", element), button, double)
@@ -308,6 +379,7 @@ class Executor:
             self.hands.move(*start)
             self.clear_ring()
             before = self.finder.settle(scene)
+            self.touched = True
             self.hands.drag(start, end)
             self._acted = True
             shot = wait_until_still(
@@ -348,7 +420,8 @@ class Executor:
         self.finder.invalidate()
         self._doing, self._approved, self._pressed = (action, arguments), "", 0
         self._yes, self._risky_yes, self._reasked = {}, False, False
-        self._checked_place = self._acted = False
+        self._checked_place = self._acted = self._waited = False
+        before, self.touched = self.touched, False
         self.report("planned")
         try:
             if self.budget is not None and action not in _PASSIVE:
@@ -361,11 +434,18 @@ class Executor:
             self.report("failed", error="Task stopped")
             raise
         except Exception as exc:
-            result = self._closed_by_it(action, exc) or self._failed(exc)
+            result = self._closed_by_it(action, exc) or replace(
+                self._failed(exc), state=UNCERTAIN if self.touched else NOTHING
+            )
+        finally:
+            self.touched = self.touched or before
         status = "done" if result.ok else "denied" if result.code == "declined" else "failed"
         seconds = round(time.monotonic() - begun, 2)
         self.finder.invalidate()
-        self.report(status, error=result.error, how=result.how, seconds=seconds)
+        self.report(
+            status, error=result.error, how=result.how, seconds=seconds, cause=result.cause,
+            state=result.state,
+        )  # fmt: skip
         return result
 
     @staticmethod
@@ -373,8 +453,9 @@ class Executor:
         ended = failure(exc)
         error = ended.summary
         return StepResult(
-            False, error, error, code=ended.code, reason=ended.reason, fix=ended.fix
-        )
+            False, error, error, code=ended.code, reason=ended.reason, fix=ended.fix,
+            cause=ended.cause,
+        )  # fmt: skip
 
     def _closed_by_it(self, action: str, exc: Exception) -> StepResult | None:
         """A window that closes right after a click or a key is what the click or key did.
@@ -468,6 +549,7 @@ class Executor:
         """Ask before something risky. After a yes the command starts again with a new look."""
         if spot is not None and self._clear_the_way(scene, spot):
             raise _LookAgain
+        self._check_expected(scene, spot)
         name, role = (spot.name, spot.role) if spot else (name, "")
         closes_window = bool(spot and spot.element and spot.element.closes_window)
         judged = self.policy.judge(
@@ -513,7 +595,7 @@ class Executor:
         # Until this question has its yes, no earlier one allows anything.
         self.consent.revoke()
         action, arguments = self._doing
-        if spot is not None:
+        if spot is not None and not self._hidden(scene, spot):
             # Who gets asked sees the place first.
             self._show(spot, "", glide=False)
         self.bus.emit("confirm_request", prompt=question, action=action, arguments=arguments)
@@ -611,6 +693,241 @@ class Executor:
             return {"yes": True, "no": False}.get(json.loads(reply.content or "{}").get("answer"))
         return None
 
+    # Staying in the right place
+
+    @property
+    def _one_window(self) -> bool:
+        """Whether the task sees the picture and the controls of one chosen window alone."""
+        from ydev_pilot.perception.only_window import ChosenWindow
+
+        return isinstance(self.windows, ChosenWindow)
+
+    def _blocker(self, scene: Scene, spot: Spot) -> Window | None:
+        """The window that would get a click on this control instead of its own window."""
+        top = self.finder.window_at(spot.place)
+        if top is None or scene.window is None or top.id == scene.window.id:
+            return None
+        if not same_app(top, scene.window):
+            return top
+        # A menu belongs to the control. A dialog does not, and the task has not seen it.
+        dialog = self._dialog(scene.window) if self._one_window else None
+        return top if dialog is not None and dialog.id == top.id else None
+
+    def _hidden(self, scene: Scene, spot: Spot) -> bool:
+        """Whether a ring here would point at the window on top, as if that one got the click."""
+        return (
+            self._one_window
+            and not self.finder.presses_directly(scene.window)
+            and self._blocker(scene, spot) is not None
+        )
+
+    def _dialog(self, window: Window) -> Window | None:
+        return dialog_over(window, getattr(self.windows, "source", self.windows))
+
+    def _floats_on(self, top: Window, window: Window) -> bool:
+        """Whether this is a menu, a tip or a list of the same program and no dialog."""
+        dialog = self._dialog(window)
+        return same_app(top, window) and (dialog is None or dialog.id != top.id)
+
+    def _in_the_way(
+        self, top: Window, name: str, verb: str, window: Window | None
+    ) -> CommandFailed:
+        if same_app(top, window) and not top.own:
+            return CommandFailed(
+                f"A dialog of the program lies on {name}, so I did not {verb}.",
+                "needs_user",
+                "It has to be answered or closed before the window behind it can go on.",
+                "Look again: that shows the dialog.",
+                DIALOG,
+            )
+        return CommandFailed(
+            f"{_covering(top)} covers {name}, so I did not {verb}.",
+            "needs_user",
+            "The click would go into the wrong window."
+            if verb == "click"
+            else "Another window covers the control.",
+            f"Move or close {_covering(top)}, then try again.",
+            COVERED,
+        )
+
+    def _wait_uncovered(self, scene: Scene, spot: Spot, top: Window, verb: str) -> None:
+        """Wait a little for the control to come free. Always raises: to look again, or to fail."""
+        failed = self._in_the_way(top, spot.name, verb, scene.window)
+        if (
+            self._waited
+            or self._acted  # A new start would do the first half of the command again.
+            or failed.cause != COVERED
+            or top.own
+            or is_system_dialog(self._named(top))
+        ):
+            raise failed
+        self._waited = True
+        self.bus.emit("recovery", cause=COVERED, active=True)
+        try:
+            for pause in _UNCOVER_S:
+                self.finder.rest(pause)
+                if self._blocker(scene, spot) is None:
+                    raise _LookAgain
+        finally:
+            self.bus.emit("recovery", cause=COVERED, active=False)
+        raise failed
+
+    def _press_behind(
+        self, scene: Scene, spot: Spot, button: str, double: bool, top: Window
+    ) -> tuple[bool, Scene | None]:
+        """Press a covered button by its handle, which no window on top of it can catch.
+
+        Only where the picture shows the window alone, so that the effect can be seen. Never for
+        anything risky, and never behind a dialog or a question of the system.
+        """
+        element = spot.element
+        if (
+            not self._one_window
+            or self._a11y_actions == "off"
+            or button != "left"
+            or double
+            or element is None
+            or not element.ref
+            or element.role != "button"
+            or press_risk(spot.name, spot.role)
+            or self._risky_yes
+            or top.own
+            or same_app(top, scene.window)
+            or is_system_dialog(self._named(top))
+        ):
+            return False, None
+        return self._a11y_invoke(scene, spot, covered=True)
+
+    def _named(self, window: Window) -> Window:
+        """The window with its name, which a chosen window hides from the task."""
+        source = getattr(self.windows, "source", self.windows)
+        return next((one for one in source.windows() if one.id == window.id), window)
+
+    def _keeps_keyboard(self, window: Window | None) -> Callable[[], None]:
+        """A check for each key: it must not go into another program than the one of window."""
+        looked = float("-inf")
+
+        def check() -> None:
+            nonlocal looked
+            if window is None or time.monotonic() - looked < _FOCUS_S:
+                return
+            front = next((one for one in self.windows.windows() if one.focused), None)
+            if front is not None and not same_app(front, window):
+                # The other window stays without a name: the task may not be allowed to know it.
+                raise CommandFailed(
+                    f"{title(window)} lost the keyboard, so I stopped before the next key.",
+                    "needs_user",
+                    "Another window is in front, and the keys would go there.",
+                    "Look at the window before anything is typed or sent again.",
+                    FOCUS,
+                )
+            looked = time.monotonic()
+
+        return check
+
+    def _in_front(self, scene: Scene) -> Scene:
+        """Text goes to the window with the focus, so that has to be the right one.
+
+        A list of suggestions lies in front of its window and leaves the keyboard there. Only the
+        system can tell that from a dialog or a second window, so without its word the text waits.
+        """
+        if scene.window is not None and not scene.window.focused:
+            source = getattr(self.windows, "source", self.windows)
+            keeps = getattr(source, "has_keyboard", None)
+            if callable(keeps) and keeps(scene.window):
+                return scene
+            raise CommandFailed(
+                f"I did not type anything, because {title(scene.window)} is not in front.",
+                "needs_user",
+                "The text would go into another window.",
+                "Click the window yourself, then try again.",
+                FOCUS,
+            )
+        return scene
+
+    @contextmanager
+    def _keys_for(self, window: Window | None) -> Iterator[None]:
+        """Send keys inside the block only while this window has the keyboard."""
+        check = self._keeps_keyboard(window)
+        try:
+            check()
+        except CommandFailed as error:
+            raise _NothingSent(error) from None
+        guarding = getattr(self.hands, "guarding", None)
+        with guarding(check) if callable(guarding) else nullcontext():
+            yield
+
+    def _check_expected(self, scene: Scene, spot: Spot | None) -> None:
+        """Refuse when the name that the caller expects is not at the place of the action.
+
+        A list of conversations names everybody, so only what stands in the column of the text
+        field counts, or the title of the window.
+        """
+        wanted = normal(self.expected)
+        if not wanted:
+            return
+        written = self._written.spot if self._written else None
+        field = spot if spot is not None and spot.role in _FIELDS else written or _field(scene)
+        column = field.box if field is not None else None
+        names = [scene.window.title] if scene.window is not None else []
+        for element in scene.elements:
+            box = element.box
+            if element.role in ENTRIES or not element.visible:
+                continue
+            if column is None or box[0] < column[0] + column[2] and column[0] < box[0] + box[2]:
+                names.append(element.name)
+        if not any(f" {wanted} " in f" {normal(name)} " for name in names):
+            raise CommandFailed(
+                f"I do not see {short(self.expected)} where this would go, so I did nothing.",
+                "needs_user",
+                "Another conversation or document may be open now.",
+                "Look at the window and open the right one first.",
+                RECIPIENT,
+            )
+
+    def _keep_draft(self, scene: Scene, spot: Spot | None) -> None:
+        """Never send what the person began to write together with the new text."""
+        value = spot.element.value if spot is not None and spot.element is not None else None
+        if not self._will_send or spot is None or not _wrote(value, spot.name):
+            return
+        enter = self.policy.judge("keys", name=spot.name, keys=("enter",), window=scene.window)
+        if enter.reason == SENDS:
+            raise CommandFailed(
+                f"{spot.name or 'The field'} already holds a text, so I did not add to it.",
+                "needs_user",
+                "Enter would send that text as well.",
+                "Ask the person what to do with the text that is there.",
+                DRAFT,
+            )
+
+    def _check_written(self, scene: Scene) -> None:
+        """Enter sends whatever the field holds, so it has to be the text that was typed."""
+        written = self._written
+        if written is None:
+            return
+        same = scene.window is not None and written.window is not None and (
+            scene.window.id == written.window.id
+        )
+        if written.window is not None and not same:
+            there = False
+        elif written.spot is None:
+            there = _landed(written.text, scene)
+        else:
+            value = self._value(written.spot, scene)
+            there = value is None or _contains(value, written.text) or any(
+                e.role in _FIELDS and e.focused and e.value is not None
+                and _contains(e.value, written.text)
+                for e in scene.elements
+            )  # fmt: skip
+        if not there:
+            raise CommandFailed(
+                "The text is not in the field any more, so I did not press Enter.",
+                "needs_user",
+                "Another conversation, tab or window may be open now.",
+                "Look at the window before you send anything.",
+                RECIPIENT,
+            )
+
     # Acting and proving
 
     def _prefer_a11y_actions(self) -> bool:
@@ -651,12 +968,7 @@ class Executor:
             self.windows.activate(scene.window)
             top = self.finder.window_at(spot.place)
             if top is not None and not same_app(top, scene.window):
-                raise CommandFailed(
-                    f"{_covering(top)} covers {spot.name}, so I did not {verb}.",
-                    "needs_user",
-                    "Another window covers the control.",
-                    f"Move or close {_covering(top)}, then try again.",
-                )
+                self._wait_uncovered(scene, spot, top, verb)
             scene = self.finder.now()
         return scene
 
@@ -690,10 +1002,16 @@ class Executor:
                 raise _LookAgain
         if self.before_act is not None:
             self.before_act(place)
-        act()
+        touched, self.touched = self.touched, True
+        try:
+            act()
+        except _NothingSent as nothing:
+            self.touched = touched
+            raise nothing.error from None
         self._acted = True
         self.finder.invalidate()
         if should_wait is not None and not should_wait():
+            self.touched = touched
             return None
         end = time.monotonic() + seconds
         if told is not None:
@@ -744,19 +1062,26 @@ class Executor:
         if self.stop.stopped:
             raise StoppedError("Task stopped")
 
-    def _a11y_invoke(self, scene: Scene, spot: Spot) -> tuple[bool, Scene | None]:
-        """Invoke a control directly through the accessibility backend (e.g. AT-SPI2 DoAction)."""
+    def _a11y_invoke(
+        self, scene: Scene, spot: Spot, *, covered: bool = False
+    ) -> tuple[bool, Scene | None]:
+        """Invoke a control directly through the accessibility backend (e.g. AT-SPI2 DoAction).
+
+        covered says that another window lies on it, and that this was looked at already.
+        """
         element = spot.element
         invoke = getattr(self.finder.elements, "invoke", None)
         if element is None or not element.ref or not callable(invoke):
             return False, None
-        scene = self._prepare_a11y_target(scene, spot, "click")
+        if not covered:
+            scene = self._prepare_a11y_target(scene, spot, "click")
         invoked = False
 
         def act() -> None:
             nonlocal invoked
             self.stop.check()
-            self._show_press()
+            if not covered:
+                self._show_press()
             with ledger.span("input_dispatch", via="a11y"):
                 invoked = bool(invoke(element))
 
@@ -853,17 +1178,17 @@ class Executor:
                 f"I could not bring {title(scene.window)} to the front to click it."
             )
         self._clear_the_way(scene, spot)
-        top = self.finder.window_at(spot.place)
-        if top is not None and scene.window is not None and not same_app(top, scene.window):
-            self.windows.activate(scene.window)
-            top = self.finder.window_at(spot.place)
-            if top is not None and not same_app(top, scene.window):
-                raise CommandFailed(
-                    f"{_covering(top)} covers {spot.name}, so I did not click.",
-                    "needs_user",
-                    "The click would go into the wrong window.",
-                    f"Move or close {_covering(top)}, then try again.",
-                )
+        top = self._blocker(scene, spot)
+        if top is not None and scene.window is not None:
+            if not same_app(top, scene.window):
+                self.windows.activate(scene.window)
+                top = self._blocker(scene, spot)
+            if top is not None:
+                pressed, after = self._press_behind(scene, spot, button, double, top)
+                if pressed:
+                    return after
+                self._wait_uncovered(scene, spot, top, "click")
+
         def click() -> None:
             self._show_press()
             self.hands.click(*spot.place, button, double)
@@ -914,7 +1239,9 @@ class Executor:
         except (CommandFailed, StoppedError, PausedError):
             raise
         except Exception:
-            if can_a11y and self._allow_a11y_fallback() and not prefer_a11y and not risky:
+            # A click that went out may have worked, so nothing presses a second time.
+            again = can_a11y and not prefer_a11y and not risky and not self._acted
+            if again and self._allow_a11y_fallback():
                 dispatched, after = self._a11y_invoke(scene, spot)
                 if dispatched:
                     if after is None:
@@ -939,7 +1266,10 @@ class Executor:
             and spot.element is not None
             and bool(spot.element.ref)
         )
-        point = self._show(spot, verb, glide=not turbo)
+        if self._hidden(scene, spot):
+            point = Point(*spot.place, box=spot.box, note=verb)
+        else:
+            point = self._show(spot, verb, glide=not turbo)
         if self.policy.dry_run:
             return StepResult(True, f"Would {verb.lower()} {spot.name}.", how=spot.how, point=point)
         after = self._hit(scene, spot, button, double)
@@ -1111,14 +1441,17 @@ class Executor:
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
 
-        def write() -> None:
-            self.hands.press_keys(["mod", "a"])
-            if text:
-                self.hands.type_text(text)
-            else:
-                self.hands.press_keys(["backspace"])
+        scene = self._in_front(self.finder.now())
 
-        self._effect(_in_front(self.finder.now()), write)
+        def write() -> None:
+            with self._keys_for(scene.window):
+                self.hands.press_keys(["mod", "a"])
+                if text:
+                    self.hands.type_text(text)
+                else:
+                    self.hands.press_keys(["backspace"])
+
+        self._effect(scene, write)
         return self._proven(spot, self.finder.now(), text)
 
     def _proven(
@@ -1235,7 +1568,9 @@ class Executor:
             raise _no_window("type anything", "The text")
         where = (spot.name if spot else "") or title(scene.window)
         text = command.text
+        self._keep_draft(scene, spot)
         self._permit("type", scene, f"Type {self._said(text)} into {where}", spot, text=text)
+        self._written = _Written(text, scene.window, spot)
         turbo = (
             self._turbo_a11y()
             and spot is not None
@@ -1271,7 +1606,7 @@ class Executor:
                 spot = self._again(spot, scene) or spot
         if spot is not None and not (spot.element and spot.element.focused):
             self._hit(scene, spot)
-        ready = _in_front(self.finder.now())
+        ready = self._in_front(self.finder.now())
         try:
             after = self._write(ready, text)
         except (CommandFailed, StoppedError, PausedError):
@@ -1348,8 +1683,9 @@ class Executor:
 
         def write() -> None:
             nonlocal begun
-            begun = True
-            self.hands.type_text(text)
+            with self._keys_for(scene.window):
+                begun = True
+                self.hands.type_text(text)
 
         try:
             return self._effect(scene, write)
@@ -1361,6 +1697,7 @@ class Executor:
                 "needs_user",
                 "I do not type the same text twice.",
                 "Look at the field, then tell me what to do.",
+                OUTSIDE_INPUT if not self.stop.held else HELD,
             ) from None
 
     def _do_press(self, command: Command) -> StepResult:
@@ -1371,6 +1708,7 @@ class Executor:
                 return self._press(scene, spot_of(named[0]))
         if scene.window is None and not set(command.keys) & _GLOBAL_KEYS:
             raise _no_window(f"press {shown}", "The key")
+        self._check_written(scene)
         focus = next((spot_of(e) for e in scene.elements if e.focused), None)
         question = f"Press {shown} in {title(scene.window)}"
         if self.policy.approve_all and command.amount > 1:
@@ -1381,9 +1719,10 @@ class Executor:
 
         def press() -> None:
             # What was pressed before a pause is not pressed again after it.
-            while self._pressed < max(1, command.amount):
-                self.hands.press_keys(list(command.keys))
-                self._pressed += 1
+            with self._keys_for(None if set(command.keys) & _GLOBAL_KEYS else scene.window):
+                while self._pressed < max(1, command.amount):
+                    self.hands.press_keys(list(command.keys))
+                    self._pressed += 1
 
         after = self._effect(scene, press, seconds=0.5)
         times = f" {command.amount} times" if command.amount > 1 else ""
@@ -1514,6 +1853,7 @@ class Executor:
         if self.before_act is not None:
             self.before_act(None)
         self.consent.check(f"opening {what}")
+        self.touched = True
         self.launch(what)
         end = time.monotonic() + _OPEN_S
         while time.monotonic() < end:
@@ -1681,6 +2021,7 @@ class Executor:
         self._permit("close", replace(scene, window=window), question)
         if self.policy.dry_run:
             return StepResult(True, f"Would {action} {title(window)}.", how="system")
+        self.touched = True
         if put_away(window):
             done = f"{action.capitalize().rstrip('e')}ed {title(window)}."
             return StepResult(True, done, changed=True, how="system")
@@ -1772,18 +2113,6 @@ def _no_effect(verb: str, spot: Spot, scene: Scene) -> CommandFailed:
 def _covering(window: Window) -> str:
     """What to call a window that lies on a control. Some come without any name."""
     return "Ydev Pilot" if window.own else title(window) or "Another window"
-
-
-def _in_front(scene: Scene) -> Scene:
-    """Text goes to the window with the focus, so that has to be the right one."""
-    if scene.window is not None and not scene.window.focused:
-        raise CommandFailed(
-            f"I did not type anything, because {title(scene.window)} is not in front.",
-            "needs_user",
-            "The text would go into another window.",
-            "Click the window yourself, then try again.",
-        )
-    return scene
 
 
 def _no_window(action: str, what: str) -> CommandFailed:
@@ -1916,6 +2245,14 @@ def _twice(check: Callable[[], bool]) -> Callable[[], bool]:
         return check()
 
     return both
+
+
+def _wrote(value: str | None, name: str) -> bool:
+    """Whether a field holds a text. An empty one may show its own name as a hint."""
+    shown = "".join(
+        sign for sign in value or "" if not sign.isspace() and unicodedata.category(sign) != "Cf"
+    )
+    return bool(shown) and normal(value or "") != normal(name)
 
 
 def _contains(value: str, text: str) -> bool:

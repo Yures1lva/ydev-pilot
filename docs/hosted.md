@@ -45,6 +45,43 @@ when both are there. Other programs of the same user can read the key through `s
 On 2026-12-26, `gemini-3.5-flash-lite` chose the tool call and the decision and hit 4/4 drawn
 targets in about 1.3 s each. `gemini-3.6-flash` and `gemini-3.8-flash` timed out on the free tier.
 
+## ChatGPT (OpenAI API)
+
+```sh
+ydev-pilot setup --hosted openai --yes
+```
+
+The preset uses `gpt-6-luna` at `https://api.openai.com/v1` with the key in `OPENAI_API_KEY`, or in
+the macOS keychain. Reasoning is off, because this address takes tools only without it.
+
+The API is billed by use. A ChatGPT subscription does not cover it, and its limits do not apply to
+it. To use the subscription instead, let the ChatGPT app drive Ydev Pilot through
+[MCP](mcp.md).
+
+## Claude (Anthropic API)
+
+```sh
+pip install 'ydev-pilot[claude]'
+ydev-pilot setup --hosted claude --yes
+```
+
+The preset uses `claude-opus-5-6` through the official SDK, with the key in `ANTHROPIC_API_KEY` or
+in the macOS keychain. `claude-sonnet-5-6` and `claude-haiku-5-5` cost less. Claude points in pixels
+of the picture, so its eyes use the `pixels` adapter. Anthropic keeps what Opus gets for 30 days.
+When a safety check stops an answer of Opus or Sonnet, another model of Anthropic answers instead.
+
+The API is billed by use, apart from a Claude subscription. To use the subscription, let the Claude
+app drive Ydev Pilot through [MCP](mcp.md).
+
+The OpenAI and Claude presets were tried only against simulated servers so far, never live.
+
+## In the settings window
+
+**Model settings** offers Gemini, ChatGPT, Claude and this computer. A key typed there goes only to
+the macOS keychain, one entry per company, so switching back needs no key again. **Test models**
+tries a typed key without storing it. Saving needs the agreement for that company, and Ydev Pilot
+uses the choice after a restart. On other systems the key comes from the environment variable.
+
 Without `--yes`, setup asks before saving a preset. Each run prints the remote host. MCP and
 Hermes runs can record consent with `YDEV_PILOT_HOSTED_CONSENT=1`.
 

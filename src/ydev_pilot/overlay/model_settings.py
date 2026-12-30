@@ -58,10 +58,11 @@ from ydev_pilot import gpu as gpu_module
 from ydev_pilot import install as install_module
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.audio_settings import AudioSettingsPanel, settings_tab_stylesheet
+from ydev_pilot.overlay.provider_settings import ProviderCard, local_config
 from ydev_pilot.overlay.settings_controls import ChevronComboBox, ContentHeightFrame
 from ydev_pilot.providers.detect import RuntimeInfo, detect_runtimes
 
-_ADAPTERS = ("deixis", "holo", "uitars", "qwen2.5-vl", "os-atlas", "generic-json")
+_ADAPTERS = ("deixis", "holo", "uitars", "qwen2.5-vl", "os-atlas", "generic-json", "pixels")
 _ROLES = ("brain", "eyes", "decider")
 
 _MODEL_NAME_ROLE = int(Qt.ItemDataRole.UserRole)
@@ -267,7 +268,7 @@ def _apply_dialog_theme(dialog: QDialog, palette: theme.Palette) -> None:
         QLabel#statusLabel[state="dim"] {{
             color: {dim};
         }}
-        QComboBox {{
+        QComboBox, QLineEdit#keyField {{
             background-color: {field_bg};
             color: {text};
             border: 1px solid {border};
@@ -621,7 +622,9 @@ class ModelSettingsDialog(QDialog):
         super().__init__(parent)
         self._locale = strings.resolve_locale(locale)
         self._palette = _resolve_palette(parent, palette)
-        self._config = deepcopy(config if config is not None else config_module.load_config())
+        # What is saved. The parts for models on this computer work on a copy without a provider.
+        self._saved = deepcopy(config if config is not None else config_module.load_config())
+        self._config = local_config(self._saved)
         self._runtimes: list[RuntimeInfo] = list(runtimes) if runtimes is not None else []
         self._runtimes_loaded = runtimes is not None
         self._saver = saver or config_module.save_config
@@ -658,6 +661,9 @@ class ModelSettingsDialog(QDialog):
         models_tab_layout = QVBoxLayout(models_tab)
         models_tab_layout.setContentsMargins(8, 0, 8, 0)
         models_tab_layout.setSpacing(10)
+
+        self.provider_card = ProviderCard(self._locale, self._saved, self._palette, models_tab)
+        models_tab_layout.addWidget(self.provider_card)
 
         self.hint = QLabel(strings.text(self._locale, "settings_hint"), models_tab)
         self.hint.setObjectName("description")
@@ -818,6 +824,18 @@ class ModelSettingsDialog(QDialog):
         self.check_hint.setWordWrap(True)
         models_tab_layout.addWidget(self.check_hint)
 
+        models_tab_layout.addStretch(1)
+        self._local_parts = (
+            self.hint,
+            self.runtime_status,
+            self.refresh_button,
+            profile_card,
+            models_card,
+            self.check_hint,
+        )
+        self.provider_card.changed.connect(self._show_local_parts)
+        self._show_local_parts()
+
         self.audio_panel = AudioSettingsPanel(
             self._locale,
             self._config,
@@ -875,6 +893,11 @@ class ModelSettingsDialog(QDialog):
 
         if runtimes is None:
             self.refresh_runtimes()
+
+    def _show_local_parts(self) -> None:
+        """The profile and the models of this computer mean nothing for a provider."""
+        for part in self._local_parts:
+            part.setVisible(not self.provider_card.name())
 
     def _profile_description(self, name: str) -> str:
         key = f"settings_profile_{name}_desc"
@@ -1317,6 +1340,13 @@ class ModelSettingsDialog(QDialog):
         self.adapters["eyes"].setCurrentText(config_module._adapter_of(cleaned))
 
     def _updated_config(self) -> dict[str, Any]:
+        if self.provider_card.name():
+            config = self.provider_card.apply_to(deepcopy(self._saved))
+            self.audio_panel.apply_to_config(config)
+            return config
+        return self._updated_local_config()
+
+    def _updated_local_config(self) -> dict[str, Any]:
         config = deepcopy(self._config)
         profile = str(self.profile.currentData() or "balanced")
         defaults = self._profile_defaults(profile)
@@ -1392,6 +1422,11 @@ class ModelSettingsDialog(QDialog):
         return config
 
     def _validate_models(self) -> bool:
+        if self.provider_card.name():
+            problem = self.provider_card.problem()
+            if problem:
+                QMessageBox.warning(self, self.windowTitle(), problem)
+            return not problem
         if not all(self._selected_model(role) for role in ("brain", "eyes")):
             QMessageBox.warning(
                 self, self.windowTitle(), strings.text(self._locale, "settings_hint")
@@ -1404,8 +1439,10 @@ class ModelSettingsDialog(QDialog):
             return False
         config = self._updated_config()
         try:
+            # The key first: a provider without its key would leave Ydev Pilot unable to start.
+            self.provider_card.store_key()
             self.saved_path = self._saver(config)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             QMessageBox.warning(self, self.windowTitle(), str(error))
             return False
         return True
@@ -1424,7 +1461,13 @@ class ModelSettingsDialog(QDialog):
         if self._check_dialog is not None or not self._validate_models():
             return
         candidate = self._updated_config()
-        check_dialog = ModelCheckDialog(self._locale, self, config=candidate, palette=self._palette)
+        check_dialog = ModelCheckDialog(
+            self._locale,
+            self,
+            config=candidate,
+            palette=self._palette,
+            environment=self.provider_card.key_for_test(),
+        )
         self._check_dialog = check_dialog
         try:
             check_dialog.exec()
@@ -1469,6 +1512,7 @@ class ModelCheckDialog(QDialog):
         *,
         config: dict[str, Any] | None = None,
         palette: theme.Palette | None = None,
+        environment: dict[str, str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._locale = strings.resolve_locale(locale)
@@ -1527,6 +1571,8 @@ class ModelCheckDialog(QDialog):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
         env.insert("PYTHONUTF8", "1")
+        for name, value in (environment or {}).items():
+            env.insert(name, value)
         self._process.setProcessEnvironment(env)
         self._process.readyReadStandardOutput.connect(self._append_output)
         self._process.readyReadStandardError.connect(self._append_output)

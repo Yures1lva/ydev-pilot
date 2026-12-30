@@ -82,7 +82,7 @@ Use headphones for the most reliable hands-free interruption. Speakers, room aco
 
 | Event | Data |
 |---|---|
-| `session.state` | `listening`, `speaking`, `stopping`, `thinking`, `acting`, `paused`, `mic_muted`, `reply_voice` booleans, and `voice`, a state name (`off`, `loading`, `ready` or `unavailable`) |
+| `session.state` | `listening`, `speaking`, `stopping`, `thinking`, `acting`, `paused`, `held`, `mic_muted`, `reply_voice` booleans, and `voice`, a state name (`off`, `loading`, `ready` or `unavailable`) |
 | `shortcuts` | One field per action with a working shortcut (`push_to_talk`, `text_box`, `stop`), set to its key combination |
 | `model` | `role`, `model`, `phase`, and optionally `seconds`, `done` and `total` |
 | `input_audio.level` | `rms`, from 0 to 1 |
@@ -104,6 +104,8 @@ Use headphones for the most reliable hands-free interruption. Speakers, room aco
 | `confirm.request` | `response_id`, `prompt`, `options` |
 | `confirm.closed` | `response_id`, `choice` (empty when nobody answered) |
 | `takeover` | `active` boolean (true while human mouse takeover pauses an acting task) |
+| `paused` | `active` boolean (true from Pause until Resume, also `held` in `session.state`) |
+| `recovery` | `response_id`, `cause`, `active` (true while a step waits for a window that covers its control) |
 | `response.done` | `response_id`, `status` (`completed`, `cancelled`, `failed` or `asked`) |
 | `notice` | `code`, `message`, `values` (an object; model errors add `kind`) |
 | `error` | `message` |

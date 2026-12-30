@@ -7,15 +7,22 @@ after the person allowed it. It never gets the whole screen, the microphone or f
 
 from __future__ import annotations
 
+import hashlib
 import inspect
+import json
+import secrets
+import sys
 import threading
 import unicodedata
 from collections.abc import Callable, Iterable
+from contextlib import suppress
+from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from ydev_pilot import __version__
-from ydev_pilot.perception.windows import only_floats
+from ydev_pilot import __version__, diagnostics
+from ydev_pilot.perception.windows import dialog_over, only_floats
 
 if TYPE_CHECKING:
     from ydev_pilot.agent.executor import Executor, StepResult
@@ -30,6 +37,17 @@ _PICTURE = 1280
 #: What one list of steps may hold. Nothing in it needs a new picture first.
 _IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll", "drag")
 _MOST_STEPS = 40
+#: Tools that only look. They need no mouse, and they go on while the person has paused the rest.
+_READS = {"look", "point"}
+_ENTER = {"enter", "return"}
+
+
+@dataclass
+class _Doubt:
+    """A step that may have worked. looked: seen since then. sends: it can reach other people."""
+
+    sends: bool
+    looked: bool = False
 
 
 def viewer_name(client: str) -> str:
@@ -53,6 +71,11 @@ class Outside:
         #: The window each assistant works in, and the size of the picture it saw last.
         self._windows: dict[str, ChosenWindow] = {}
         self._pictures: dict[str, tuple[int, int]] = {}
+        #: The window to go back to when a dialog on top of it is done.
+        self._behind: dict[str, ChosenWindow] = {}
+        #: Steps without a sure end, under a keyed digest, so that no text is kept anywhere.
+        self._doubts: dict[str, dict[str, _Doubt]] = {}
+        self._salt = secrets.token_bytes(16)
 
     def call(
         self,
@@ -70,17 +93,24 @@ class Outside:
             "do_steps": self._do_steps, "drag": self._drag,
         }.get(tool)  # fmt: skip
         if tool == "status":
-            return {"ok": True, "version": __version__, "busy": self._session.busy}
+            return self._status(viewer)
         if work is None:
             return _error("There is no such tool.", "invalid")
+        if self._runtime.stop.held and tool not in _READS:
+            return _held()
 
         def run() -> dict[str, Any]:
             from ydev_pilot import api
 
-            try:
+            def enter() -> dict[str, Any]:
                 self._let_in(viewer)
-                with api._watch_takeover(self._runtime, "do"):
+                # Reading needs no mouse, so the person may move theirs meanwhile.
+                with api._watch_takeover(self._runtime, "show" if tool in _READS else "do"):
                     return work(viewer, **arguments)
+
+            try:
+                # In a list each step gets a line of its own.
+                return enter() if tool == "do_steps" else self._noted(viewer, tool, enter)
             except TypeError as error:
                 return _error(f"The arguments do not fit: {error}", "invalid")
             except Exception as error:
@@ -91,6 +121,59 @@ class Outside:
                 send({"progress": str(data.get("action") or data.get("type") or "working")})
 
         return self._session.perform(f"{viewer}: {_label(tool, arguments)}", run, progress, gone)
+
+    def _noted(
+        self, viewer: str, tool: str, work: Callable[[], dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Do a step and keep how it ended, also when it raises."""
+        from ydev_pilot import api
+
+        with diagnostics.step(self._runtime, viewer, tool) as end:
+            try:
+                answer = work()
+            except Exception as error:
+                end(api._failed(error), self._program(viewer))
+                raise
+            end(answer, self._program(viewer))
+        return answer
+
+    def _program(self, viewer: str) -> str:
+        """The program the assistant works in. The person allowed that one, so it has a name."""
+        chosen = self._windows.get(viewer)
+        return str(chosen.app) if chosen is not None else ""
+
+    def _status(self, viewer: str) -> dict[str, Any]:
+        """Whether the next step could work, and who or what everything waits for."""
+        stop, asking = self._runtime.stop, self._session.asking
+        missing = _missing_permission(self._runtime)
+        waiting = (
+            "pilot_approval" if asking
+            else "paused_by_person" if stop.held
+            else "pointer_moved" if stop.paused
+            else "system_permission" if missing
+            else ""
+        )  # fmt: skip
+        told: dict[str, Any] = {
+            "ok": True,
+            "version": __version__,
+            "busy": self._session.busy,
+            "waiting_for": waiting,
+            "can_act": not waiting and not self._session.busy,
+        }
+        if missing:
+            told["missing_permission"] = missing
+        chosen = self._windows.get(viewer)
+        if chosen is not None:
+            with suppress(Exception):
+                window = chosen.target()
+                told["window"] = {
+                    "program": chosen.app,
+                    "open": window is not None,
+                    "in_front": window is not None and window.focused,
+                    "dialog_open": window is not None
+                    and dialog_over(window, self._runtime.windows) is not None,
+                }
+        return told
 
     def _let_in(self, viewer: str) -> None:
         """One card for each assistant. The yes holds until Ydev Pilot closes."""
@@ -120,6 +203,13 @@ class Outside:
                 )
         else:
             window = chosen.target() if chosen is not None else source.target()
+            if looks and chosen is not None:
+                if window is None and (behind := self._behind.pop(viewer, None)) is not None:
+                    window = behind.target()
+                if window is not None and (dialog := dialog_over(window, source)) is not None:
+                    # The program asks something, and nothing else in it goes on before that.
+                    self._behind[viewer] = ChosenWindow(source, window)
+                    window = dialog
             if window is None and chosen is not None and looks:
                 # A dialog closed. Only look goes on in another window: nothing is done unseen.
                 same = [one for one in source.windows() if one.app == chosen.app and not one.own]
@@ -131,6 +221,8 @@ class Outside:
             raise CommandFailed(
                 "There is no window to work in.", "not_found", fix="Open a program with open first."
             )
+        if program:
+            self._behind.pop(viewer, None)
         if program or chosen is None:
             window = _main_window(window, source.windows())
         if chosen is not None and chosen.id == window.id:
@@ -152,11 +244,16 @@ class Outside:
         self._pictures[viewer] = image.size
         snapshot = elements.snapshot()
         window = chosen.chosen()
+        for doubt in self._doubts.get(viewer, {}).values():
+            doubt.looked = True
+        behind = self._behind.get(viewer)
+        about = behind.target() if behind is not None else None
         return {
             "ok": True,
             "summary": f"Looked at {window.app or window.title}.",
             "program": window.app,
             "title": window.title,
+            **({"dialog_of": about.title or about.app} if about is not None else {}),
             "controls": [_control(element) for element in snapshot.elements],
             "width": image.width,
             "height": image.height,
@@ -177,12 +274,72 @@ class Outside:
         window = self._window(viewer).chosen()
         return {"ok": True, "summary": f"{window.app or what} is open.", "program": window.app}
 
-    def _act(self, viewer: str, work: Callable[[Executor], StepResult]) -> dict[str, Any]:
-        from ydev_pilot import api
+    def _act(
+        self,
+        viewer: str,
+        work: Callable[[Executor], StepResult],
+        *step: Any,
+        sends: bool = False,
+        expect: str = "",
+    ) -> dict[str, Any]:
+        """Do one step in the window. step names it, so that a doubtful one is not done twice."""
 
         chosen = self._window(viewer)
+        if (dialog := dialog_over(chosen.chosen(), self._runtime.windows)) is not None:
+            # Keys would go into the dialog, and nobody has looked at it.
+            return {
+                **_error(
+                    f"{dialog.app or 'The program'} has opened a dialog, so nothing was done.",
+                    "needs_user", "Look again: that shows the dialog, and you work in it then.",
+                ),
+                "cause": "dialog_open", "state": "not_done",
+            }  # fmt: skip
+        doubts = self._doubts.setdefault(viewer, {})
+        text = json.dumps([chosen.id, expect, *step], ensure_ascii=False, default=str)
+        key = hashlib.blake2b(text.encode(), key=self._salt, digest_size=16).hexdigest()
+        if (refused := self._again(viewer, doubts.get(key))) is not None:
+            return refused
+        doubts.pop(key, None)
+        result = self._act_once(viewer, chosen, work, expect)
+        if result.get("state") in {"partial", "uncertain"}:
+            doubts[key] = _Doubt(sends)
+            while len(doubts) > _MOST_STEPS:
+                del doubts[next(iter(doubts))]
+        return result
+
+    def _again(self, viewer: str, doubt: _Doubt | None) -> dict[str, Any] | None:
+        """Why this step may not be done once more, or None when it may."""
+        from ydev_pilot import api
+
+        if doubt is None:
+            return None
+        told = {"cause": "effect_unconfirmed", "state": "uncertain"}
+        if not doubt.looked:
+            return {
+                **_error(
+                    "The last try of this same step may have worked, so it was not repeated.",
+                    "uncertain", "Look first. Repeat it only if the window shows it is missing.",
+                ),
+                **told,
+            }  # fmt: skip
+        # A picture cannot always tell a new message from an old one, so a person decides.
+        if doubt.sends and not api._ask(
+            f"{viewer} may have sent this already and could not confirm it. Send it again?"
+        ):
+            return {**_error("The person said no, so it was not sent again.", "declined"), **told}
+        return None
+
+    def _act_once(
+        self,
+        viewer: str,
+        chosen: ChosenWindow,
+        work: Callable[[Executor], StepResult],
+        expect: str,
+    ) -> dict[str, Any]:
+        from ydev_pilot import api
 
         def in_place(executor: Executor) -> StepResult:
+            executor.expected = expect
             # What needs the keyboard or the mouse brings the window to the front by itself.
             if not executor.finder.may_stay_behind(chosen.target()):
                 chosen.bring_forward()
@@ -198,15 +355,25 @@ class Outside:
         y: int | None = None,
         button: str = "left",
         double: bool = False,
+        expect: str = "",
     ) -> dict[str, Any]:
+        from ydev_pilot.safety.policy import SENDS, press_risk
+
+        step = ("click", target, x, y, button, double)
         if target:
-            return self._act(viewer, lambda executor: executor.click_on(target, button, double))
+            return self._act(
+                viewer, lambda executor: executor.click_on(target, button, double), *step,
+                sends=press_risk(target) == SENDS, expect=expect,
+            )  # fmt: skip
         if x is None or y is None:
             return _error("Name a target, or give x and y.", "invalid")
         places = self._places(viewer, (x, y))
         if places is None:
             return _error("x and y are pixels of the last picture from look.", "invalid", "Look.")
-        return self._act(viewer, lambda executor: executor.click_at(*places[0], button, double))
+        return self._act(
+            viewer, lambda executor: executor.click_at(*places[0], button, double), *step,
+            expect=expect,
+        )  # fmt: skip
 
     def _places(self, viewer: str, *points: tuple[int, int]) -> list[tuple[int, int]] | None:
         """Where these pixels of the last picture are on the screen, None for one outside it."""
@@ -237,33 +404,30 @@ class Outside:
         points = (x, y, to_x, to_y)
         if target and to and points == (None,) * 4:
             command = Command("drag", target, to=to)
-            return self._act(viewer, lambda executor: executor.run(command))
+            return self._act(viewer, lambda executor: executor.run(command), "drag", target, to)
         if target or to or x is None or y is None or to_x is None or to_y is None:
             return _error("Give target and to, or all of x, y, to_x and to_y.", "invalid")
         places = self._places(viewer, (x, y), (to_x, to_y))
         if places is None:
             return _error("The pixels are not in the last picture from look.", "invalid", "Look.")
-        return self._act(viewer, lambda executor: executor.drag_between(*places))
+        return self._act(viewer, lambda executor: executor.drag_between(*places), "drag", points)
 
     def _type(
-        self, viewer: str, text: str, target: str = "", enter: bool = False
+        self, viewer: str, text: str, target: str = "", enter: bool = False, expect: str = ""
     ) -> dict[str, Any]:
-        from ydev_pilot.agent.commands import Command
+        return self._act(
+            viewer, lambda executor: executor.write(text, target, enter),
+            "type", text, target, enter, sends=enter, expect=expect,
+        )  # fmt: skip
 
-        def work(executor: Executor) -> StepResult:
-            typed = executor.run(Command("type", target, text=text))
-            if typed.ok and enter:
-                sent = executor.run(Command("press", keys=("enter",)))
-                return sent if not sent.ok else typed
-            return typed
-
-        return self._act(viewer, work)
-
-    def _press(self, viewer: str, keys: list[str]) -> dict[str, Any]:
+    def _press(self, viewer: str, keys: list[str], expect: str = "") -> dict[str, Any]:
         from ydev_pilot.agent.commands import Command
 
         command = Command("press", keys=tuple(keys))
-        return self._act(viewer, lambda executor: executor.run(command))
+        return self._act(
+            viewer, lambda executor: executor.run(command), "press", keys,
+            sends=bool(_ENTER & {key.strip().casefold() for key in keys}), expect=expect,
+        )  # fmt: skip
 
     def _scroll(
         self, viewer: str, direction: str, amount: int = 5, target: str = ""
@@ -271,13 +435,14 @@ class Outside:
         from ydev_pilot.agent.commands import Command
 
         command = Command("scroll", target, direction=direction, amount=amount)
-        return self._act(viewer, lambda executor: executor.run(command))
+        # Scrolling can be repeated: it changes nothing but the view.
+        return self._act_once(viewer, self._window(viewer), lambda one: one.run(command), "")
 
     def _point(self, viewer: str, target: str, note: str = "") -> dict[str, Any]:
         from ydev_pilot.agent.commands import Command
 
         command = Command("point", target, text=note)
-        return self._act(viewer, lambda executor: executor.run(command))
+        return self._act_once(viewer, self._window(viewer), lambda one: one.run(command), "")
 
     def _do_steps(self, viewer: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
         """Do the steps in order, each like a call of its own, and stop at the first that fails.
@@ -291,10 +456,15 @@ class Outside:
         result: dict[str, Any] = {}
         done = 0
         for step in steps:
+            self._runtime.bus.emit(
+                "progress", step=done + 1, total=len(steps), program=self._program(viewer)
+            )
             given = {name: value for name, value in step.items() if name != "do"}
             try:
-                self._runtime.stop.check()
-                result = self._step(step["do"])(viewer, **given)
+                # The person may have the mouse for a moment. That is no reason to give up.
+                self._runtime.stop.wait()
+                work = partial(self._step(step["do"]), viewer, **given)
+                result = self._noted(viewer, step["do"], work)
             except Exception as error:
                 result = api._failed(error)
             if not result["ok"]:
@@ -390,6 +560,33 @@ def _error(text: str, code: str, fix: str = "") -> dict[str, Any]:
         "code": code,
         **({"fix": fix} if fix else {}),
     }
+
+
+def _held() -> dict[str, Any]:
+    return {
+        **_error(
+            "The person paused Ydev Pilot, so nothing was done.",
+            "paused",
+            "Wait until the person presses Resume. look and status still work.",
+        ),
+        "cause": "paused_by_person",
+        "state": "not_done",
+    }
+
+
+def _missing_permission(runtime: Runtime) -> str:
+    """The permission of macOS that is missing, "" when there is none or nobody can tell."""
+    if sys.platform != "darwin" or runtime._actuator is not None:
+        return ""
+    with suppress(Exception):
+        import Quartz
+
+        # Both only look. Neither brings up a question of the system.
+        if not Quartz.CGPreflightPostEventAccess():
+            return "accessibility"
+        if not Quartz.CGPreflightScreenCaptureAccess():
+            return "screen_recording"
+    return ""
 
 
 _open_one: Outside | None = None

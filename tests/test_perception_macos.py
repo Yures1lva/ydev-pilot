@@ -123,3 +123,48 @@ class _NoApp:
     @staticmethod
     def runningApplicationsWithBundleIdentifier_(bundle: str) -> list[object]:
         return []
+
+
+@pytest.mark.parametrize(
+    ("facts", "asks"),
+    [
+        ({"AXSubrole": "AXDialog"}, True),
+        ({"AXIdentifier": "open-panel"}, True),
+        ({"AXModal": True}, True),
+        ({"AXRole": "AXWindow", "AXSubrole": "AXStandardWindow"}, False),
+    ],
+)
+def test_a_dialog_is_told_from_a_second_window(
+    monkeypatch: pytest.MonkeyPatch, facts: dict[str, object], asks: bool
+) -> None:
+    window = {"number": 3, **facts}
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", lambda pid: {
+        "AXFocusedWindow": window
+    })  # fmt: skip
+    monkeypatch.setattr(macos.ax, "AXUIElementSetMessagingTimeout", lambda *args: 0)
+    monkeypatch.setattr(macos, "attribute", lambda element, name: element.get(name))
+    monkeypatch.setattr(macos, "window_id", lambda element: element["number"])
+
+    source = macos.MacWindows()
+    assert source.is_dialog(macos.Window(3, pid=7)) is asks
+    assert not source.is_dialog(macos.Window(4, pid=7)), "another window has the keyboard"
+
+
+@pytest.mark.parametrize(
+    ("facts", "keeps"),
+    [
+        ({"AXFrontmost": True, "AXFocusedWindow": {"number": 3}}, True),
+        ({"AXFrontmost": True, "AXFocusedWindow": {"number": 4}}, False),
+        ({"AXFrontmost": False, "AXFocusedWindow": {"number": 3}}, False),
+        ({"AXFrontmost": True, "AXFocusedWindow": {"number": 3, "AXSheets": ["one"]}}, False),
+        ({}, False),
+    ],
+)
+def test_the_system_tells_which_window_gets_the_keys(
+    monkeypatch: pytest.MonkeyPatch, facts: dict[str, object], keeps: bool
+) -> None:
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", lambda pid: facts)
+    monkeypatch.setattr(macos.ax, "AXUIElementSetMessagingTimeout", lambda *args: 0)
+    monkeypatch.setattr(macos, "attribute", lambda element, name: element.get(name))
+    monkeypatch.setattr(macos, "window_id", lambda element: element["number"])
+    assert macos.MacWindows().has_keyboard(macos.Window(3, pid=7)) is keeps

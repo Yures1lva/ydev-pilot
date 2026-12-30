@@ -1241,3 +1241,43 @@ def test_takeover_publishes_state_and_clears_when_cancelled_mid_pause() -> None:
             {"active": False},
         ]
         backend.block.set()
+
+
+def test_a_pause_of_the_person_outlives_a_cancel_and_is_told_once() -> None:
+    class HeldBackend(FakeBackend):
+        def __init__(self) -> None:
+            super().__init__(route="act")
+            self.holds: list[bool] = []
+
+        def hold(self, held: bool) -> None:
+            self.holds.append(held)
+
+    backend = HeldBackend()
+    backend.block.clear()
+    with live(backend) as (session, log, _):
+        session.submit_text("Click Save")
+        assert backend.run_started.wait(1)
+        session.pause()
+        assert backend.holds == [True]  # at once, and not after what waits in the queue
+        session.pause()
+        assert wait_for(lambda: log.state()["held"] is True)
+        session.cancel()
+        assert wait_for(lambda: log.statuses() == ["cancelled"])
+        assert log.state()["held"] is True
+        session.resume()
+        assert wait_for(lambda: log.state()["held"] is False)
+        assert log.of("paused") == [{"active": True}, {"active": False}]
+        backend.block.set()
+
+
+def test_a_wait_for_a_covered_window_is_published() -> None:
+    class Covered(FakeBackend):
+        def run(self, text: str, route: str, turns: Any, emit: Any, *rest: Any) -> dict[str, Any]:
+            emit("recovery", {"cause": "window_covered", "active": True})
+            return super().run(text, route, turns, emit, *rest)
+
+    with live(Covered(route="act")) as (session, log, _):
+        session.submit_text("Click Save")
+        assert wait_for(lambda: bool(log.of("recovery")))
+        told = log.of("recovery")[0]
+        assert (told["cause"], told["active"]) == ("window_covered", True)

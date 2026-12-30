@@ -81,8 +81,16 @@ KEY_NAMES = {
 }
 
 
+class MissingKey(ValueError):
+    """The keyboard layout in use cannot type a key of a shortcut. Nothing was pressed."""
+
+    cause = "keyboard_layout"
+    fix = "Use a menu, a button or the command palette of the program instead of this shortcut."
+
+
 class InputBackend(Protocol):
-    #: Names that key_down knows. Every single character works as well.
+    #: Names that key_down knows. Every single character works as well. A backend that knows the
+    #: layout also has lacks(names), the first of these keys that cannot be pressed, or None.
     keys: Collection[str]
 
     def position(self) -> tuple[int, int]: ...
@@ -257,12 +265,22 @@ class PynputActuator:
         self.pointer: tuple[int, int] | None = None
         self._sleep = sleep
         self._allowed = allowed
+        self._guard: Callable[[], None] = lambda: None
         self._pressed: list[tuple[Callable[..., None], tuple[Any, ...]]] = []
         # A thread that is cut off at exit does not get to release anything itself.
         atexit.register(self._release)
 
     def _check(self) -> None:
         self.stop.check()
+
+    @contextmanager
+    def guarding(self, guard: Callable[[], None]) -> Iterator[None]:
+        """Ask guard before every key inside the block. It raises to keep the key back."""
+        before, self._guard = self._guard, guard
+        try:
+            yield
+        finally:
+            self._guard = before
 
     def _check_while_pressed(self) -> None:
         """Like _check, but never waits for a pause with a button or key held down."""
@@ -370,6 +388,7 @@ class PynputActuator:
         lines = text.replace("\r\n", "\n").replace("\r", "\n")
         for count, character in enumerate(lines, start=1):
             self._check()
+            self._guard()
             if character in _TYPED_KEYS:
                 self._tap(_TYPED_KEYS[character])
             elif unicodedata.category(character) not in {"Cc", "Cs"}:
@@ -380,6 +399,11 @@ class PynputActuator:
     def press_keys(self, keys: list[str]) -> None:
         names = self._names(keys)
         self._check()
+        lacks = getattr(self.backend, "lacks", None)
+        if callable(lacks) and (missing := lacks(names)):
+            # Known before the first key goes down, so no half of a shortcut gets pressed.
+            raise MissingKey(f"The keyboard layout in use has no key for {missing!r}.")
+        self._guard()
         with ExitStack() as held:
             for name in names:
                 self._check_while_pressed()

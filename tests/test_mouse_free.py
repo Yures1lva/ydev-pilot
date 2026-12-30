@@ -94,7 +94,7 @@ def test_the_window_in_use_stays_in_front_unless_it_covers(start, covers: bool) 
     assert any(event[0] == "activate" for event in later) == covers
 
 
-def test_only_the_buttons_of_the_calculator_get_a_handle(monkeypatch) -> None:
+def test_only_the_calculator_is_worked_in_place_and_close_gets_no_handle(monkeypatch) -> None:
     nodes = [
         FakeElement(AXRole="AXButton", AXTitle="7", AXSize=FakeValueRef((40, 40))),
         FakeElement(AXRole="AXButton", AXTitle="x", AXSubrole="AXCloseButton"),
@@ -112,8 +112,9 @@ def test_only_the_buttons_of_the_calculator_get_a_handle(monkeypatch) -> None:
     source._services.AXUIElementPerformAction = act
 
     monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.TextEdit")
-    assert not any(e.ref for e in source.snapshot(window=WINDOW).elements)
-    assert not source.direct
+    # A button elsewhere has a handle for when it is covered, but the mouse comes first there.
+    assert [bool(e.ref) for e in source.snapshot(window=WINDOW).elements] == [True, False, False]
+    assert not source.direct and not source.presses_directly(WINDOW)
 
     monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.calculator")
     seven, close, entry = source.snapshot(window=WINDOW).elements
@@ -252,3 +253,29 @@ def test_moving_the_mouse_pauses_only_while_the_task_needs_it() -> None:
     assert not watcher.poll_once()
     place[0] = (0, 0)
     assert watcher.poll_once() and stop.paused
+
+
+def test_more_programs_can_be_worked_in_place(monkeypatch) -> None:
+    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.example.editor")
+    assert not ax.AxSource().presses_directly(WINDOW)
+    assert ax.AxSource(mouse_free_apps=["com.example.editor"]).presses_directly(WINDOW)
+
+
+def test_only_a_named_electron_program_is_asked_for_its_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[str, bool]] = []
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow"))
+    monkeypatch.setattr("ydev_pilot.a11y.ax._bundle_id", lambda pid: "com.microsoft.VSCode")
+    source._services.AXUIElementSetAttributeValue = lambda node, name, value: (
+        asked.append((name, value)) or 0
+    )
+    source.snapshot()
+    source._electron_apps = {"com.example.Other"}
+    source.snapshot()
+    assert asked == []  # not named, so the program stays as it is
+    source._opened_up.clear()
+    source._electron_apps = {"com.microsoft.VSCode"}
+    source.snapshot()
+    source.snapshot()
+    assert asked == [("AXManualAccessibility", True)]

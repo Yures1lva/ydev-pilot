@@ -24,6 +24,9 @@ class KillSwitch:
         self._event = Event()
         self._free = Event()
         self._free.set()
+        # The pause button. Only the person ends it: no timer, no new request and no stop does.
+        self._let_go = Event()
+        self._let_go.set()
         self._clock = clock
         self._last_escape: float | None = None
         self._lock = Lock()
@@ -34,7 +37,19 @@ class KillSwitch:
 
     @property
     def paused(self) -> bool:
-        return not self._free.is_set()
+        return self.held or not self._free.is_set()
+
+    @property
+    def held(self) -> bool:
+        """Whether the person pressed Pause and has not pressed Resume yet."""
+        return not self._let_go.is_set()
+
+    def hold(self) -> None:
+        """Do nothing more until release. Unlike a pause it never ends by itself."""
+        self._let_go.clear()
+
+    def release(self) -> None:
+        self._let_go.set()
 
     def stop(self) -> None:
         self._event.set()
@@ -64,7 +79,7 @@ class KillSwitch:
     def wait(self) -> None:
         """Return when the user is done with a pause. Raise when the task was stopped instead."""
         while self.paused and not self.stopped:
-            self._free.wait(0.1)
+            (self._let_go if self.held else self._free).wait(0.1)
         if self.stopped:
             raise StoppedError("Task stopped")
 

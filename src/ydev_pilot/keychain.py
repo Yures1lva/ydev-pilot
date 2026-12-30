@@ -12,7 +12,8 @@ import sys
 
 ACCOUNT = "ydev-pilot"
 _SECURITY = "/usr/bin/security"
-_KEY = re.compile(r"[A-Za-z0-9._\-]{8,512}")
+KEY_PATTERN = r"[A-Za-z0-9._\-]{8,512}"
+_KEY = re.compile(KEY_PATTERN)
 _SERVICE = re.compile(r"[A-Za-z0-9 ._\-]+")
 _known: dict[str, str] = {}
 
@@ -42,6 +43,19 @@ def read(service: str) -> str:
 def known(service: str) -> str:
     """The key if this program has read it already. It never opens the keychain."""
     return _known.get(service, "")
+
+
+def has(service: str) -> bool:
+    """Whether a key is there. It does not read the key, so macOS has nothing to ask about."""
+    if service in _known:
+        return True
+    if not available():
+        return False
+    command = [_SECURITY, "find-generic-password", "-a", ACCOUNT, "-s", service]
+    try:
+        return subprocess.run(command, capture_output=True, timeout=10, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def save(service: str, key: str) -> None:

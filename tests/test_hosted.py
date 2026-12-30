@@ -288,3 +288,36 @@ def test_a_limit_per_minute_is_waited_out_and_a_long_one_is_told(
     assert [event["phase"] for event in events if event["phase"] == "limit"] == ["limit"][
         : len(waited)
     ]
+
+
+def test_openai_preset_turns_reasoning_off_so_tools_work() -> None:
+    config = hosted_config("openai")
+    assert config["planner"] == "llm"
+    assert config["brain"]["reasoning_effort"] == "none"
+    assert config["brain"]["api_key_keychain"] == "Ydev Pilot OpenAI"
+    assert hosted_config("claude")["eyes"]["adapter"] == "pixels"
+
+
+def test_newer_openai_models_get_the_fields_they_know(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-only-0123456789")
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body)
+        if "max_tokens" in body:
+            text = "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."
+        elif "temperature" in body:
+            text = "Unsupported value: 'temperature' does not support 0 with this model."
+        else:
+            message = {"role": "assistant", "content": "ok"}
+            return httpx.Response(200, json={"choices": [{"message": message}]})
+        return httpx.Response(400, json={"error": {"message": text}})
+
+    client = make_brain(hosted_config("openai")["brain"], transport=httpx.MockTransport(handler))
+    assert client.step([{"role": "user", "content": "a"}], [], max_tokens=8).content == "ok"
+    refused = len(seen)
+    client.step([{"role": "user", "content": "b"}], [], max_tokens=8)
+    assert len(seen) == refused + 1  # it asks right from then on
+    assert seen[-1]["max_completion_tokens"] == 8
+    assert seen[-1]["reasoning_effort"] == "none"

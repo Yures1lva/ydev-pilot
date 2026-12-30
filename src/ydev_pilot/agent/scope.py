@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ydev_pilot.agent.result import CommandFailed
+from ydev_pilot.agent.result import FOCUS, CommandFailed
 from ydev_pilot.perception.windows import Window, WindowSource
 
 
@@ -85,6 +85,7 @@ class ScopedWindows:
                 f"{self.app} could not be brought to the front, so nothing more was done.",
                 "needs_user",
                 fix=f"Bring {self.app} to the front yourself and run the task again.",
+                cause=FOCUS,
             )
         return self.target() or window
 

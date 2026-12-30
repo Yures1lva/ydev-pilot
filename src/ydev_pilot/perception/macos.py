@@ -27,6 +27,8 @@ _services = ctypes.CDLL(
 #: Normal, floating, torn off and modal windows. The menu bar, the Dock and menus are above.
 _LAYERS = range(0, 20)
 AX_TIMEOUT = 1.0
+_DIALOGS = {"AXDialog", "AXSystemDialog"}
+_FILE_PANELS = {"open-panel", "save-panel", "GoToWindow"}
 
 
 class MacWindows(DesktopWindows):
@@ -101,6 +103,35 @@ class MacWindows(DesktopWindows):
                 # A sheet or dialog of the same app may be in front of its window.
                 return front.focused and front.pid == window.pid
             time.sleep(0.02)
+
+    def has_keyboard(self, window: Window) -> bool:
+        """Whether keys go into this window, also when a list of its program lies in front of it."""
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        element = attribute(application, "AXFocusedWindow")
+        return (
+            bool(attribute(application, "AXFrontmost"))
+            and element is not None
+            and window_id(element) == window.id
+            and not attribute(element, "AXSheets")
+        )
+
+    def is_dialog(self, window: Window) -> bool:
+        """Whether this window has the keyboard of its program and asks something."""
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        element = attribute(application, "AXFocusedWindow")
+        if element is None:
+            return False
+        for candidate in (element, *(attribute(element, "AXSheets") or [])):
+            if window_id(candidate) == window.id and (
+                attribute(candidate, "AXRole") == "AXSheet"
+                or attribute(candidate, "AXSubrole") in _DIALOGS
+                or attribute(candidate, "AXIdentifier") in _FILE_PANELS
+                or bool(attribute(candidate, "AXModal"))
+            ):
+                return True
+        return False
 
     def close(self, window: Window) -> bool:
         _, element = self._element(window)

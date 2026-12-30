@@ -23,6 +23,7 @@ from ydev_pilot.interfaces import Bar, Point
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.confirm import ConfirmCard
 from ydev_pilot.overlay.pill import Pill
+from ydev_pilot.overlay.places import Places
 from ydev_pilot.overlay.pointer import PointerOverlay
 from ydev_pilot.overlay.timeline import Timeline, TimelinePanel, words
 
@@ -70,6 +71,7 @@ class FakeSession:
         self.started = False
         self.submitted_text: list[str] = []
         self.cancel_count = 0
+        self.holds: list[bool] = []
         self.mic_muted: list[bool] = []
         self.reply_voice: list[bool] = []
         self.confirm_answers: list[tuple[str, str]] = []
@@ -89,6 +91,14 @@ class FakeSession:
 
     def cancel(self) -> None:
         self.cancel_count += 1
+
+    def pause(self) -> None:
+        self.holds.append(True)
+        self.emit("paused", active=True)
+
+    def resume(self) -> None:
+        self.holds.append(False)
+        self.emit("paused", active=False)
 
     def set_shortcuts(self, shortcuts: dict[str, Any], problems: list[Any]) -> None:
         self.shortcuts.append((dict(shortcuts), list(problems)))
@@ -143,6 +153,7 @@ class TrayController(QObject):
         locale: str,
         show_bar: Callable[[], None],
         stop_task: Callable[[], None],
+        hold_task: Callable[[bool], None],
         open_model_settings: Callable[[], None],
         show_timeline: Callable[[], None],
         set_mic_muted: Callable[[bool], None],
@@ -163,6 +174,9 @@ class TrayController(QObject):
         self.show_action = self.menu.addAction(strings.text(self.locale, "show_bar"))
         self.stop_action = self.menu.addAction(strings.text(self.locale, "stop_task"))
         self.stop_action.setEnabled(False)
+        # Always there: a program such as ChatGPT may start to work at any moment.
+        self.pause_action = self.menu.addAction(strings.text(self.locale, "pause_task"))
+        self.held = False
         self.timeline_action = self.menu.addAction(words(self.locale)["title"])
         self.settings_action = self.menu.addAction(
             strings.text(self.locale, "settings_models")
@@ -188,6 +202,7 @@ class TrayController(QObject):
 
         self.show_action.triggered.connect(show_bar)
         self.stop_action.triggered.connect(stop_task)
+        self.pause_action.triggered.connect(lambda: hold_task(not self.held))
         self.settings_action.triggered.connect(open_model_settings)
         self.timeline_action.triggered.connect(lambda: show_timeline())
         self.mute_action.triggered.connect(set_mic_muted)
@@ -237,6 +252,11 @@ class TrayController(QObject):
         self.voice_action.setChecked(reply_voice)
         if task_running is not None:
             self.stop_action.setEnabled(task_running)
+
+    def set_held(self, held: bool) -> None:
+        self.held = held
+        key = "resume_task" if held else "pause_task"
+        self.pause_action.setText(strings.text(self.locale, key))
 
     def set_show_shortcut(self, shortcut: str) -> str:
         label = strings.text(self.locale, "show_ydev_pilot")
@@ -515,10 +535,12 @@ class OverlayApp(QObject):
         locale: str | None = None,
         auto: bool = False,
         save_auto: Callable[[bool], None] = lambda enabled: None,
+        places: Places | None = None,
     ) -> None:
         super().__init__()
         self.session = session
         self._save_auto = save_auto
+        self._places = places
         selected = str(locale or "").strip()
         if selected and selected.casefold() not in {"auto", "multi", "multilingual"}:
             self.locale = strings.resolve_locale(selected)
@@ -547,6 +569,7 @@ class OverlayApp(QObject):
         self._cards: set[ConfirmCard] = set()
         self._takeover_slot = _TakeoverSlot()
         self._takeover = False
+        self._held = False
         self._started = False
         self._closing = False
         self._settings_open = False
@@ -573,6 +596,7 @@ class OverlayApp(QObject):
             locale=self.locale,
             show_bar=self.show_bar,
             stop_task=self._stop_task,
+            hold_task=self._hold_task,
             open_model_settings=self._open_model_settings,
             show_timeline=self._toggle_timeline,
             set_mic_muted=self._set_mic_muted,
@@ -660,6 +684,7 @@ class OverlayApp(QObject):
         self.pill.confirm_answered.connect(self.session.answer_confirm)
         self.pill.close_requested.connect(self.hide_bar)
         self.pill.stop_requested.connect(self.session.cancel)
+        self.pill.hold_requested.connect(self._hold_task)
 
     def _toggle_timeline(self) -> None:
         if not self._closing:
@@ -694,6 +719,13 @@ class OverlayApp(QObject):
         self._cards.discard(card)
         card.deleteLater()
 
+    def _hold_task(self, held: bool) -> None:
+        """Pause or go on. It acts at once, for a pause that waits its turn comes too late."""
+        if held:
+            self.session.pause()
+        else:
+            self.session.resume()
+
     def _stop_task(self) -> None:
         """Stop the running task from the tray or menu bar."""
         self._actions.post("cancel")
@@ -720,7 +752,14 @@ class OverlayApp(QObject):
             ]
         if not self.pointer.layers:
             self.pointer.sync_screens()
-        self.pill.place(QGuiApplication.primaryScreen())
+        screen = QGuiApplication.primaryScreen()
+        if self._places is not None:
+            screen = self._places.screen(QGuiApplication.screens(), screen)
+        self.pill.place(screen)
+        if self._places is not None:
+            if (kept := self._places.on(screen)) is not None:
+                self.pill.put_back(screen.availableGeometry(), kept)
+            self.pill.moved_by_person.connect(self._keep_place)
         self.pill.show_pill()
         self.tray.show()
         self._poll.start()
@@ -962,12 +1001,20 @@ class OverlayApp(QObject):
             )
             if "paused" in data:
                 self._set_takeover(bool(data["paused"]))
-            if self._session_state["speaking"] or self._session_state["acting"] or self._takeover:
+            if "held" in data:
+                self._set_held(bool(data["held"]))
+            if self._busy or self._takeover:
                 self._wake()
             else:
                 self._schedule_idle()
         elif event_type == "takeover":
             self._set_takeover(bool(data.get("active", False)))
+        elif event_type == "paused":
+            self._set_held(bool(data.get("active", False)))
+        elif event_type == "recovery":
+            self._show_recovery(bool(data.get("active", False)))
+        elif event_type == "progress":
+            self._show_progress(data)
         elif event_type == "model" and data.get("phase") == "limit":
             seconds = str(math.ceil(float(data.get("seconds") or 0)))
             self._wake()
@@ -1063,19 +1110,51 @@ class OverlayApp(QObject):
             )
             self.pill.finish_response("failed")
 
+    @property
+    def _busy(self) -> bool:
+        return self._session_state["speaking"] or self._session_state["acting"]
+
     def _set_takeover(self, active: bool) -> None:
         active = bool(active)
-        if active == self._takeover:
-            return
-        self._takeover = active
-        if active:
+        if active != self._takeover:
+            self._takeover = active
+            self._show_paused()
+
+    def _set_held(self, held: bool) -> None:
+        if held != self._held:
+            self._held = held
+            self.tray.set_held(held)
+            self.pill.set_held(held)
+            self._show_paused()
+
+    def _show_paused(self) -> None:
+        """The end of a takeover or of a task does not end a pause that the person asked for."""
+        if self._takeover or self._held:
             self._wake()
             self.pill.set_takeover(True)
         else:
             self.pill.set_takeover(False)
             self._restore_state()
-            if not (self._session_state["speaking"] or self._session_state["acting"]):
+            if not self._busy:
                 self._schedule_idle()
+
+    def _keep_place(self) -> None:
+        if self._places is not None:
+            self._places.save(*self.pill.place_now())
+
+    def _show_recovery(self, active: bool) -> None:
+        """Say that a window is in the way. Its name stays out, for it can be private."""
+        if active:
+            self._wake()
+            self.pill.set_notice(strings.text(self.locale, "recovering_covered"))
+        else:
+            self.pill.end_notice()
+
+    def _show_progress(self, data: dict[str, Any]) -> None:
+        """Which step of a list runs, and in which program. The person allowed that program."""
+        parts = (str(data.get("program") or ""), f"{data.get('step')}/{data.get('total')}")
+        self._wake()
+        self.pill.set_progress(" \u00b7 ".join(part for part in parts if part))
 
     def _restore_state(self) -> None:
         self.pill.set_session_state(**self._session_state)
@@ -1124,6 +1203,7 @@ def run_up(config: dict[str, Any]) -> int:
         locale=str(config.get("language") or "").strip() or None,
         auto=bool(config.get("auto")),
         save_auto=_save_auto,
+        places=Places(),
     )
     session_overlay = SessionOverlay(overlay.pointer, parent=overlay, pill=overlay.pill)
     api.attach_overlay(session_overlay)

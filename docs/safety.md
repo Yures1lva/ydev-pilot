@@ -104,6 +104,12 @@ The actuator checks the stop flag before each low-level input event. Voice inter
 
 Moving the mouse while Ydev Pilot is acting pauses the task automatically so you do not have to fight the cursor. A short grace window ignores Ydev Pilot's own pointer moves, while any deliberate move or mid-glide yank pauses input until the pointer stays still for 1.5 seconds and then resumes. While paused, the overlay shows a "Paused (you are in control)" status pill until input resumes or the task ends. Set `takeover = false` in [configuration](configuration.md) to disable automatic pausing, or use the stop controls above to cancel the task completely.
 
+## Pause and Resume
+
+The bar shows Pause while Ydev Pilot works, and the tray menu always has it. Nothing more is clicked or typed until you press Resume. A mouse that rests, a new request, the end of a task or Stop do not end this pause. Claude and ChatGPT may still look at the window they were allowed to see, and every other call is refused.
+
+A step that was cut off in the middle of typing is not typed again. It fails with the state `uncertain`, so that somebody looks first.
+
 ## Action log
 
 Tasks write JSON Lines to `actions.jsonl` below the Ydev Pilot user data directory. Set `action_log` in [configuration](configuration.md) to choose another local path. Typed text is not logged: the `text` argument is replaced with `[text omitted]`. Other arguments are logged as given, so review and redact logs before sharing a bug report.

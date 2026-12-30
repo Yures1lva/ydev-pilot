@@ -55,7 +55,10 @@ class ContentHeightFrame(QFrame):
             if invalidate:
                 layout.invalidate()
                 layout.activate()
-            height = layout.totalHeightForWidth(self.width())
+            if layout.hasHeightForWidth():
+                height = layout.totalHeightForWidth(self.width())
+            else:  # no wrapped text is visible, so the width does not matter
+                height = layout.totalSizeHint().height()
             if height >= 0 and (self.minimumHeight() != height or self.maximumHeight() != height):
                 self.setFixedHeight(height)
         finally:

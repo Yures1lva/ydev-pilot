@@ -237,7 +237,9 @@ class OpenAICompatBrain:
         self.load_timeout = load_timeout
         self.reasoning_effort = reasoning_effort
         self._on_event = on_event
+        self._reasons = reasoning_effort not in (None, "none")
         self._rejected: set[str] = set()
+        self._limit_field = "max_tokens"
         self._last_answer = -math.inf
         self._secrets: list[str] = sorted(
             {
@@ -343,7 +345,7 @@ class OpenAICompatBrain:
 
         A string is sent as it is, without the chat template of the model.
         """
-        if self.reasoning_effort:
+        if self._reasons:
             return {}  # the first token would belong to the reasoning
         self.load()
         started = time.monotonic()
@@ -392,8 +394,8 @@ class OpenAICompatBrain:
         return {
             "model": self.model,
             "messages": messages,
-            "temperature": 0,
-            "max_tokens": (max_tokens or 1024) + (REASONING_ROOM if effort else 0),
+            **({} if "temperature" in self._rejected else {"temperature": 0}),
+            self._limit_field: (max_tokens or 1024) + (REASONING_ROOM if self._reasons else 0),
             **optional,
         }
 
@@ -427,6 +429,15 @@ class OpenAICompatBrain:
                     time.sleep(seconds)
                     continue
             if response.status_code in (400, 422):
+                said = error_text(response)
+                if "max_tokens" in payload and "max_completion_tokens" in said:
+                    # The newer models of OpenAI know this limit only under its new name.
+                    self._limit_field = "max_completion_tokens"
+                    payload[self._limit_field] = payload.pop("max_tokens")
+                    continue
+                if "temperature" in payload and "temperature" in said:
+                    self._rejected.add("temperature")
+                    continue
                 refused = [k for k in _OPTIONAL if k in payload and k in response.text]
                 if refused:
                     self._rejected.update(refused)

@@ -1,8 +1,10 @@
 """A remote model sees the one window the person allowed, and nothing else ever leaves."""
 
 import base64
+import importlib
 import io
 import json
+import re
 import subprocess
 import threading
 from collections.abc import Callable
@@ -83,7 +85,13 @@ class Remote:
 
 @pytest.fixture
 def start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Desk]:
-    def make(brain: Remote, approve_all: bool = True, **options: Any) -> Desk:
+    def make(
+        brain: Any,
+        approve_all: bool = True,
+        company: str = "gemini",
+        eyes: Any = None,
+        **options: Any,
+    ) -> Desk:
         Clock(monkeypatch)
         calculator = Pane(1, "Calculator", app="Calculator", box=(50, 40, 300, 250))
         calculator.button("Seven", lambda: setattr(calculator, "typed", calculator.typed + "7"))
@@ -103,16 +111,17 @@ def start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Desk
 
         monkeypatch.setattr(only_window, "photograph", alone)
         config = {
-            **hosted_config("gemini"),
+            **hosted_config(company),
             "approve_all": approve_all,
             "takeover": False,
             "action_log": str(tmp_path / "log.jsonl"),
         }
-        eyes = VLMLocator(brain, adapter_for("generic-json"))  # type: ignore[arg-type]
+        adapter = adapter_for(str(config["eyes"]["adapter"]))
+        locator = VLMLocator(eyes or brain, adapter)
         api.use_runtime(
             api.Runtime(
-                config, screen=desk, actuator=desk, grounder=eyes, elements=desk, windows=desk,
-                brain=brain,  # type: ignore[arg-type]
+                config, screen=desk, actuator=desk, grounder=locator, elements=desk, windows=desk,
+                brain=brain,
             )
         )  # fmt: skip
         return desk
@@ -131,7 +140,7 @@ def ask(goal: str, answer: Callable[[str], bool] = lambda _: True, **options: An
         return api.run_task(goal, **options), asked
 
 
-def nothing_leaked(brain: Remote) -> None:
+def nothing_leaked(brain: Any) -> None:
     for picture in brain.pictures():
         colors = picture.getcolors(picture.width * picture.height) or []
         near = [c for _, c in colors if c[0] > 200 and c[1] < 90 and c[2] > 200]
@@ -172,6 +181,81 @@ def test_the_eyes_get_the_window_too(start) -> None:
     assert desk.pane(1).typed == "7"
     assert len(brain.pictures()) >= 3
     nothing_leaked(brain)
+
+
+class Company:
+    """The server of OpenAI or Anthropic. The clients that talk to it are the real ones."""
+
+    def __init__(self, name: str, *calls: tuple[str, dict[str, Any]]) -> None:
+        self.name, self.calls = name, list(calls)
+        self.bodies: list[dict[str, Any]] = []
+
+    def transport(self) -> Any:
+        http: Any = importlib.import_module("httpx2" if self.name == "claude" else "httpx")
+        return http.MockTransport(lambda request: http.Response(200, json=self.answer(request)))
+
+    def answer(self, request: Any) -> dict[str, Any]:
+        if request.method == "GET":
+            return {"type": "model", "id": "m", "display_name": "M", "created_at": "2026-01-01"}
+        body = json.loads(request.content)
+        self.bodies.append(body)
+        call = self.calls.pop(0) if body.get("tools") else None
+        if self.name == "openai":
+            message: dict[str, Any] = {
+                "role": "assistant",
+                "content": None if call else self.spot(),
+            }
+            if call:
+                function = {"name": call[0], "arguments": json.dumps(call[1])}
+                message["tool_calls"] = [{"id": "1", "type": "function", "function": function}]
+            return {"choices": [{"message": message}]}
+        block = {"type": "text", "text": "" if call else self.spot()}
+        if call:
+            block = {"type": "tool_use", "id": "1", "name": call[0], "input": call[1]}
+        return {
+            "id": "1", "type": "message", "role": "assistant", "model": body["model"],
+            "content": [block], "stop_reason": "tool_use" if call else "end_turn",
+            "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1},
+        }  # fmt: skip
+
+    def spot(self) -> str:
+        """The middle of "Seven", for Claude in pixels of the picture and else on the grid."""
+        width, height = self.pictures()[-1].size if self.name == "claude" else (1000, 1000)
+        return json.dumps({"x": round(0.3 * width), "y": round(0.192 * height)})
+
+    def pictures(self) -> list[Image.Image]:
+        data = re.findall(r'(?:base64,|"data": ")([A-Za-z0-9+/=]{40,})', self.text())
+        return [Image.open(io.BytesIO(base64.b64decode(part))).convert("RGB") for part in data]
+
+    def text(self) -> str:
+        return json.dumps(self.bodies)
+
+
+@pytest.mark.parametrize("tree", [True, False], ids=["names", "eyes"])
+@pytest.mark.parametrize(("name", "shown"), [("openai", "OpenAI"), ("claude", "Anthropic")])
+def test_a_whole_task_with_the_other_companies(
+    start, monkeypatch: pytest.MonkeyPatch, name: str, shown: str, tree: bool
+) -> None:
+    if name == "claude":
+        pytest.importorskip("anthropic")
+    settings = hosted_config(name)
+    monkeypatch.setenv(settings["brain"]["api_key_env"], "sk-test-only-0123456789")
+    server = Company(name, ("click", {"target": "Seven"}), ("done", {"summary": "Entered."}))
+    brain, eyes = (
+        make_brain(settings[role], role=role, transport=server.transport())
+        for role in ("brain", "eyes")
+    )
+    desk = start(brain, company=name, eyes=eyes, tree=tree)
+
+    result, asked = ask(GOAL)
+
+    assert result["ok"], result
+    assert asked[0] == f"Show Calculator to {shown}?"
+    assert desk.pane(1).typed == "7"
+    assert not server.calls
+    # OpenAI is also greeted with a "Hi" to see that the key works, which shows nothing.
+    assert len(server.pictures()) == (2 if tree else 3)
+    nothing_leaked(server)
 
 
 def test_a_no_sends_and_does_nothing(start) -> None:
@@ -425,6 +509,24 @@ def test_the_key_comes_from_the_keychain_and_stays_out_of_sight(chain) -> None:
     assert key not in str(settings)
 
 
+def test_looking_for_a_key_never_reads_it(chain, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not keychain.has("Ydev Pilot Claude")
+    chain["stored"]["Ydev Pilot Claude"] = "sk-ant-pretend-123"
+    assert keychain.has("Ydev Pilot Claude")
+    # With -w the program would print the key, and macOS could ask for a password.
+    assert len(chain["runs"]) == 2 and not any("-w" in command for command in chain["runs"])
+    assert not keychain._known
+
+    def hang(command: list[str], **options: Any) -> None:
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+
+    monkeypatch.setattr(keychain.subprocess, "run", hang)
+    assert not keychain.has("Ydev Pilot Claude")
+    monkeypatch.setattr(keychain, "available", lambda: False)
+    monkeypatch.setattr(keychain.subprocess, "run", None)
+    assert not keychain.has("Ydev Pilot Claude")
+
+
 @pytest.mark.parametrize(
     "key", ["", "short", 'x" ; delete "yyyy', "with space 12345", "line\nbreak12"]
 )
@@ -490,3 +592,44 @@ def test_a_window_that_fades_away_is_gone_and_not_a_missing_permission() -> None
     chosen = only_window.ChosenWindow(Source(), listed[0])  # type: ignore[arg-type]
     with pytest.raises(WindowGone):
         only_window.WindowScreen(chosen, no_picture).capture()
+
+
+@pytest.mark.parametrize("list_only", [True, False], ids=["suggestions", "dialog"])
+def test_a_list_under_the_address_field_does_not_stop_the_typing(start, list_only: bool) -> None:
+    """Safari shows its suggestions in a window of its own as soon as the field is clicked."""
+    brain = Remote(
+        ("type_text", {"text": "gatos", "target": "Address"}),
+        ("done", {"summary": "Done"}),
+    )
+    desk = start(brain)
+    pane = desk.pane(1)
+    panel = Pane(8, "", app="Calculator", box=(60, 130, 260, 150), pid=1)
+    field = Control("textbox", "Address", (20, 40, 200, 30), value="")
+    pane.controls = [field]
+    pane.focused = field
+
+    raise_ = desk.raise_
+
+    def stays_on_top(raised: Pane) -> None:
+        raise_(raised)
+        if raised is pane:
+            if panel in desk.panes:
+                desk.panes.remove(panel)
+            desk.panes.insert(0, panel)
+            desk.active = panel
+
+    desk.raise_ = stays_on_top
+    desk.has_keyboard = lambda window: list_only and window.id == 1
+    write = desk.type_text
+
+    def type_text(text: str) -> None:
+        if list_only:
+            desk.active = pane  # the keys go where the system says
+        write(text)
+
+    desk.type_text = type_text
+    result, _ = ask("write gatos in the Calculator")
+    assert result["ok"] is list_only, result
+    assert panel.typed == ""
+    if list_only:
+        assert field.value == "gatos"

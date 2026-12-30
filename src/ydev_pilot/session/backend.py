@@ -74,6 +74,13 @@ class LocalBackend:
     def reset_stop(self) -> None:
         self.runtime.stop.reset()
 
+    def hold(self, held: bool) -> None:
+        """The pause button. Neither a stop nor a new request ends it."""
+        if held:
+            self.runtime.stop.hold()
+        else:
+            self.runtime.stop.release()
+
     def route(self, text: str, turns: Sequence[Turn]) -> str:
         from ydev_pilot import api
 
@@ -148,6 +155,8 @@ class LocalBackend:
             bus.on("point", on_point),
             bus.on("action", on_action),
             bus.on("say", lambda text, **_: emit("say", {"text": text})),
+            bus.on("recovery", lambda **data: emit("recovery", data)),
+            bus.on("progress", lambda **data: emit("progress", data)),
             bus.on(
                 "takeover",
                 lambda active=False, **_: emit("takeover", {"active": bool(active)}),

@@ -1,8 +1,10 @@
 import os
+import socket
 from collections.abc import Iterator
 from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
+from typing import Any
 
 import mss
 import pytest
@@ -28,6 +30,7 @@ def _run_log_outside_the_home_folder(tmp_path_factory: pytest.TempPathFactory) -
 _USER_FOLDERS = (
     ("ydev_pilot.api", "user_data_dir", "data", str),
     ("ydev_pilot.config", "user_config_dir", "config", str),
+    ("ydev_pilot.diagnostics", "user_data_dir", "data", str),
     ("ydev_pilot.history", "user_data_dir", "data", str),
     ("ydev_pilot.hotkeys", "user_data_dir", "data", str),
     ("ydev_pilot.report", "user_data_dir", "data", str),
@@ -98,3 +101,45 @@ def _no_real_desktop(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(mss, "mss", _blocked_screen)
     monkeypatch.setattr(mss, "MSS", _blocked_screen)
     monkeypatch.setattr("ydev_pilot.actions.input.make_backend", _blocked_input)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No test reads the API keys of the user, or writes one into their keychain."""
+    monkeypatch.setattr("ydev_pilot.keychain._SECURITY", str(tmp_path / "no-security"))
+    monkeypatch.setattr("ydev_pilot.keychain._known", {})
+
+
+def _is_here(host: object) -> bool:
+    name = host.decode() if isinstance(host, bytes) else str(host or "localhost")
+    return name in {"localhost", "::1", "0.0.0.0", "::"} or name.startswith("127.")
+
+
+@pytest.fixture(autouse=True)
+def _no_internet(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A test that tries to reach another computer gets no connection, and then it fails.
+
+    The code under test may swallow the refusal, also in a thread, so the end of the test tells.
+    """
+    tried: list[str] = []
+    look_up, connect = socket.getaddrinfo, socket.socket.connect
+
+    def refuse(host: object) -> None:
+        if not _is_here(host):
+            tried.append(str(host))
+            raise ConnectionRefusedError(f"A test may not reach {host}.")
+
+    def guarded_look_up(host: Any, *args: Any, **options: Any) -> Any:
+        refuse(host)
+        return look_up(host, *args, **options)
+
+    def guarded_connect(self: socket.socket, address: Any) -> Any:
+        if self.family in {socket.AF_INET, socket.AF_INET6}:
+            refuse(address[0])
+        return connect(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_look_up)
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    yield
+    if tried:
+        pytest.fail(f"The test tried to reach the internet: {sorted(set(tried))}")

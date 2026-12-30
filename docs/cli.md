@@ -108,9 +108,12 @@ To see how long each stage of the last tasks took, run `ydev-pilot report`. Add 
 ```sh
 ydev-pilot history
 ydev-pilot history clear
+ydev-pilot diagnostics
+ydev-pilot diagnostics --export steps.json
+ydev-pilot diagnostics --clear
 ```
 
-These print and delete what Ydev Pilot keeps while `task_history` is on. See [task history](safety.md#task-history).
+These print and delete what Ydev Pilot keeps while `task_history` is on. See [task history](safety.md#task-history). `diagnostics` shows how the steps of Claude and ChatGPT ended. See [diagnostics](window-control.md#diagnostics).
 
 ## Setup and diagnostics
 

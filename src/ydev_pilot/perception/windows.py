@@ -91,6 +91,31 @@ def only_floats(size: tuple[int, int], sizes: Iterable[tuple[int, int]]) -> bool
     return area < _FLOATS and any(area * 30 < wide * high for wide, high in sizes)
 
 
+def dialog_over(window: Window, source: WindowSource) -> Window | None:
+    """The dialog that the program of this window has open on top of it, if there is one.
+
+    A second main window is no dialog, and neither is a tip or a list of suggestions. Where the
+    source can ask the system, that decides. Otherwise the place and the size do.
+    """
+    listed = source.windows()
+    sizes = [one.box[2:] for one in listed if one.pid == window.pid]
+    left, top, width, height = window.box
+    for one in listed:
+        if one.id == window.id:
+            return None
+        if one.own or one.pid != window.pid or window.pid <= 0:
+            continue
+        x, y = one.box[0] + one.box[2] // 2, one.box[1] + one.box[3] // 2
+        inside = left <= x < left + width and top <= y < top + height
+        smaller = one.box[2] * one.box[3] < width * height
+        if not (inside and smaller) or only_floats(one.box[2:], sizes):
+            continue
+        asks = getattr(source, "is_dialog", None)
+        if not callable(asks) or asks(one):
+            return one
+    return None
+
+
 def make_windows() -> WindowSource:
     """Create the window source for this platform. Never raises."""
     try:

@@ -151,6 +151,24 @@ class MacBackend:
         self._to = 0 if pid and _file_panel(pid) else pid
         self._to_read = time.monotonic()
 
+    def lacks(self, names: list[str]) -> str | None:
+        """The first of these keys that the layout in use does not have."""
+        held = self._flags
+        self._flags = _MODIFIERS["cmd"] if "cmd" in names else 0
+        try:
+            return next(
+                (
+                    name
+                    for name in names
+                    if name not in _KEYS
+                    and name not in _US_LETTERS
+                    and name not in self._layout()
+                ),
+                None,
+            )
+        finally:
+            self._flags = held
+
     def key_down(self, key: str) -> None:
         if not self._flags:
             # All keys of a shortcut go the same way, or one would stay down.

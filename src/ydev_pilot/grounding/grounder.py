@@ -13,6 +13,8 @@ from ydev_pilot.grounding.deixis import build_deixis_prompt, schema_for
 from ydev_pilot.grounding.generic_json import SCHEMA, build_generic_prompt
 from ydev_pilot.grounding.holo import build_holo_prompt
 from ydev_pilot.grounding.os_atlas import build_os_atlas_prompt, parse_os_atlas
+from ydev_pilot.grounding.pixels import SCHEMA as PIXELS_SCHEMA
+from ydev_pilot.grounding.pixels import build_pixels_prompt, parse_pixels
 from ydev_pilot.grounding.qwen25_vl import build_qwen25_vl_prompt, parse_qwen25_vl
 from ydev_pilot.grounding.uitars import build_uitars_prompt, parse_uitars
 from ydev_pilot.interfaces import Brain, Point, Shot
@@ -40,10 +42,11 @@ _COORDINATES = re.compile(
 class Adapter:
     """How one family of models is asked and how its answers are read."""
 
-    prompt: Callable[[str], str]
+    prompt: Callable[..., str]
     schema: dict[str, Any] | None = None
     read: Callable[[str, Shot, tuple[int, int]], Point] = point_from
     picture_apart: bool = False  # the picture in a message of its own, before the question
+    sized: bool = False  # the prompt names the size of the picture
 
 
 ADAPTERS = {
@@ -55,6 +58,7 @@ ADAPTERS = {
     "qwen2.5-vl": Adapter(build_qwen25_vl_prompt, read=parse_qwen25_vl),
     "os-atlas": Adapter(build_os_atlas_prompt, read=parse_os_atlas),
     "generic-json": Adapter(build_generic_prompt, SCHEMA),
+    "pixels": Adapter(build_pixels_prompt, PIXELS_SCHEMA, parse_pixels, sized=True),
 }
 
 
@@ -131,7 +135,7 @@ class VLMLocator:
 
     def _ask(self, shot: Shot, target: str) -> Point:
         image = self._fit(shot.image)
-        prompt = self.adapter.prompt(target)
+        prompt = self.adapter.prompt(target, *([image.size] if self.adapter.sized else []))
         message = vision_message(prompt, image, image_first=True)
         messages = [message]
         if self.adapter.picture_apart:

@@ -74,6 +74,16 @@ def _stop(path: QPainterPath) -> None:
     path.addRoundedRect(QRectF(7.0, 7.0, 10.0, 10.0), 2.2, 2.2)
 
 
+def _pause(path: QPainterPath) -> None:
+    for x in (9.0, 15.0):
+        _lines(path, (x, 7.0), (x, 17.0))
+
+
+def _resume(path: QPainterPath) -> None:
+    _lines(path, (8.5, 6.5), (17.5, 12.0), (8.5, 17.5))
+    path.closeSubpath()
+
+
 _SHAPES: dict[str, Callable[[QPainterPath], None]] = {
     "mic": _mic,
     "mic_off": _mic,
@@ -84,6 +94,8 @@ _SHAPES: dict[str, Callable[[QPainterPath], None]] = {
     "fold": _fold,
     "close": _close,
     "stop": _stop,
+    "pause": _pause,
+    "resume": _resume,
 }
 NAMES = tuple(_SHAPES)
 
