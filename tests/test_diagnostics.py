@@ -1,6 +1,8 @@
 """What is kept about the steps of Claude and ChatGPT, and what is never kept."""
 
 import json
+import subprocess
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -114,3 +116,14 @@ def test_the_command_counts_exports_and_clears(tmp_path: Path) -> None:
     assert run.invoke(cli.app, ["diagnostics", "--export", str(target)]).exit_code != 0
     assert "Deleted" in run.invoke(cli.app, ["diagnostics", "--clear"]).output
     assert diagnostics.read() == []
+
+
+def test_the_command_works_in_a_program_that_has_loaded_nothing_yet() -> None:
+    # The import at the top of this file would hide a wrong place in the table of late imports.
+    code = (
+        "from ydev_pilot import cli\n"
+        "late = sorted(cli._LAZY_IMPORTS.items(), key=lambda item: item[1][0] != 'ydev_pilot')\n"
+        "for name, _ in late: getattr(cli, name)\n"
+    )
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert ran.returncode == 0, ran.stderr

@@ -31,8 +31,8 @@ if TYPE_CHECKING:
 _MISSING = object()
 _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "api": ("ydev_pilot.api", None),
-    "diagnostics_module": ("ydev_pilot", "diagnostics"),
-    "ledger": ("ydev_pilot", "ledger"),
+    "diagnostics_module": ("ydev_pilot.diagnostics", None),
+    "ledger": ("ydev_pilot.ledger", None),
     "ConfirmationUnavailable": ("ydev_pilot.agent.result", "ConfirmationUnavailable"),
     "available_profiles": ("ydev_pilot.config", "available_profiles"),
     "config_path": ("ydev_pilot.config", "config_path"),
