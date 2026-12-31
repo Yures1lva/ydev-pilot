@@ -76,6 +76,12 @@ def test_it_goes_back_and_stays_on_the_screen(
         before = pill._grip()
         pill.put_back(room, pill.place_now()[1])
         assert (pill._grip().topLeft() - before.topLeft()).manhattanLength() <= 2
+        if collapsed:
+            pill.collapse_to_orb()
+            icon = pill._grip()
+            for _ in range(3):
+                pill.put_back(room, pill.place_now()[1])
+            assert (pill._grip().topLeft() - icon.topLeft()).manhattanLength() <= 3
     finally:
         pill.hide()
         pill.deleteLater()

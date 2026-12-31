@@ -251,6 +251,9 @@ def _why(details: dict[str, object]) -> dict[str, object]:
     return {name: details[name] for name in ("code", "cause", "state") if details.get(name)}
 
 
+_GESTURES = {"drag": "drag", "drag_between": "drag", "set": "type", "search": "type"}
+
+
 def _command(command_id: str, action: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Describe one action of the agent for the bar."""
     target = str(arguments.get("target") or "").strip()
@@ -273,7 +276,9 @@ def _command(command_id: str, action: str, arguments: dict[str, Any]) -> dict[st
     elif action in {"ask", "ask_user"}:
         kind, label = "ask", "Ask user"
     else:
-        kind, label = "eyes", " ".join([action.replace("_", " ").capitalize(), target]).strip()
+        # The hands of the icon follow the kind.
+        kind = _GESTURES.get(action, "eyes")
+        label = " ".join([action.replace("_", " ").capitalize(), target]).strip()
     command: dict[str, Any] = {"id": command_id, "kind": kind, "label": label}
     if action == "type_text" and arguments.get("text"):
         command["text"] = str(arguments["text"])

@@ -38,7 +38,7 @@ def installed() -> Path | None:
 
 
 def draw_icon(path: Path, size: int) -> None:
-    """The face of the floating icon on a dark tile, with the margins macOS icons have."""
+    """The face of the floating icon on a light tile, with the margins macOS icons have."""
     from PySide6.QtCore import QPointF, QRectF, Qt
     from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
     from PySide6.QtWidgets import QApplication, QWidget
@@ -53,12 +53,12 @@ def draw_icon(path: Path, size: int) -> None:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     tile = QRectF(0.1 * size, 0.1 * size, 0.8 * size, 0.8 * size)
     shade = QLinearGradient(tile.topLeft(), tile.bottomLeft())
-    shade.setColorAt(0.0, QColor("#2A3140"))
-    shade.setColorAt(1.0, QColor("#12161E"))
+    shade.setColorAt(0.0, QColor("#FFFFFF"))
+    shade.setColorAt(1.0, QColor("#D5DEEB"))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(shade)
     painter.drawRoundedRect(tile, 0.18 * size, 0.18 * size)
-    Face(owner, QColor("#4D8DFF")).paint(painter, QPointF(size / 2, size / 2), 0.27 * size)
+    Face(owner).paint(painter, QPointF(size / 2, size / 2), 0.265 * size)
     painter.end()
     if not image.save(str(path)):
         raise AppError("The icon could not be drawn.")

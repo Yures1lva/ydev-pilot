@@ -5,13 +5,13 @@ from collections.abc import Iterator
 
 import pytest
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from conftest import wait_for  # same directory, placed on sys.path by pytest
 from ydev_pilot.overlay import theme
-from ydev_pilot.overlay.face import LOOKS, Face, StatusFace
-from ydev_pilot.overlay.pill import ORB_SIZE, Pill
+from ydev_pilot.overlay.face import LIGHTS, LOOKS, Face, StatusFace
+from ydev_pilot.overlay.pill import ORB_HEIGHT, ORB_SIZE, Pill
 from ydev_pilot.overlay.theme import Status
 
 
@@ -23,7 +23,9 @@ def motion() -> Iterator[None]:
 
 
 def test_every_state_of_the_bar_has_a_look_of_its_own() -> None:
-    assert {status.value for status in Status} | {"asking"} == set(LOOKS)
+    assert {status.value for status in Status} | {"asking", "done"} == set(LOOKS)
+    assert set(LIGHTS) == set(LOOKS) - {"idle"}
+    assert len({light.name() for light in LIGHTS.values()}) == len(LIGHTS)
     looks = [vars(look) for look in LOOKS.values()]
     assert all(looks.count(look) == 1 for look in looks)
 
@@ -31,7 +33,7 @@ def test_every_state_of_the_bar_has_a_look_of_its_own() -> None:
 @pytest.mark.parametrize("mood", LOOKS)
 def test_nothing_of_the_face_is_cut_off(qapp, mood: str, monkeypatch) -> None:
     owner = QWidget()
-    face = Face(owner, QColor("#4D8DFF"))
+    face = Face(owner)
     face.mood, face.look, face.level = mood, LOOKS[mood], 1.0
     start = time.monotonic()
     for step in range(24):
@@ -49,7 +51,7 @@ def test_nothing_of_the_face_is_cut_off(qapp, mood: str, monkeypatch) -> None:
 
 
 def test_a_face_with_nothing_to_do_stands_still_between_two_blinks(qapp, pump, motion) -> None:
-    widget = StatusFace(QColor("#4D8DFF"))
+    widget = StatusFace()
     widget.show()
     wait_for(lambda: not widget.face.moving, pump, "the idle face kept moving")
     assert widget.face._rest.isActive()
@@ -72,7 +74,7 @@ def test_a_face_with_nothing_to_do_stands_still_between_two_blinks(qapp, pump, m
 def test_reduced_motion_shows_every_look_without_moving(qapp) -> None:
     theme.set_reduced_motion(True)
     try:
-        widget = StatusFace(QColor("#4D8DFF"))
+        widget = StatusFace()
         widget.show()
         for mood, look in LOOKS.items():
             widget.face.set_mood(mood)
@@ -84,7 +86,7 @@ def test_reduced_motion_shows_every_look_without_moving(qapp) -> None:
 def test_the_icon_and_the_bar_show_the_same_face(qapp, backdrop) -> None:
     pill = Pill(backdrop)
     faces = pill._orb.face, pill._dot.face
-    assert pill._orb.width() == ORB_SIZE
+    assert (pill._orb.width(), pill._orb.height()) == (ORB_SIZE, ORB_HEIGHT)
     pill.set_state("acting")
     assert {face.mood for face in faces} == {"acting"}
     pill.set_asking(True)

@@ -12,6 +12,7 @@ from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.pill import (
     BOTTOM_GAP,
     MIC_BARS_GAP,
+    ORB_HEIGHT,
     PILL_MAX_WIDTH,
     SCREEN_GAP,
     ActionState,
@@ -413,7 +414,8 @@ def test_every_state_paints_the_bar_at_the_same_place(
     bar, orb = QRect(*bar), QRect(*orb)
     assert area.bottom() - bar.bottom() == BOTTOM_GAP
     assert abs(bar.center().x() - area.center().x()) <= 1
-    assert orb.bottom() == bar.bottom()
+    assert area.contains(orb)
+    assert abs(orb.center().y() - bar.center().y()) <= (ORB_HEIGHT - bar.height()) // 2
     assert abs(orb.center().x() - bar.center().x()) <= 1
     cards = [QRect(*card) for card in watch.painted[widget.reply]]
     assert {card.width() for card in cards} == {bar.width()}
@@ -755,7 +757,7 @@ def test_the_orb_can_be_dragged_after_the_bar_folds(pill: Pill) -> None:
 
     moved = pill._orb.mapToGlobal(QPoint(0, 0)) - (start + QPoint(30, -20))
     assert moved.x() == 0
-    assert abs(moved.y()) <= pill._bar.height() - pill._orb.height()
+    assert moved.y() == 0
 
 
 @pytest.mark.parametrize("corner", [(0, 0), (1360, 0), (0, 780), (1360, 780), (1420, 850)])
@@ -767,7 +769,7 @@ def test_the_bar_opens_whole_from_an_icon_in_a_corner(pill: Pill, corner) -> Non
     orb = pill._orb.geometry().translated(pill.pos())
     assert room.contains(orb)
     assert orb.x() == min(corner[0], 1360)
-    assert abs(orb.y() - min(corner[1], 780)) <= 4
+    assert abs(orb.y() - min(corner[1], room.height() - ORB_HEIGHT)) <= 1
 
     pill.listen()
     pill.set_transcript("calcule quinze mais vinte na calculadora " * 6, final=False)
@@ -887,8 +889,7 @@ def test_takeover_pill_shows_distinct_paused_state_and_restores_previous_state(
     assert pill.in_use is True
     assert pill.state == "paused"
     assert pill._status_label.text() == "Paused"
-    assert pill._dot.face.color.name() == pill._p.paused.name()
-    assert pill._dot.face.color.name() != pill._p.acting.name()
+    assert pill._dot.face.mood == "paused"
     assert pill.takeover_pill.isVisible()
     assert pill.takeover_pill.text == "Paused (you are in control)"
     assert pill.takeover_pill.accessibleName() == "Paused (you are in control)"
@@ -915,7 +916,7 @@ def test_takeover_pill_shows_distinct_paused_state_and_restores_previous_state(
     assert pill.takeover_active is False
     assert not pill.takeover_pill.isVisible()
     assert pill.state == "listening"
-    assert pill._dot.face.color.name() == pill._p.listening.name()
+    assert pill._dot.face.mood == "listening"
     assert not pill.mask().contains(pill.takeover_pill.geometry().center())
 
 

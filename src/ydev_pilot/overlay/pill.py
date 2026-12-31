@@ -28,11 +28,14 @@ from PySide6.QtGui import (
     QCursor,
     QFont,
     QGuiApplication,
+    QHideEvent,
     QLinearGradient,
     QPainter,
+    QPaintEvent,
     QPen,
     QRegion,
     QScreen,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -51,6 +54,7 @@ from ydev_pilot.interfaces import Bar
 from ydev_pilot.overlay import icons, morph, strings, theme, timeline
 from ydev_pilot.overlay.confirm import InlineConfirm
 from ydev_pilot.overlay.face import Face, StatusFace
+from ydev_pilot.overlay.hands import Hands, gesture_for
 from ydev_pilot.overlay.theme import Palette, Status, font, rgba
 
 PILL_MAX_WIDTH = 800
@@ -63,6 +67,12 @@ CARD_GAP = 2
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 80
+#: The head, and the hands below it.
+ORB_HEIGHT = 108
+ORB_FACE = 21.0
+ORB_HANDS = 23.0
+#: How long the face stays happy after a task that did something.
+HAPPY_MS = 2_200
 CAPTION_MAX_WIDTH = 350
 CAPTION_LINES = 3
 CAPTION_PAD = 14
@@ -177,12 +187,14 @@ class IdleOrb(GlassPanel):
 
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
         super().__init__(palette, theme.PILL_RADIUS, parent)
-        self.setFixedSize(ORB_SIZE, ORB_SIZE)
+        self.setFixedSize(ORB_SIZE, ORB_HEIGHT)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(strings.text(strings.DEFAULT_LOCALE, "show_ydev_pilot"))
         self.setToolTip(strings.text(strings.DEFAULT_LOCALE, "show_ydev_pilot"))
-        self.face = Face(self, palette.idle)
+        self.face = Face(self)
+        self.hands = Hands(self)
+        self._dark = palette.is_dark
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         # Left presses propagate to Pill, which drags the window and expands on a click.
@@ -197,17 +209,48 @@ class IdleOrb(GlassPanel):
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
         self.face.wake()
+        self.hands.appear()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
         self.face.sleep()
+        self.hands.sleep()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        self.face.paint(QPainter(self), *self.face_place())
+        painter = QPainter(self)
+        middle, radius = self.face_place()
+        self.face.paint(painter, middle, radius)
+        below = middle + QPointF(0.0, 2.0 * radius)
+        self.hands.paint(painter, below, ORB_HANDS, self._dark)
 
     def face_place(self) -> tuple[QPointF, float]:
         body = QRectF(self.body_rect)
-        return body.center(), min(body.width(), body.height()) / 2.9
+        return QPointF(body.center().x(), body.top() + 1.42 * ORB_FACE), ORB_FACE
+
+
+class StatusLabel(QLabel):
+    """The state in the bar. While the hands do something, they show in its place."""
+
+    def __init__(self, text: str, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self._dark = palette.is_dark
+        self.hands = Hands(self, floats=False)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.hands.wake()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.hands.sleep()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        if not self.hands.busy:
+            super().paintEvent(event)
+            return
+        size = min(self.width() / 2.65, self.height() / 1.9)
+        middle = QPointF(self.width() / 2, self.height() / 2 + 0.08 * size)
+        self.hands.paint(QPainter(self), middle, size, self._dark)
 
 
 def _text_button(p: Any) -> list[str]:
@@ -1019,6 +1062,11 @@ class Pill(QWidget):
         self._takeover_active = False
         self._held = self._acting = False
         self._asking = False
+        self._acted = False
+        self._happy = QTimer(self)
+        self._happy.setSingleShot(True)
+        self._happy.setInterval(HAPPY_MS)
+        self._happy.timeout.connect(self._show_mood)
         self._last_request = ""
         self._is_collapsed = False
         #: Only the icon and a caption show, also while a task runs.
@@ -1119,8 +1167,10 @@ class Pill(QWidget):
 
         self._mic = MicWaveButton(self._p, self._bar)
         self._mic.clicked.connect(self._mic_clicked)
-        self._dot = StatusFace(self._p.idle, self._bar)
-        self._status_label = QLabel(strings.text(self._locale, "status_idle"), self._bar)
+        self._dot = StatusFace(self._bar)
+        self._status_label = StatusLabel(
+            strings.text(self._locale, "status_idle"), self._p, self._bar
+        )
         self._status_label.setObjectName("status")
         self._status_label.setAccessibleName(
             strings.text(self._locale, "session_state_accessible")
@@ -1335,21 +1385,30 @@ class Pill(QWidget):
         self._state = state
         status = Status(state)
         self._status_label.setText(strings.text(self._locale, f"status_{status.value}"))
-        color = self._p.for_status(status)
-        self._show_mood(color)
+        self._show_mood()
 
-    def _show_mood(self, color: QColor) -> None:
-        asks = self._asking and self._state != "paused"
+    def _show_mood(self) -> None:
+        mood = self._state
+        if self._asking and mood != "paused":
+            mood = "asking"
+        elif self._happy.isActive() and mood in {"idle", "listening"}:
+            mood = "done"
         for face in (self._orb.face, self._dot.face):
-            face.color = QColor(color)
-            face.set_mood("asking" if asks else self._state)
+            face.set_mood(mood)
+        for hands in (self._orb.hands, self._status_label.hands):
+            if mood == "done":
+                hands.follow("done")
+            elif mood == "paused":
+                hands.play("rest")  # the person has the mouse now
+            elif mood != "acting" and hands.gesture != "done":
+                hands.follow("rest")
         self._orb.update()
         self._dot.update()
 
     def set_asking(self, asking: bool) -> None:
         """Let the face show that a question waits for an answer."""
         self._asking = asking
-        self._show_mood(self._p.for_status(Status(self._state)))
+        self._show_mood()
 
     def set_state(self, state: str) -> None:
         if state not in {status.value for status in Status}:
@@ -1508,6 +1567,8 @@ class Pill(QWidget):
         self._arrange()
 
     def begin_response(self, response_id: str, route: str) -> None:
+        self._acted = False
+        self._happy.stop()
         self.expand_from_orb()
         self._hearing = False
         self.reply.begin(response_id, route, self._last_request)
@@ -1527,14 +1588,25 @@ class Pill(QWidget):
         self._show_caption()
         if status == "failed":
             self.set_state("error")
+        elif status == "completed" and self._acted:
+            self._happy.start()
+            self._show_mood()
+        self._acted = False
 
     def set_actions(self, commands: list[dict]) -> None:
         self.expand_from_orb()
         self.reply.set_actions(commands)
         self.set_state("acting")
+        gesture = gesture_for(commands)
+        self._acted = self._acted or gesture != "rest"
+        if not self._takeover_active:
+            for hands in (self._orb.hands, self._status_label.hands):
+                hands.play(gesture)
 
     def set_action_results(self, results: list[dict]) -> None:
         self.reply.set_results(results)
+        for hands in (self._orb.hands, self._status_label.hands):
+            hands.follow("rest")
 
     def show_confirm(self, response_id: str, prompt: str, options: list[str]) -> None:
         self.expand_from_orb()
@@ -1605,13 +1677,28 @@ class Pill(QWidget):
                 return True
         return False
 
+    def _bar_in(self, room: int, top: int) -> int:
+        """Where the bar is in the window, when it is this far down a screen of this height."""
+        height, bar = min(WINDOW_HEIGHT, room), self._bar.height()
+        return min(max(top - (room - height) // 2, 0), height - bar)
+
+    def _orb_in(self, height: int, bar_top: int) -> int:
+        """Where the icon is in the window. It is higher than the bar and stays inside."""
+        middle = bar_top - (ORB_HEIGHT - self._bar.height()) // 2
+        return max(0, min(middle, height - ORB_HEIGHT))
+
+    def _orb_top(self, room: int, top: int) -> int:
+        """How far down the screen the icon is, when the bar is this far down."""
+        bar_top = self._bar_in(room, top)
+        return top - bar_top + self._orb_in(min(WINDOW_HEIGHT, room), bar_top)
+
     def _put(self, area: QRect, left: int, top: int, width: int) -> None:
         """Put the bar at this place. top counts from the top of the area."""
         bar = self._bar.height()
         height = min(WINDOW_HEIGHT, area.height())
         # The window stays on the screen. Near the top and the bottom it moves with the bar,
         # in between the bar moves inside it, so there is always room for the card on one side.
-        self._bar_top = min(max(top - (area.height() - height) // 2, 0), height - bar)
+        self._bar_top = self._bar_in(area.height(), top)
         self._opens_up = self._bar_top * 2 >= height - bar
         self.setGeometry(left, area.y() + top - self._bar_top, width, height)
         self._update_responsive_controls(width)
@@ -1625,10 +1712,12 @@ class Pill(QWidget):
 
     def place_now(self) -> tuple[QScreen, tuple[float, float]]:
         """The screen, and the middle of the icon or the bar as shares of its free part."""
-        middle = self._grip().center()
+        # The bar tells the height. The icon is not always in the middle of it.
+        held, bar = QRectF(self._grip()), QRectF(self._bar.geometry()).translated(self.pos())
+        middle = QPoint(int(held.center().x()), int(bar.center().y()))
         room = self._room(middle)
-        x = (middle.x() - room.x()) / max(room.width(), 1)
-        y = (middle.y() - room.y()) / max(room.height(), 1)
+        x = (held.center().x() - room.x()) / max(room.width(), 1)
+        y = (bar.center().y() - room.y()) / max(room.height(), 1)
         shares = (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
         return QGuiApplication.screenAt(middle) or self.screen(), shares
 
@@ -1662,11 +1751,16 @@ class Pill(QWidget):
             x = min(max(orb.x(), room.left()), room.right() + 1 - ORB_SIZE)
             left = min(max(x - (width - ORB_SIZE) // 2, room.left()), last)
             self._orb_x = x - left
-            top = orb.y() - (self._bar.height() - ORB_SIZE if self._opens_up else 0)
+            # The bar goes where it leaves the icon at its place.
+            wanted, more = orb.y() - room.y(), ORB_HEIGHT - self._bar.height()
+            top = min(
+                range(wanted, wanted + more + 1),
+                key=lambda top: abs(self._orb_top(room.height(), top) - wanted),
+            )
         else:
             left = min(max(self.x(), room.left()), last)
-            top = held.y()
-        top = min(max(top - room.y(), 0), room.height() - self._bar.height())
+            top = held.y() - room.y()
+        top = min(max(top, 0), room.height() - self._bar.height())
         self._put(room, left, top, width)
 
     def _arrange(self) -> None:
@@ -1702,7 +1796,7 @@ class Pill(QWidget):
             pill_top = min(anchor_bottom + CARD_GAP, max(0, self.height() - pill_h))
         self.takeover_pill.setGeometry(pill_x, pill_top, pill_w, pill_h)
         self._bar.setGeometry(0, self._bar_top, width, bar)
-        orb_top = self._bar_top + (bar - ORB_SIZE if self._opens_up else 0)
+        orb_top = self._orb_in(self.height(), self._bar_top)
         orb_x = (width - ORB_SIZE) // 2 if self._orb_x is None else self._orb_x
         orb_x = max(0, min(orb_x, width - ORB_SIZE))
         self._orb.move(orb_x, orb_top)
@@ -1711,7 +1805,7 @@ class Pill(QWidget):
             size = self._caption.fit(min(CAPTION_MAX_WIDTH, max(before, after)))
             # The clear margins of the two overlap, so that they stand close together.
             left = orb_x + ORB_SIZE - 12 if after >= before else orb_x - size.width() + 12
-            top = orb_top + (ORB_SIZE - size.height()) // 2
+            top = round(orb_top + self._orb.face_place()[0].y() - size.height() / 2)
             top = max(0, min(top, self.height() - size.height()))
             self._caption.setGeometry(QRect(QPoint(left, top), size))
         self._shape = QRegion()

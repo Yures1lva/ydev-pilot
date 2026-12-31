@@ -1195,7 +1195,7 @@ def test_takeover_event_shows_localized_pill_and_clears_on_resume_and_completion
         assert pill.state == "paused"
         assert pill._status_label.text() == "Pausiert"
         assert pill.takeover_pill.text == "Pausiert (Sie haben die Kontrolle)"
-        assert pill._dot.face.color.name() == pill._p.paused.name()
+        assert pill._dot.face.mood == "paused"
 
         # Idle timer must not collapse the bar while human takeover is active.
         pump(0.06)

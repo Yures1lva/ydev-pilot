@@ -1,4 +1,4 @@
-"""The face of Ydev Pilot: a pilot's visor with two eyes, and a movement for every state."""
+"""The face of Ydev Pilot: a metal head with a visor, and lights and eyes for every state."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import time
 from dataclasses import astuple, dataclass
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QConicalGradient, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from ydev_pilot.overlay import theme
@@ -31,6 +31,9 @@ class Look:
     gaze_x: float = 0.0
     gaze_y: float = 0.0
     slant: float = 0.0
+    #: How far the eyes bend up into a smile, and how much higher one stands than the other.
+    smile: float = 0.0
+    doubt: float = 0.0
 
 
 LOOKS = {
@@ -42,21 +45,36 @@ LOOKS = {
     # The question stands at the top right of the screen.
     "asking": Look(eye_width=0.21, eye_height=0.44, gaze_x=0.13, gaze_y=-0.09),
     "paused": Look(eye_width=0.27, eye_height=0.07),
-    "error": Look(eye_width=0.24, eye_height=0.09, slant=-24.0),
+    "error": Look(eye_width=0.2, eye_height=0.26, slant=-20.0, doubt=0.07),
+    "done": Look(eye_width=0.34, eye_height=0.1, smile=0.17),
 }
 #: These stand still once the face has settled.
-_STILL = frozenset({"idle", "paused", "error"})
+_STILL = frozenset({"idle", "paused", "error", "done"})
 #: A quieter microphone moves nothing. It is on all the time, so this saves a lot of work.
 _QUIET = 0.02
+
+BLUE, MINT = QColor("#60A5FA"), QColor("#63ECD4")
+#: The lights in the rim. A face with nothing to do shows blue and mint.
+LIGHTS = {
+    "listening": BLUE,
+    "thinking": QColor("#A78BFA"),
+    "acting": MINT,
+    "speaking": QColor("#5BD5F5"),
+    "asking": QColor("#FBBF24"),
+    "paused": QColor("#94A3B8"),
+    "error": QColor("#F87171"),
+    "done": QColor("#4ADE80"),
+}
+#: The rim goes from the head, 1.0, to here.
+_RIM = 1.17
 
 
 class Face(QObject):
     """Moves and paints the face for the widget that shows it."""
 
-    def __init__(self, owner: QWidget, color: QColor) -> None:
+    def __init__(self, owner: QWidget) -> None:
         super().__init__(owner)
         self._owner = owner
-        self.color = QColor(color)
         self.mood = "idle"
         self.level = 0.0
         self.look = Look()
@@ -130,77 +148,129 @@ class Face(QObject):
         return False
 
     def paint(self, painter: QPainter, center: QPointF, radius: float) -> None:
-        """Paint the face. Its rings and its badge reach 1.42 times the radius."""
+        """Paint the face. Its waves and its badge reach 1.42 times the radius."""
         still = theme.reduced_motion()
         clock = 0.0 if still else time.monotonic() - self._since
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._paint_ring(painter, center, radius, clock)
         if self.mood == "asking":
             # Two small hops, then a rest.
             hop = clock % 1.6
             if hop < 0.7:
                 center = center - QPointF(0.0, 0.16 * radius * abs(math.sin(hop / 0.35 * math.pi)))
+        elif self.mood == "listening" and not self._resting:
+            self._paint_waves(painter, center, radius, clock)
         self._paint_head(painter, center, radius)
+        self._paint_lights(painter, center, radius, clock)
         self._paint_eyes(painter, center, radius, clock)
         if self.mood == "asking":
-            spot = center + QPointF(0.8 * radius, -0.8 * radius)
-            painter.setPen(QPen(QColor(255, 255, 255), 0.1 * radius))
-            painter.setBrush(QColor("#E5484D"))
-            painter.drawEllipse(spot, 0.27 * radius, 0.27 * radius)
+            spot = center + QPointF(0.84 * radius, -0.84 * radius)
+            painter.setPen(QPen(QColor("#181F2A"), 0.1 * radius))
+            painter.setBrush(LIGHTS["asking"])
+            painter.drawEllipse(spot, 0.25 * radius, 0.25 * radius)
         painter.restore()
 
-    def _paint_ring(
+    def _paint_waves(
         self, painter: QPainter, center: QPointF, radius: float, clock: float
     ) -> None:
+        # The louder the voice, the clearer the waves go out.
+        loud = min(1.0, 0.25 + 2.5 * self.level)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        width = max(1.2, 0.12 * radius)
-
-        def pen(alpha: int) -> QPen:
-            return QPen(
-                rgba(self.color, alpha), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
-            )
-
-        around = 1.26 * radius
-        box = QRectF(center.x() - around, center.y() - around, 2 * around, 2 * around)
-        if self.mood == "listening" and self._resting:
-            painter.setPen(pen(90))
-            painter.drawEllipse(box)
-        elif self.mood == "listening":
-            # The louder the voice, the further and clearer the waves go out.
-            loud = min(1.0, 0.25 + 2.5 * self.level)
-            for shift in (0.0, 0.5):
-                phase = (clock / 1.5 + shift) % 1.0
-                painter.setPen(pen(round(190 * loud * (1.0 - phase))))
-                reach = radius * (1.02 + 0.32 * phase)
-                painter.drawEllipse(center, reach, reach)
-        elif self.mood == "thinking":
-            painter.setPen(pen(50))
-            painter.drawEllipse(box)
-            painter.setPen(pen(235))
-            painter.drawArc(box, round(-clock * 250 * 16), 90 * 16)
-        elif self.mood == "acting":
-            painter.setPen(pen(235))
-            for start in (0, 120, 240):
-                painter.drawArc(box, round((start - clock * 420) * 16), 62 * 16)
-        elif self.mood == "speaking":
-            painter.setPen(pen(110 + round(80 * math.sin(clock * 6.0))))
-            painter.drawEllipse(box)
-        elif self.mood == "asking":
-            painter.setPen(pen(150 + round(90 * math.sin(clock * 4.0))))
-            painter.drawEllipse(box)
+        for shift in (0.0, 0.5):
+            phase = (clock / 1.5 + shift) % 1.0
+            alpha = round(210 * loud * (1.0 - phase))
+            painter.setPen(QPen(rgba(LIGHTS["listening"], alpha), max(1.2, 0.09 * radius)))
+            reach = radius * (_RIM + 0.19 * phase)
+            painter.drawEllipse(center, reach, reach)
 
     def _paint_head(self, painter: QPainter, center: QPointF, radius: float) -> None:
-        light = QLinearGradient(center - QPointF(0, radius), center + QPointF(0, radius))
-        light.setColorAt(0.0, self.color.lighter(125))
-        light.setColorAt(1.0, self.color.darker(135))
-        painter.setPen(QPen(QColor(255, 255, 255, 150), max(1.0, 0.06 * radius)))
-        painter.setBrush(light)
+        def metal(reach: float, *stops: tuple[float, str]) -> QLinearGradient:
+            down = QPointF(0.0, reach * radius)
+            shade = QLinearGradient(center - down, center + down)
+            for at, color in stops:
+                shade.setColorAt(at, QColor(color))
+            return shade
+
+        painter.setPen(QPen(QColor(255, 255, 255, 70), max(0.8, 0.03 * radius)))
+        painter.setBrush(metal(_RIM, (0.0, "#59606C"), (0.5, "#363B45"), (1.0, "#262A32")))
+        painter.drawEllipse(center, _RIM * radius, _RIM * radius)
+        painter.setPen(QPen(QColor("#12161D"), max(0.6, 0.045 * radius)))
+        painter.setBrush(
+            metal(1.0, (0.0, "#98A3B5"), (0.3, "#5C6980"), (0.6, "#3B485B"), (1.0, "#6B7890"))
+        )
         painter.drawEllipse(center, radius, radius)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#0E1420"))
-        visor = QRectF(-0.76 * radius, -0.45 * radius, 1.52 * radius, 0.94 * radius)
-        painter.drawRoundedRect(visor.translated(center), 0.44 * radius, 0.44 * radius)
+        visor = QRectF(-0.79 * radius, -0.46 * radius, 1.58 * radius, 0.92 * radius)
+        painter.setPen(QPen(QColor(255, 255, 255, 46), max(0.5, 0.025 * radius)))
+        painter.setBrush(QColor("#05070B"))
+        painter.drawRoundedRect(visor.translated(center), 0.46 * radius, 0.46 * radius)
+
+    def _paint_lights(
+        self, painter: QPainter, center: QPointF, radius: float, clock: float
+    ) -> None:
+        """The lights in the rim. Angles count from the right, against the clock."""
+        around = 0.5 * (1.0 + _RIM) * radius
+        box = QRectF(center.x() - around, center.y() - around, 2 * around, 2 * around)
+        width = max(1.3, 0.075 * radius)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        def arc(brush: QColor | QConicalGradient, middle: float, length: float) -> None:
+            # A wide, faint line below the light is its glow.
+            pen = QPen(brush, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            if isinstance(brush, QColor):
+                painter.setPen(
+                    QPen(
+                        rgba(brush, round(brush.alpha() * 0.28)),
+                        2.0 * width,
+                        Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap,
+                    )
+                )
+                painter.drawArc(box, round((middle - length / 2) * 16), round(length * 16))
+            painter.setPen(pen)
+            painter.drawArc(box, round((middle - length / 2) * 16), round(length * 16))
+
+        if self.mood == "idle":
+            arc(BLUE, 90.0, 40.0)
+            arc(MINT, 270.0, 18.0)
+            for middle, sign in ((0.0, 1.0), (180.0, -1.0)):
+                for piece in range(8):
+                    # Blue at the top of each side, mint at its bottom.
+                    part = piece / 7
+                    arc(
+                        QColor.fromRgbF(
+                            BLUE.redF() + (MINT.redF() - BLUE.redF()) * part,
+                            BLUE.greenF() + (MINT.greenF() - BLUE.greenF()) * part,
+                            BLUE.blueF() + (MINT.blueF() - BLUE.blueF()) * part,
+                        ),
+                        middle + sign * (21.0 - 42.0 * part),
+                        6.5,
+                    )
+            return
+        light = QColor(LIGHTS[self.mood])
+        if self.mood == "thinking":
+            # One light runs around the rim with a fading tail.
+            arc(rgba(light, 45), 0.0, 360.0)
+            head = (-clock * 170.0) % 360.0
+            tail = QConicalGradient(center, head)
+            tail.setColorAt(0.0, light)
+            tail.setColorAt(0.12, light)
+            tail.setColorAt(0.55, rgba(light, 0))
+            tail.setColorAt(1.0, rgba(light, 0))
+            arc(tail, head + 100.0, 200.0)
+        elif self.mood == "acting":
+            strength = 190 + round(65 * math.sin(clock * 5.0))
+            for middle in (0.0, 90.0, 180.0, 270.0):
+                arc(rgba(light, strength), middle, 46.0)
+        elif self.mood in {"paused", "error"}:
+            for middle in (0.0, 180.0):
+                arc(light, middle, 60.0)
+        else:
+            strength = {
+                "listening": 150 + round(105 * min(1.0, 3.0 * self.level)),
+                "speaking": 175 + round(80 * math.sin(clock * 6.0)),
+                "asking": 185 + round(70 * math.sin(clock * 4.0)),
+            }.get(self.mood, 255)
+            arc(rgba(light, strength), 0.0, 360.0)
 
     def _paint_eyes(
         self, painter: QPainter, center: QPointF, radius: float, clock: float
@@ -214,23 +284,38 @@ class Face(QObject):
         if self._blink_at is not None:
             part = min(1.0, (time.monotonic() - self._blink_at) / BLINK_SECONDS)
             height = max(0.05, height * (1.0 - math.sin(math.pi * part)))
-        painter.setBrush(QColor("#F4FAFF"))
+        white = QColor("#F5F7FA")
         for side in (-1.0, 1.0):
             painter.save()
             painter.translate(
-                center + QPointF((gaze_x + side * 0.3) * radius, (look.gaze_y + 0.02) * radius)
+                center
+                + QPointF(
+                    (gaze_x + side * 0.3) * radius, (look.gaze_y - side * look.doubt) * radius
+                )
             )
             painter.rotate(side * look.slant)
             wide, high = look.eye_width * radius, height * radius
-            painter.drawRoundedRect(
-                QRectF(-wide / 2, -high / 2, wide, high), min(wide, high) / 2, min(wide, high) / 2
-            )
+            thick = min(wide, high)
+            eye = QPainterPath()
+            if look.smile > 0.02:
+                bend = look.smile * radius
+                eye.moveTo(-(wide - thick) / 2, bend / 2)
+                eye.quadTo(0.0, -1.5 * bend, (wide - thick) / 2, bend / 2)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(white, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            else:
+                eye.addRoundedRect(QRectF(-wide / 2, -high / 2, wide, high), thick / 2, thick / 2)
+                painter.setPen(QPen(rgba(white, 50), 0.07 * radius))
+                painter.setBrush(white)
+            painter.drawPath(eye)
             painter.restore()
         if self.mood == "speaking":
-            open_ = 0.05 + 0.1 * abs(math.sin(clock * 9.0) * math.sin(clock * 3.7 + 1.0))
+            open_ = 0.04 + 0.09 * abs(math.sin(clock * 9.0) * math.sin(clock * 3.7 + 1.0))
             mouth = QRectF(-0.17 * radius, -open_ * radius, 0.34 * radius, 2 * open_ * radius)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(white)
             painter.drawRoundedRect(
-                mouth.translated(center + QPointF(0.0, 0.3 * radius)),
+                mouth.translated(center + QPointF(0.0, 0.28 * radius)),
                 open_ * radius,
                 open_ * radius,
             )
@@ -241,12 +326,12 @@ class StatusFace(QWidget):
 
     RADIUS = 10.5
 
-    def __init__(self, color: QColor, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFixedSize(30, 30)
         #: The face is on its way between the icon and the bar and is painted there.
         self.travels = False
-        self.face = Face(self, color)
+        self.face = Face(self)
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
