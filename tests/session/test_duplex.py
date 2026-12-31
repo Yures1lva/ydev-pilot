@@ -1281,3 +1281,21 @@ def test_a_wait_for_a_covered_window_is_published() -> None:
         assert wait_for(lambda: bool(log.of("recovery")))
         told = log.of("recovery")[0]
         assert (told["cause"], told["active"]) == ("window_covered", True)
+
+
+def test_what_is_shown_and_said_is_in_the_language_of_the_person() -> None:
+    voice = FakeVoice()
+    backend = FakeBackend("act")
+    backend.result = {
+        "ok": False, "code": "not_found", "summary": "I could not find Zed in Mail.",
+        "fix": "Say which one you mean.",
+    }  # fmt: skip
+    with live(backend, voice, language="pt-BR") as (session, log, _):
+        assert ready(log)
+        session.submit_text("click Zed")
+        assert wait_for(lambda: log.statuses() == ["failed"])
+        assert log.of("response.text.done")[-1]["text"] == (
+            "Não achei Zed em Mail. Diga qual você quer."
+        )
+        assert wait_for(lambda: voice.speaker_made.texts == ["Não achei Zed em Mail."])
+        assert log.of("response.done")[-1]["code"] == "not_found"

@@ -93,7 +93,7 @@ Use headphones for the most reliable hands-free interruption. Speakers, room aco
 | `input_text` | `item_id`, `text` |
 | `response.created` | `response_id`, `item_id`, `route` |
 | `response.text.delta` | `response_id`, `delta` |
-| `response.text.done` | `response_id`, `text` |
+| `response.text.done` | `response_id`, `text`. With `language = "pt-BR"` the texts of Ydev Pilot itself, also in `notice` and `error`, are Portuguese where they are known |
 | `response.audio.started` | `response_id` |
 | `response.audio.stopped` | `response_id`, `reason` (`done` or `interrupted`) |
 | `computer.commands` | `response_id`, `commands` |

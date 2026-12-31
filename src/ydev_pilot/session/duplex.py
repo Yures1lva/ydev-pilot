@@ -20,6 +20,7 @@ from typing import Any, Protocol
 
 from ydev_pilot import ledger
 from ydev_pilot.interfaces import ModelError
+from ydev_pilot.notices import localized
 from ydev_pilot.report import describe_error
 from ydev_pilot.session.events import Event, EventBus
 from ydev_pilot.voice.commands import (
@@ -176,6 +177,7 @@ class DuplexSession:
         can_ask: bool = True,
         question_timeout: float = QUESTION_TIMEOUT,
         bus: EventBus | None = None,
+        language: str = "",
     ) -> None:
         if listen_mode not in LISTEN_MODES:
             raise ValueError(f"listen_mode must be one of {sorted(LISTEN_MODES)}")
@@ -190,6 +192,8 @@ class DuplexSession:
         self.can_ask = can_ask
         self.question_timeout = question_timeout
         self.bus = bus or EventBus()
+        #: What the person reads and hears is in this language, as far as it is known.
+        self.language = language
 
         self._inbox: queue.SimpleQueue[Callable[[], None] | None] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
@@ -337,11 +341,15 @@ class DuplexSession:
             except Exception as error:
                 # One broken event must not end the session.
                 log.exception("the live session failed to handle an event")
-                self._publish("error", message=describe_error(error))
+                self._publish("error", message=self._told(describe_error(error)))
 
     def _in_background(self, work: Callable[..., None], *args: Any) -> None:
         name = f"Ydev Pilot{work.__name__}"
         threading.Thread(target=work, args=args, name=name, daemon=True).start()
+
+    def _told(self, text: str) -> str:
+        """A text of the program in the language of the person."""
+        return localized(text, self.language)
 
     def _publish(self, event_type: str, **data: Any) -> None:
         self.bus.publish(Event(event_type, data))
@@ -381,7 +389,7 @@ class DuplexSession:
         self._publish(
             "notice",
             code=getattr(error, "code", code),
-            message=_explain(error),
+            message=self._told(_explain(error)),
             values=values,
         )
 
@@ -622,7 +630,7 @@ class DuplexSession:
                 self._publish(
                     "notice",
                     code="answer_yes_or_no",
-                    message="Please answer yes or no.",
+                    message=self._told("Please answer yes or no."),
                     values={},
                 )
                 return
@@ -805,9 +813,13 @@ class DuplexSession:
         if ok:
             summary = _news(request, summary)
         else:
-            details = [result.get("reason"), "" if code == "needs_user" else result.get("fix")]
+            # The advice for another assistant is not for the person.
+            quiet = code == "needs_user" or request.work is not None
+            details = [result.get("reason"), "" if quiet else result.get("fix")]
+        summary = self._told(summary)
         if summary:
-            self._show(request, " ".join([summary, *(str(detail) for detail in details if detail)]))
+            told = [self._told(str(detail)) for detail in details if detail]
+            self._show(request, " ".join([summary, *told]))
             self._say(request, summary)
         if ok:
             status = "completed"
@@ -837,8 +849,8 @@ class DuplexSession:
     def _failed(self, request: _Request, error: Exception) -> None:
         if not request.route:
             self._routed(request, "answer")
-        self._show(request, _explain(error))
-        self._say(request, describe_error(error))
+        self._show(request, self._told(_explain(error)))
+        self._say(request, self._told(describe_error(error)))
         self._complete(request, "failed")
 
     def _complete(self, request: _Request, status: str, **why: Any) -> None:
@@ -1054,4 +1066,5 @@ def create_local_session(
         reply_voice=bool(reply.get("voice", True)) if reply_voice is None else reply_voice,
         partial_transcripts=bool(listen.get("partial_transcripts", True)),
         can_ask=can_ask,
+        language=str(config.get("language") or ""),
     )

@@ -9,6 +9,7 @@ from collections import Counter
 from typing import Any
 
 from ydev_pilot.agent import result
+from ydev_pilot.notices import localized
 
 #: For each cause or code: a short name, what happened, and what helps.
 _KNOWN = {
@@ -152,7 +153,8 @@ def explained(data: dict[str, Any], locale: str) -> list[str]:
     """What stopped a step, what it left behind and what helps, one line each."""
     known, said = _known(data, locale), str(data.get("error") or "").strip()
     # The English text names the control. In another language the translated one is told.
-    why = known[1] if known and (locale in _KNOWN and locale != "en" or not said) else said
+    own_words = locale in _KNOWN and locale != "en"
+    why = known[1] if known and (own_words or not said) else localized(said, locale)
     state = _STATES.get(locale, _STATES["en"]).get(str(data.get("state") or ""), "")
     return [line for line in (why, state, known[2] if known else "") if line]
 

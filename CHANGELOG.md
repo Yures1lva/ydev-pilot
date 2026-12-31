@@ -18,6 +18,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A small, blurred miniature shows where Ydev Pilot works in a window that another one covers. `miniature = false` turns it off.
 - `choose_file` lets Claude and ChatGPT choose a file in the window of macOS that a program opened for it, also as a step of `do_steps`.
 - A Details button beside the end of a task opens the timeline. It tells what stopped a step, what was left behind and what helps, and how many steps of Claude and ChatGPT worked in the last week.
+- The notices beside the icon, and what the voice says about a task, are in Portuguese when that is the language. Names and typed text stay as they are, and Claude and ChatGPT still get English answers.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 
 ### Changed

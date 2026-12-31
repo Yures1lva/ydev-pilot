@@ -1122,6 +1122,7 @@ def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
     from ydev_pilot.session import duplex
 
     captured: dict[str, object] = {}
+    session = FakeSession()
 
     class StubApp:
         def setQuitOnLastWindowClosed(self, value: bool) -> None:
@@ -1136,6 +1137,7 @@ def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
     class StubOverlay:
         def __init__(self, session, **kwargs) -> None:
             captured.update(kwargs)
+            self.locale = "of the bar"
             self.pointer = object()
             self.pill = None
 
@@ -1146,13 +1148,14 @@ def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
             pass
 
     monkeypatch.setattr(overlay_app.QApplication, "instance", staticmethod(lambda: StubApp()))
-    monkeypatch.setattr(duplex, "create_local_session", lambda config: FakeSession())
+    monkeypatch.setattr(duplex, "create_local_session", lambda config: session)
     monkeypatch.setattr(overlay_app, "OverlayApp", StubOverlay)
     monkeypatch.setattr(overlay_app, "SessionOverlay", lambda *args, **kwargs: object())
     monkeypatch.setattr(api, "attach_overlay", lambda overlay: None)
 
     assert overlay_app.run_up({"language": "de"}) == 0
     assert captured["locale"] == "de"
+    assert session.language == "of the bar"  # both speak the same language
     assert overlay_app.run_up({"language": ""}) == 0
     assert captured["locale"] is None
 

@@ -1234,6 +1234,8 @@ def run_up(config: dict[str, Any]) -> int:
         save_auto=_save_auto,
         places=Places(),
     )
+    # Without a language in the configuration, both follow the system.
+    session.language = overlay.locale
     session_overlay = SessionOverlay(
         overlay.pointer,
         parent=overlay,
