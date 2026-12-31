@@ -491,6 +491,14 @@ class Finder:
 
     def _in_its_window(self, target: str, scene: Scene) -> tuple[Scene, str]:
         """ "7 on the calculator" is the 7 in that window, so that window has to be in front."""
+        if any(
+            element.role in CONTROLS
+            for reading in readings(target)
+            if reading.name and not reading.place
+            for element in exact(reading, scene.elements)
+        ):
+            # The field "Nome de teste" is no "Nome" in a window called Teste.
+            return scene, target
         for reading in readings(target):
             window = window_named(place_of(reading), scene.windows) if reading.place else None
             if window is None:

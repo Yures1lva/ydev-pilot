@@ -31,6 +31,8 @@ _DIRECT_APPS = {_CALCULATOR, "com.apple.Notes"}
 _DIRECT_TEXT = {"com.apple.Notes"}
 _KEPT_HANDLES = 1000
 _CANNOT_COMPLETE = -25204
+#: So many entries of an open menu are read besides the controls of the window.
+_MENU_ENTRIES = 400
 _PERMISSION_NOTE = (
     "Accessibility permission is required. Enable Ydev Pilot in "
     "System Settings > Privacy & Security > Accessibility."
@@ -192,7 +194,7 @@ class AxSource:
             if root is None:
                 elements, note = [], "the window has no accessibility information"
             else:
-                elements, note = self._walk(root, budget, window.box)
+                elements, note = self._walk(root, budget, window.box, self._menus(window))
         except Exception as exc:
             elements, note = [], f"Accessibility snapshot failed: {exc}"
         if not elements and not note:
@@ -204,6 +206,11 @@ class AxSource:
             source="ax",
             note=note,
         )
+
+    def _menus(self, window: Window) -> list[tuple[int, int, int, int]]:
+        """Where the program of this window has a menu open now."""
+        menus = getattr(self._windows, "menus", None)
+        return [menu.box for menu in menus(window)] if callable(menus) else []
 
     def _root(self, window: Window) -> Any:
         application = self._services.AXUIElementCreateApplication(window.pid)
@@ -239,6 +246,7 @@ class AxSource:
         window: Any,
         budget: TraversalBudget,
         area: tuple[int, int, int, int],
+        menus: list[tuple[int, int, int, int]],
     ) -> tuple[list[Element], str]:
         elements: list[Element] = []
         stack = deque([(window, area)])
@@ -257,6 +265,19 @@ class AxSource:
             inside = clip(box, area) if box is not None else area
             children = self._attribute(node, "AXChildren") or []
             child_areas = self._child_areas(children, inside)
+            if menus:
+                # Safari puts an open list after the whole page, where the budget has run out.
+                opened = [self._attribute(child, "AXRole") == "AXMenu" for child in children]
+                order = sorted(range(len(children)), key=lambda index: not opened[index])
+                children = [children[index] for index in order]
+                child_areas = [
+                    self._menu_area(children[place], menus, child_areas[index])
+                    if opened[index]
+                    else child_areas[index]
+                    for place, index in enumerate(order)
+                ]
+                if self._attribute(node, "AXRole") == "AXMenu":
+                    budget.max_nodes += min(len(children), _MENU_ENTRIES)
             below = list(zip(children, child_areas, strict=True))
             stack.extend(below if across else reversed(below))
             try:
@@ -268,6 +289,18 @@ class AxSource:
                 elements.append(element)
         note = budget.note or ("some accessibility nodes could not be read" if partial else "")
         return elements, note
+
+    def _menu_area(
+        self,
+        menu: Any,
+        menus: list[tuple[int, int, int, int]],
+        area: tuple[int, int, int, int],
+    ) -> tuple[int, int, int, int]:
+        """The part of a menu that is on the screen. It can reach out of its window."""
+        box = self._box(menu)
+        if box is None:
+            return area
+        return next((one for one in menus if min(clip(box, one)[2:]) > 0), area)
 
     def _child_areas(
         self,

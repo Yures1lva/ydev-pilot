@@ -8,6 +8,7 @@ from ydev_pilot.safety.killswitch import StoppedError
 #: What kept an action from being done. Only what was observed gets a name of its own.
 COVERED = "window_covered"
 DIALOG = "dialog_open"
+MENU = "menu_open"
 FOCUS = "focus_changed"
 OUTSIDE_INPUT = "pointer_moved"  # by the person or by another program: nobody can tell which
 LAYOUT = "keyboard_layout"

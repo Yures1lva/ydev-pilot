@@ -35,6 +35,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - Forwarding a message in a messenger asks who is marked, also in the auto mode, and needs the name as `expect`. Until now it counted as a harmless click.
 - A control whose name is only an emoji, such as a reaction in WhatsApp, is found by that name. `expect` with only an emoji is checked and no longer passed over.
 - An open menu or drop-down list on macOS, such as the country on a web form in Safari, is in the picture. Clicking it no longer ends with "nothing changed on the screen".
+- The entries of an open menu are read before the page, so that a long web page no longer hides them. A click beside an open menu is refused with the cause `menu_open`, because it would only close the menu.
+- A control called "Nome de teste" is found by that name in a window called "Teste".
 - Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
 
 ## [0.3.0] - 2026-12-26

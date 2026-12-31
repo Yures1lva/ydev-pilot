@@ -16,6 +16,14 @@ from ydev_pilot.perception.windows import Window
 MENU = 901
 
 
+class Page:
+    def __init__(self, call: Any, pane: Any) -> None:
+        self.call, self.pane = call, pane
+
+    def __call__(self, tool: str, **arguments: Any) -> dict[str, Any]:
+        return self.call(tool, **arguments)  # type: ignore[no-any-return]
+
+
 @pytest.fixture
 def form(running: Running, messenger: Any, monkeypatch: Any) -> Any:  # noqa: F811
     """A page with a choice. macOS draws its list in a menu, which is no window of Safari."""
@@ -50,7 +58,7 @@ def form(running: Running, messenger: Any, monkeypatch: Any) -> Any:  # noqa: F8
     monkeypatch.setattr(only_window, "photograph", photograph)
     monkeypatch.setattr(running.desk, "menus", lambda one: list(menus), raising=False)
     assert call("look", program="Safari")["ok"]
-    return call, menus, chosen
+    return Page(call, pane), menus, chosen
 
 
 def test_a_choice_on_a_page_is_opened_and_made(form: Any) -> None:
@@ -59,6 +67,51 @@ def test_a_choice_on_a_page_is_opened_and_made(form: Any) -> None:
     assert told["ok"] and len(menus) == 1, told
     told = call("click", target="Brasil")
     assert told["ok"] and chosen == ["Brasil"] and menus == [], told
+
+
+def test_a_click_beside_an_open_list_is_no_success(form: Any) -> None:
+    call, menus, chosen = form
+    pressed: list[str] = []
+    page = call.pane
+    page.controls[-1].act = lambda: pressed.append("beside")
+    # This one lies under the list.
+    under = Control("button", "Under", (40, 95, 20, 10), lambda: pressed.append("under"))
+    page.controls.append(under)
+    call("click", target="País ou região")
+    for name in ("Broken", "Under"):
+        told = call("click", target=name)
+        assert (told["cause"], told["state"]) == ("menu_open", "not_done"), told
+    assert pressed == [] and len(menus) == 1
+    page.controls[1].box = (30, 900, 90, 20)
+    told = call("click", target="Brasil")
+    assert told["cause"] == "menu_open" and "first letters" in told["fix"] and chosen == [], told
+    menus.clear()
+    call("click", target="Broken")
+    assert pressed == ["beside"]
+
+
+def test_a_menu_that_fades_away_is_waited_for(form: Any, running: Running) -> None:  # noqa: F811
+    call, menus, _ = form
+    call.pane.controls[-1].act = menus.clear
+    fading = [Window(MENU, "", "Safari", 70, (900, 700, 50, 50))]
+    looks: list[int] = []
+
+    def listed(_: Window) -> list[Window]:
+        looks.append(1)
+        return fading if len(looks) < 6 else []
+
+    running.desk.menus = listed
+    told = call("click", target="Broken")
+    assert told["cause"] == "effect_unconfirmed", told
+
+
+def test_a_name_with_a_word_of_the_title_is_the_whole_name(form: Any) -> None:
+    pane = form[0].pane
+    pane.title = "Teste Ydev Pilot"
+    field = Control("textbox", "Nome de teste", (200, 90, 90, 24), value="")
+    pane.controls.append(field)
+    told = form[0]("type_text", text="abc", target="Nome de teste")
+    assert told["ok"] and field.value == "abc", told
 
 
 def test_a_click_without_an_effect_is_still_told(form: Any) -> None:

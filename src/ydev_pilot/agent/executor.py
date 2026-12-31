@@ -42,6 +42,7 @@ from ydev_pilot.agent.result import (
     DRAFT,
     FOCUS,
     HELD,
+    MENU,
     NOTHING,
     OUTSIDE_INPUT,
     PARTIAL,
@@ -62,6 +63,7 @@ from ydev_pilot.agent.scene import (
     desktop_box,
     dirty_box,
     distance,
+    holds,
 )
 from ydev_pilot.agent.scope import ActionBudget
 from ydev_pilot.agent.sums import CLEAR
@@ -121,6 +123,7 @@ _EFFECT_S = 1.5  # how long an action may take to show something
 _TOLD_S = 1.5  # how much longer when the program itself says whether it worked
 _OPEN_S = 15.0
 _SCROLLS = 12
+_MENU_GONE_S = 1.0  # how long a menu may take to fade away
 #: Waits for a window that covers a control to go away. After the last one the person has to act.
 _UNCOVER_S = (0.5, 1.0, 2.0, 4.0)
 #: How long a look at the window with the keyboard holds. Keys come in bursts far apart.
@@ -1388,6 +1391,7 @@ class Executor:
         self, scene: Scene, spot: Spot, button: str = "left", double: bool = False
     ) -> Scene | None:
         """Click a control with the mouse, after making sure that the click lands in its window."""
+        self._past_menus(scene, spot)
         front = self.windows.target()
         if scene.window is not None and (
             (
@@ -1421,6 +1425,36 @@ class Executor:
             self.hands.click(*spot.place, button, double)
 
         return self._effect(scene, click, spot.place, told=self._stays_empty(scene, spot))
+
+    def _past_menus(self, scene: Scene, spot: Spot) -> None:
+        """Refuse a click beside an open menu: it only closes the menu, and that looks like done.
+
+        A control under the menu is no better, because the click would choose an entry.
+        """
+        menus = getattr(getattr(self.windows, "source", self.windows), "menus", None)
+        if not self._one_window or not callable(menus) or scene.window is None:
+            return
+        covered = spot.how != "system" and spot.role != "menuitem" and any(
+            e.role == "menuitem" and holds(e.box, spot.place) for e in scene.elements
+        )
+        end = time.monotonic() + _MENU_GONE_S
+        while opened := menus(scene.window):
+            if not covered and any(holds(menu.box, spot.place) for menu in opened):
+                return
+            if time.monotonic() >= end:
+                entry = spot.role == "menuitem"
+                raise CommandFailed(
+                    f"{spot.name} is outside of the part of the menu that is on the screen."
+                    if entry
+                    else f"A menu is open, so I did not click {spot.name}.",
+                    "needs_user",
+                    "The click would only close the menu, or choose something else in it.",
+                    "Press the first letters of the entry and then enter."
+                    if entry
+                    else "Choose an entry of the menu, or press esc first.",
+                    MENU,
+                )
+            self.finder.rest(0.05)
 
     def _stays_empty(self, scene: Scene, spot: Spot) -> Callable[[], bool] | None:
         """How to tell that the clear key worked on an empty Calculator, where nothing changes."""

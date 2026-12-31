@@ -349,3 +349,31 @@ def test_ax_keeps_checked_unchanged_and_selected_none_for_toggle_roles(
         ("switch", "Alerts", True, None),
         ("switch", "Sound", False, None),
     ]
+
+
+def test_an_open_menu_is_read_before_a_long_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Safari hangs the list of a choice behind the page, and lets it reach out of the window."""
+    links = [FakeElement(AXRole="AXLink", AXTitle=f"Link {number}") for number in range(300)]
+    entries = [
+        FakeElement(
+            AXRole="AXMenuItem", AXTitle=f"Land {number}",
+            AXPosition=FakeValueRef((20, 500 + 20 * number)), AXSize=FakeValueRef((80, 20)),
+        )
+        for number in range(250)
+    ]  # fmt: skip
+    menu = FakeElement(
+        AXRole="AXMenu", AXChildren=entries,
+        AXPosition=FakeValueRef((20, 500)), AXSize=FakeValueRef((80, 5000)),
+    )  # fmt: skip
+    window = FakeElement(
+        AXSize=FakeValueRef((800, 600)), AXChildren=[FakeElement(AXChildren=links), menu]
+    )
+    source = make_source(monkeypatch, window)
+    assert not any(e.role == "menuitem" for e in source.snapshot().elements)
+
+    source._windows.menus = lambda _: [Window(5, "", "Editor", 123, (20, 500, 80, 200))]
+    found = source.snapshot().elements
+    lands = [e for e in found if e.role == "menuitem"]
+    assert len(lands) == 250 and any(e.role == "link" for e in found)
+    # Down to 700 the menu is on the screen, although the window ends at 600.
+    assert [e.name for e in lands if e.visible] == [f"Land {number}" for number in range(10)]

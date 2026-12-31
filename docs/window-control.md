@@ -10,6 +10,7 @@ A failed step has a `cause`. Only what was observed gets a name.
 |---|---|---|
 | `window_covered` | A window of another program, or the bar of Ydev Pilot, lies on the control or on the place. | Ydev Pilot waits 0.5, 1, 2 and 4 seconds by itself. Then move that window. |
 | `dialog_open` | The program has opened a dialog that was not looked at yet. | `look` shows the dialog. |
+| `menu_open` | A menu or a drop-down list of the program is open, and the control is not in it. | Choose an entry, or press `esc`. |
 | `focus_changed` | Another program took the keyboard. | Look, then decide what is missing. |
 | `pointer_moved` | The mouse or keyboard was used during the step, by a person or another program. | Wait until it rests. |
 | `paused_by_person` | Somebody pressed Pause. | Only Resume in Ydev Pilot ends it. |
