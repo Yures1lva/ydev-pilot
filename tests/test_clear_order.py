@@ -107,6 +107,26 @@ def test_the_model_cannot_choose_to_act_after_a_no() -> None:
 
 
 @pytest.mark.parametrize(
+    ("request_text", "text"),
+    [
+        ("escreve na mensagem: oi", None),
+        ("escreve oi mas não envia", None),
+        ("escreve oi. Não manda ainda", None),
+        ("escreve oi sem enviar", None),
+        ("escreve oi e envia", None),
+        ("type hi but do not send it", None),
+        ("escreve oi, tudo bem?", "oi, tudo bem?"),
+        ("escreve Nota: comprar pão", "Nota: comprar pão"),
+        ("escreve: compre pão. Mas não envia o pacote", "compre pão. Mas não envia o pacote"),
+        ("escreve você manda", "você manda"),
+    ],
+)
+def test_an_order_inside_a_text_is_not_typed(request_text: str, text: str | None) -> None:
+    steps = parse(request_text)
+    assert (steps[0].text if steps else None) == text
+
+
+@pytest.mark.parametrize(
     ("request_text", "looks"),
     [
         ("qual cidade está escolhida nessa página?", True),

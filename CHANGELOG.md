@@ -38,6 +38,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The language model gets the names of the fields and buttons above and below the visible part. Until now it took a page that was scrolled down for an empty one.
 - The language model says that a named button is missing and is told not to click another one, nor to press Enter unasked.
 - A question about the screen, such as "what is chosen on this page?", is answered by looking at the window, after the same permission as for a task. Until now the answer was that nothing can be seen.
+- "Escreve na mensagem: oi, mas não envia" types only "oi". Until now the place and the order were typed as well.
 - A tab of Safari is chosen by its name. Until now it counted as greyed out.
 - A control that is described by its place, such as "the button at the end of the page", is looked for among what lies below the visible part, and the model gets those names.
 - The end of a task no longer shows the same sentence twice.

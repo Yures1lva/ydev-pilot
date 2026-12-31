@@ -748,11 +748,25 @@ def _clear(lang: _Language, part: Part) -> Made:
     return Command("set", name)
 
 
+#: "na mensagem: oi" names a place first, and "oi, mas nao envia" ends with an order. Typed word for
+#: word, either would reach the reader of the message, so a model takes them apart.
+_NOT_ONLY_TEXT = re.compile(
+    r"^(?:no|na|nos|nas|in|into) [^:.,;!?]{1,40}:\s"
+    r"|\b(?:sem (?:enviar|mandar)|without sending)\b.{0,12}$"
+    r"|(?:\b(?:mas|e|so|but|and)|[,.;])\s+(?:(?:mas|but)\s+)?"
+    r"(?:(?:ainda |so )?(?:nao|nunca|sem)\s+|(?:do not|don.?t|without)\s+)?"
+    r"(?:envi(?:a|e|ar)|mand(?:a|e|ar)|send(?:ing)?)"
+    r"(?:\s+(?:ainda|agora|nada|isso|ela|ele|a mensagem|pra ela|pra ele|it|yet|now|this))*\W*$"
+)
+
+
 def _type(lang: _Language, part: Part) -> Made:
     text = lang.typed(part)
     if text and "target" in part:
         name = lang.name(part["target"], "dative", field=True)
         return Command("type", name, text=text) if name else None
+    if text and _NOT_ONLY_TEXT.search(fold(text)):
+        return None
     return Command("type", text=text) if text else None
 
 
