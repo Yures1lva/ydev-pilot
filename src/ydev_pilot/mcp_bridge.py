@@ -43,6 +43,9 @@ INSTRUCTIONS = (
     "once the cause is gone. partial or uncertain: look before anything else, and never send a "
     "message or a file again unless the window shows that it is missing. Before you send something "
     "to somebody, give their name as expect. "
+    "To attach a file, click the button and the menu entry for it, then use choose_file: it waits "
+    "for the window that asks for a file and works in it. All of that fits in one do_steps. A new "
+    "line in type_text never sends: use enter for that. "
     "status tells who is waited for in waiting_for. When it is empty and a call still hangs, it "
     "is your own program that asks the person for permission, not Ydev Pilot."
 )
@@ -86,7 +89,7 @@ class Step(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    do: Literal["open", "click", "type_text", "press_keys", "scroll", "drag"]
+    do: Literal["open", "click", "type_text", "press_keys", "scroll", "drag", "choose_file"]
     what: Annotated[str | None, Field(description="open: program or web address.")] = None
     target: Annotated[
         str | None,
@@ -95,6 +98,9 @@ class Step(BaseModel):
     to: Annotated[str | None, Field(description="drag: name of the control to drop on.")] = None
     button: Annotated[Literal["left", "right", "middle"] | None, Field(description="click")] = None
     double: Annotated[bool | None, Field(description="click")] = None
+    path: Annotated[
+        str | None, Field(description="choose_file: whole path of the file on this computer.")
+    ] = None
     text: Annotated[str | None, Field(description="type_text: the text.", max_length=20000)] = None
     enter: Annotated[bool | None, Field(description="type_text: Enter after the text.")] = None
     keys: Annotated[
@@ -308,6 +314,21 @@ def create_bridge(client: str = "", bridge: Bridge | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         """Press one key or shortcut in the window."""
         return await hand_over(ctx, "press_keys", keys=keys, expect=expect)
+
+    @server.tool(annotations=_ACT)
+    async def choose_file(
+        ctx: Context,
+        path: Annotated[
+            str,
+            Field(description='Whole path of one file: "/Users/ana/Documents/plan.pdf".'),
+        ],
+    ) -> dict[str, Any]:
+        """Choose a file in the window that a program opened to ask for one, and press Open.
+
+        Click the button that attaches or opens a file first. This waits for that window. It sends
+        nothing: the program usually shows the file next, and look shows what it did.
+        """
+        return await hand_over(ctx, "choose_file", path=path)
 
     @server.tool(annotations=_SHOW)
     async def scroll(

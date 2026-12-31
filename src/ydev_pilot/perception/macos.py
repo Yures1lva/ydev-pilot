@@ -127,6 +127,32 @@ class MacWindows(DesktopWindows):
             and not attribute(element, "AXSheets")
         )
 
+    def file_panel(self, window: Window) -> Any:
+        """The window for a file to open, when this is it or its field for a path, else None."""
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        element = attribute(application, "AXFocusedWindow")
+        for candidate in (element, *(attribute(element, "AXSheets") or [])) if element else ():
+            if (
+                window_id(candidate) == window.id
+                and attribute(candidate, "AXIdentifier") in _FILE_PANELS - {"save-panel"}
+            ):
+                from ydev_pilot.perception.file_panel import FilePanel
+
+                panel = FilePanel(window)
+                return panel if panel.shown() else None
+        return None
+
+    def is_popover(self, window: Window) -> bool:
+        """Whether this is a menu or a list of its program, which the program calls no window."""
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        known = attribute(application, "AXWindows")
+        if known is None:
+            return False
+        sheets = [sheet for one in known for sheet in attribute(one, "AXSheets") or []]
+        return all(window_id(one) != window.id for one in (*known, *sheets))
+
     def is_dialog(self, window: Window) -> bool:
         """Whether this window has the keyboard of its program and asks something."""
         application = ax.AXUIElementCreateApplication(window.pid)

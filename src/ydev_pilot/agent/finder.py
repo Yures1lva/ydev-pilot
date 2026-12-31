@@ -36,6 +36,7 @@ from ydev_pilot.agent.targets import (
     clean,
     close,
     exact,
+    likeness,
     nearest_names,
     place_of,
     readings,
@@ -53,7 +54,7 @@ from ydev_pilot.perception.windows import Window, WindowSource
 from ydev_pilot.safety.killswitch import KillSwitch
 from ydev_pilot.safety.policy import press_risk
 
-How = Literal["", "accessibility", "eyes", "keyboard", "system"]
+How = Literal["", "accessibility", "eyes", "keyboard", "system", "closed"]
 
 _LOOKS = 3
 _AGAIN_S = 1.0
@@ -114,6 +115,8 @@ class Finder:
         self._seen = cache if cache is not None else RadixCache()
         self._snapshot: tuple[tuple[Any, ...] | None, Snapshot] | None = None
         self._read: tuple[Shot, float] | None = None
+        #: Whether the caller has read the names, so that no control of another name will do.
+        self.by_name = False
         self.recent_change: Box | None = None
         self._recent_meta: tuple[int, tuple[int, int], tuple[int, int], int | None] | None = None
 
@@ -381,6 +384,8 @@ class Finder:
     def named(self, target: str, scene: Scene) -> Spot | None:
         """Find a control by its exact name, in the words of the app or of another language."""
         for reading in readings(target):
+            if not self._means(reading, scene):
+                continue
             candidates = [
                 element for element in exact(reading, scene.elements) if element.role in CONTROLS
             ]
@@ -452,6 +457,18 @@ class Finder:
         self.bus.emit("point", point=replace(point, found=False), target=target, note=point.note)
         return None, title(top) if top and not top.own else ""
 
+    def _means(self, reading: Reading, scene: Scene) -> bool:
+        """Whether a caller who has read the names can mean this.
+
+        "Voice of Ana" is no Voice when nothing here is called Ana.
+        """
+        if not self.by_name or not reading.place:
+            return True
+        place = place_of(reading)
+        return bool(sides(place)) or any(
+            anchor.name and exact(anchor, scene.elements) for anchor in readings(place)
+        )
+
     def missing(self, target: str, scene: Scene, elsewhere: str = "") -> CommandFailed:
         name = short(target)
         error = f"I could not find {name} in {title(scene.window)}."
@@ -486,7 +503,14 @@ class Finder:
 
     def _similar(self, target: str, scene: Scene) -> Spot | None:
         found = innermost(close(target, scene.elements))
-        return spot_of(found[0]) if len(found) == 1 else None
+        if len(found) != 1 or self.by_name and not any(
+            # One word more or less is another control: Message is not Voice message.
+            likeness(reading.name, found[0].name) >= 0.8
+            for reading in readings(target)
+            if self._means(reading, scene)
+        ):
+            return None
+        return spot_of(found[0])
 
     def _chosen(self, found: list[Element], reading: Reading, target: str, scene: Scene) -> Spot:
         """One of several controls with the same name."""

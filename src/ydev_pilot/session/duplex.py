@@ -655,7 +655,7 @@ class DuplexSession:
         request.response_id = f"response-{next(self._response_ids)}"
         request.item_id = f"item-{next(self._item_ids)}"
         request.origin = ledger.Origin(ledger.default.now(), "api")
-        self._publish("input_text", item_id=request.item_id, text=request.text)
+        self._publish("input_text", item_id=request.item_id, text=request.text, quiet=True)
         self._waiting.append(request)
         self._next_request()
 

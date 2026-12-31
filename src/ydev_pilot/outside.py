@@ -13,11 +13,13 @@ import json
 import secrets
 import sys
 import threading
+import time
 import unicodedata
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -35,11 +37,15 @@ Send = Callable[[dict[str, Any]], None]
 _NAMES = {"claude": "Claude", "chatgpt": "ChatGPT", "openai": "ChatGPT", "codex": "ChatGPT"}
 _PICTURE = 1280
 #: What one list of steps may hold. Nothing in it needs a new picture first.
-_IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll", "drag")
+_IN_STEPS = ("open", "click", "type_text", "press_keys", "scroll", "drag", "choose_file")
 _MOST_STEPS = 40
 #: Tools that only look. They need no mouse, and they go on while the person has paused the rest.
 _READS = {"look", "point"}
 _ENTER = {"enter", "return"}
+#: How long a program may take to show what comes after a window that closed, and its last frame.
+_NEXT_S = 1.5
+#: How long the window for a file may take to come up after the click that asks for it.
+_PANEL_S = 5.0
 
 
 @dataclass
@@ -76,6 +82,8 @@ class Outside:
         #: Steps without a sure end, under a keyed digest, so that no text is kept anywhere.
         self._doubts: dict[str, dict[str, _Doubt]] = {}
         self._salt = secrets.token_bytes(16)
+        #: Assistants whose last step closed a menu or a window. What follows takes a moment.
+        self._closing: set[str] = set()
 
     def call(
         self,
@@ -90,7 +98,7 @@ class Outside:
         work = {
             "look": self._look, "open": self._open, "click": self._click, "type_text": self._type,
             "press_keys": self._press, "scroll": self._scroll, "point": self._point,
-            "do_steps": self._do_steps, "drag": self._drag,
+            "do_steps": self._do_steps, "drag": self._drag, "choose_file": self._choose_file,
         }.get(tool)  # fmt: skip
         if tool == "status":
             return self._status(viewer)
@@ -239,6 +247,10 @@ class Outside:
         from ydev_pilot.perception.screen import downscale, png_base64
 
         chosen = self._window(viewer, program, looks=True)
+        if viewer in self._closing:
+            self._closing.discard(viewer)
+            if not program:
+                chosen = self._what_follows(viewer, chosen)
         screen, elements = api._only(self._runtime, chosen)
         image, _ = downscale(screen.capture().image, _PICTURE)
         self._pictures[viewer] = image.size
@@ -259,6 +271,34 @@ class Outside:
             "height": image.height,
             "png_base64": png_base64(image),
         }
+
+    def _what_follows(self, viewer: str, chosen: ChosenWindow) -> ChosenWindow:
+        """Wait for the next window or picture after one that closed: a file dialog, a preview.
+
+        Looked at once, it would still show what was there before.
+        """
+        from ydev_pilot import api
+        from ydev_pilot.agent.result import CommandFailed
+        from ydev_pilot.perception.change import difference, wait_until_still
+
+        def screen_of(one: ChosenWindow) -> Any:
+            return api._only(self._runtime, one)[0]
+
+        with suppress(CommandFailed):
+            first, end = screen_of(chosen).capture(), time.monotonic() + _NEXT_S
+            while time.monotonic() < end:
+                self._runtime.stop.check()
+                time.sleep(0.05)
+                now = self._window(viewer, looks=True)
+                if now.id != chosen.id:
+                    chosen = now
+                    break
+                if difference(first, screen_of(chosen).capture()):
+                    break
+            wait_until_still(
+                screen_of(chosen).capture, timeout_s=_NEXT_S, check=self._runtime.stop.check
+            )
+        return self._window(viewer, looks=True)
 
     def _open(self, viewer: str, what: str) -> dict[str, Any]:
         from ydev_pilot import api
@@ -340,12 +380,16 @@ class Outside:
 
         def in_place(executor: Executor) -> StepResult:
             executor.expected = expect
+            executor.finder.by_name = True
             # What needs the keyboard or the mouse brings the window to the front by itself.
             if not executor.finder.may_stay_behind(chosen.target()):
                 chosen.bring_forward()
             return work(executor)
 
-        return api._act(in_place, windows=chosen, viewer=viewer)
+        result = api._act(in_place, windows=chosen, viewer=viewer)
+        if result.get("how") == "closed":
+            self._closing.add(viewer)
+        return result
 
     def _click(
         self,
@@ -424,10 +468,47 @@ class Outside:
         from ydev_pilot.agent.commands import Command
 
         command = Command("press", keys=tuple(keys))
+        plain = {key.strip().casefold() for key in keys}
+        enter = bool(_ENTER & plain)
+        # Both names are one key, so the other one is no way around a doubt.
+        same = sorted(plain - _ENTER) + ["enter"] * enter
         return self._act(
-            viewer, lambda executor: executor.run(command), "press", keys,
-            sends=bool(_ENTER & {key.strip().casefold() for key in keys}), expect=expect,
+            viewer, lambda executor: executor.run(command), "press", same,
+            sends=enter and self._file_panel(viewer) is None, expect=expect,
         )  # fmt: skip
+
+    def _file_panel(self, viewer: str) -> Any:
+        """The window for a file that the assistant works in, or None. Enter sends nothing there."""
+        asks, chosen = getattr(self._runtime.windows, "file_panel", None), self._windows.get(viewer)
+        window = chosen.target() if chosen is not None else None
+        return asks(window) if callable(asks) and window is not None else None
+
+    def _choose_file(self, viewer: str, path: str) -> dict[str, Any]:
+        """Choose a file in the window that the program opened for it, then go on behind it."""
+        file = Path(path).expanduser()
+        if not file.is_absolute() or not file.is_file():
+            return _error(
+                "There is no such file, so nothing was done.", "not_found",
+                "Give the whole path of one file, starting with /.",
+            )  # fmt: skip
+        if not callable(getattr(self._runtime.windows, "file_panel", None)):
+            return _error("Only the Mac can do this so far.", "unavailable")
+        end = time.monotonic() + _PANEL_S
+        while True:
+            # A dialog that was not looked at gets no key. This one is known by what it is.
+            chosen = self._window(viewer, looks=True)
+            if self._file_panel(viewer) is not None or time.monotonic() >= end:
+                break
+            self._runtime.stop.check()
+            time.sleep(0.1)
+        behind = self._behind.get(viewer)
+        result = self._act_once(viewer, chosen, lambda one: one.choose_file(str(file)), "")
+        if result["ok"] and behind is not None and behind.target() is not None:
+            # The next step of a list works in the window that asked for the file.
+            self._behind.pop(viewer, None)
+            self._pictures.pop(viewer, None)
+            self._windows[viewer] = behind
+        return result
 
     def _scroll(
         self, viewer: str, direction: str, amount: int = 5, target: str = ""
@@ -485,6 +566,7 @@ class Outside:
         steps: dict[str, Callable[..., dict[str, Any]]] = {
             "open": self._open, "click": self._click, "type_text": self._type,
             "press_keys": self._press, "scroll": self._scroll, "drag": self._drag,
+            "choose_file": self._choose_file,
         }  # fmt: skip
         return steps[name]
 
@@ -542,7 +624,7 @@ def _label(tool: str, arguments: dict[str, Any]) -> str:
     words = {
         "look": "olhar", "open": "abrir", "click": "clicar", "type_text": "escrever",
         "press_keys": "apertar teclas", "scroll": "rolar", "point": "mostrar",
-        "drag": "arrastar",
+        "drag": "arrastar", "choose_file": "escolher um arquivo",
     }  # fmt: skip
     if tool == "do_steps":
         steps = arguments.get("steps")

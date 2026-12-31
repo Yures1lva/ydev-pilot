@@ -1401,6 +1401,19 @@ class Pill(QWidget):
         else:
             self._fold()
 
+    def accompany(self) -> None:
+        """Stay an icon with a caption while another assistant works.
+
+        The open bar would lie on the window it works in. Typing or pointing here keeps it open.
+        """
+        if self._dialog_depth > 0 or (
+            not self._is_collapsed
+            and (self._field.hasFocus() or self._field.text() or self._under_mouse)
+        ):
+            return
+        self._hearing = False
+        self._start_brief()
+
     def _start_brief(self) -> None:
         self._brief = True
         self.reply.quiet = True

@@ -110,7 +110,7 @@ front one. The yes holds for that program until it or Ydev Pilot closes. With `a
 password managers, it holds for one task. After a yes, the provider gets
 your request, pictures of that window alone, its title and the names of its controls. It gets no
 other window, no whole screen and no name of another window, and the task stays in that window. When the task opens another program, Ydev Pilot asks for that one too. With `approve_all` it opens none.
-Menus and dialogs that are windows of their own are not in the picture. Spoken or written answers
+Menus and lists of the same program that lie on the window are in the picture. Dialogs that are windows of their own are not. Spoken or written answers
 get nothing from the screen. Photographing one window alone works only on macOS so far, so tasks
 on other systems stop before anything is sent.
 

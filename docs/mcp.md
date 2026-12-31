@@ -12,10 +12,11 @@ Ydev Pilot runs a local [Model Context Protocol](https://modelcontextprotocol.io
 
 - Each assistant is let in once with a card, until Ydev Pilot closes.
 - It sees one window at a time, after a card for each program. It never gets the whole screen, the microphone or the values of fields.
-- Its tools are `status`, `look`, `open`, `click`, `type_text`, `press_keys`, `scroll`, `drag`, `point` and `do_steps`, which does up to 40 steps in one call. Claude or ChatGPT decides: these tools use no model of Ydev Pilot. Risky actions still ask.
+- Its tools are `status`, `look`, `open`, `click`, `type_text`, `press_keys`, `scroll`, `drag`, `point`, `choose_file` and `do_steps`, which does up to 40 steps in one call. Claude or ChatGPT decides: these tools use no model of Ydev Pilot. Risky actions still ask.
 - Only one request runs at a time. It never interrupts yours, and yours ends it.
 - When a step fails, `cause` and `state` say what was in the way and what was left behind. `expect` names the person or group a message is for. See [working in one window](window-control.md).
 - `status` tells in `waiting_for` whether Ydev Pilot waits for a card, for Resume, for the mouse to rest or for a permission of macOS. When it is empty and a call still hangs, the question comes from Claude or ChatGPT itself. Ydev Pilot cannot see that one.
+- While they work, the bar stays an icon with a caption, so that it does not lie on the window. It opens for a click, and for whoever types or points there.
 - The names on the cards come from the program that connects, so they tell who says it is asking, not a proof.
 
 The rest of this page is about `ydev-pilot mcp`, which works without an open Ydev Pilot.

@@ -21,7 +21,7 @@ from urllib.parse import quote_plus, urlsplit
 from PIL import Image
 
 from ydev_pilot import diagnostics, ledger
-from ydev_pilot.a11y.types import ElementSource
+from ydev_pilot.a11y.types import Element, ElementSource
 from ydev_pilot.actions.apps import open_target
 from ydev_pilot.agent.cache import RadixCache
 from ydev_pilot.agent.commands import Command
@@ -132,6 +132,8 @@ _FIELD = "the text field for {}"
 _PASSIVE = {"point", "wait"}
 #: Actions that often close the window they act in: OK, Import, Escape.
 _MAY_CLOSE = {"click", "press_keys", "drag", "drag_between"}
+#: How long the window for a file may take for each of its steps.
+_PANEL_S = 4.0
 #: Shortcuts that work without a window.
 _GLOBAL_KEYS = {"win", "cmd", "alt", "mod", "print_screen"}
 _YES_NO = {
@@ -332,6 +334,85 @@ class Executor:
         arguments = {"target": None, "x": x, "y": y, "button": button, "double": double}
         return self._reported("click", arguments, click)
 
+    def choose_file(self, path: str) -> StepResult:
+        """Choose a file in the window that asks for one, and close that window with Open."""
+        name = path.rsplit("/", 1)[-1]
+
+        def choose() -> StepResult:
+            scene = self._look()
+            source = getattr(self.windows, "source", self.windows)
+            asks = getattr(source, "file_panel", None)
+            panel = asks(scene.window) if callable(asks) and scene.window is not None else None
+            if panel is None:
+                raise CommandFailed(
+                    "No window asks for a file, so I did not choose one.",
+                    "not_found",
+                    "The program has to ask for the file first.",
+                    "Click the button that attaches or opens a file, then choose it.",
+                )
+            self._permit("type", scene, f"Choose the file {name}", text=path)
+            if self.policy.dry_run:
+                return StepResult(True, f"Would choose {name}.", how="keyboard")
+            self.clear_ring()
+            self._go_to(panel, path, scene)
+            if not self._soon(panel.ready):
+                raise _unproven(
+                    f"I went to {name}, but the window does not offer to open it.",
+                    "The program may not take this kind of file.",
+                    "Look at the window. Choose another file, or press Escape to close it.",
+                )
+            panel.confirm()
+            if not self._soon(lambda: not panel.shown()):
+                raise _unproven(f"I pressed Open for {name}, but the window is still there.")
+            return StepResult(True, f"Chose the file {name}.", changed=True, how="closed")
+
+        return self._reported("choose_file", {"file": name}, choose)
+
+    def _go_to(self, panel: Any, path: str, scene: Scene) -> None:
+        """Write the whole path into the field that the window has for it.
+
+        Typed into the window itself, the first letters are lost while that field opens. And the
+        shortcut counts each time: pressed with the field open, it opens it once more afterwards.
+        """
+
+        def writes() -> None:
+            if panel.path() is None:
+                raise CommandFailed(
+                    "The field for the path lost the keyboard, so I stopped.",
+                    "needs_user",
+                    "Another window or field took it.",
+                    "Look at the window, then try again.",
+                    FOCUS,
+                )
+
+        if not panel.path_box():
+            self.touched = True
+            with self._keys_for(scene.window):
+                self.hands.press_keys(["cmd", "shift", "g"])
+        if not self._soon(lambda: panel.path() is not None):
+            raise _unproven("The window for the file did not open its field for a path.")
+        self.touched = self._acted = True
+        panel.clear_path()
+        guarding = getattr(self.hands, "guarding", None)
+        with guarding(writes) if callable(guarding) else nullcontext():
+            writes()
+            self.hands.type_text(path)
+            if not self._soon(lambda: panel.path() == path):
+                raise _unproven("The path did not arrive whole, so I did not go there.")
+            self.hands.press_keys(["enter"])
+        if not self._soon(lambda: not panel.path_box()):
+            raise _unproven("The window for the file did not go to that path.")
+
+    def _soon(self, there: Callable[[], bool]) -> bool:
+        """Whether this becomes true within a few seconds."""
+        end = time.monotonic() + _PANEL_S
+        while not there():
+            self._unless_stopped()
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
+
     def drag_between(self, start: tuple[int, int], end: tuple[int, int]) -> StepResult:
         """Drag between two desktop points after checking the front window and visible effect."""
 
@@ -466,8 +547,9 @@ class Executor:
         if not isinstance(exc, WindowGone) or not self._acted or action not in _MAY_CLOSE:
             return None
         return StepResult(
-            True, "Done, and the window closed. Look at the program again.", changed=True
-        )
+            True, "Done, and the window closed. Look at the program again.", changed=True,
+            how="closed",
+        )  # fmt: skip
 
     def report(self, status: str, *, error: str = "", **details: Any) -> None:
         """Tell everybody who listens what happens, and keep it in the action log."""
@@ -898,7 +980,7 @@ class Executor:
         """Refuse when the name that the caller expects is not at the place of the action.
 
         A list of conversations names everybody, so only what stands in the column of the text
-        field counts, or the title of the window.
+        field counts, or the title of the window, or a single name in the row of Send.
         """
         wanted = normal(self.expected)
         if not wanted:
@@ -911,7 +993,10 @@ class Executor:
             box = element.box
             if element.role in ENTRIES or not element.visible:
                 continue
-            if column is None or box[0] < column[0] + column[2] and column[0] < box[0] + box[2]:
+            here = column is None or (
+                box[0] < column[0] + column[2] and column[0] < box[0] + box[2]
+            )
+            if here or self._beside_send(element, scene):
                 names.append(element.name)
         if not any(f" {wanted} " in f" {normal(name)} " for name in names):
             raise CommandFailed(
@@ -921,6 +1006,28 @@ class Executor:
                 "Look at the window and open the right one first.",
                 RECIPIENT,
             )
+
+    @staticmethod
+    def _beside_send(element: Element, scene: Scene) -> bool:
+        """Whether this stands alone in the row of Send, as the recipient below a preview does.
+
+        An entry at the end of a list can stand in that row too. It has others like it above.
+        """
+        left, top, width, height = element.box
+
+        def in_row(other: Element) -> bool:
+            return other.box[1] < top + height and top < other.box[1] + other.box[3]
+
+        return any(
+            one.role == "button" and one.visible and in_row(one)
+            and press_risk(one.name, one.role) == SENDS
+            for one in scene.elements
+        ) and not any(
+            other is not element and not in_row(other)
+            and other.role == element.role
+            and abs(other.box[0] - left) <= 4 and abs(other.box[2] - width) <= 4
+            for other in scene.elements
+        )  # fmt: skip
 
     def _keep_draft(self, scene: Scene, spot: Spot | None) -> None:
         """Never send what the person began to write together with the new text."""
@@ -1606,7 +1713,9 @@ class Executor:
         where = (spot.name if spot else "") or title(scene.window)
         text = command.text
         self._keep_draft(scene, spot)
-        self._permit("type", scene, f"Type {self._said(text)} into {where}", spot, text=text)
+        # In a messenger a new line is typed with Shift, so it sends nothing.
+        soft = text if not self.policy.enter_sends(scene.window) else " ".join(text.splitlines())
+        self._permit("type", scene, f"Type {self._said(text)} into {where}", spot, text=soft)
         self._written = _Written(text, scene.window, spot)
         turbo = (
             self._turbo_a11y()
@@ -1722,7 +1831,15 @@ class Executor:
             nonlocal begun
             with self._keys_for(scene.window):
                 begun = True
-                self.hands.type_text(text)
+                if not self.policy.enter_sends(scene.window):
+                    self.hands.type_text(text)
+                    return
+                # Enter would send the first line, and the rest as another message.
+                for number, line in enumerate(re.split(r"\r\n|\r|\n", text)):
+                    if number:
+                        self.hands.press_keys(["shift", "enter"])
+                    if line:
+                        self.hands.type_text(line)
 
         try:
             return self._effect(scene, write)

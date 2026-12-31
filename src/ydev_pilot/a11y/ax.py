@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections import deque
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -19,6 +20,7 @@ from ydev_pilot.a11y.base import (
 from ydev_pilot.a11y.types import Element, Snapshot
 from ydev_pilot.perception.windows import Window, WindowSource, make_windows
 
+_FILE_PANELS = {"open-panel", "save-panel"}
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _SELECTED_ROLES = {"tab", "listitem", "treeitem"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
@@ -239,10 +241,12 @@ class AxSource:
         area: tuple[int, int, int, int],
     ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [(window, area)]
+        stack = deque([(window, area)])
+        # The rows of files come before the buttons, and alone they use up the budget.
+        across = self._attribute(window, "AXIdentifier") in _FILE_PANELS
         partial = False
         while stack:
-            node, area = stack.pop()
+            node, area = stack.popleft() if across else stack.pop()
             if not budget.visit():
                 break
             try:
@@ -253,10 +257,8 @@ class AxSource:
             inside = clip(box, area) if box is not None else area
             children = self._attribute(node, "AXChildren") or []
             child_areas = self._child_areas(children, inside)
-            stack.extend(
-                (child, child_area)
-                for child, child_area in reversed(list(zip(children, child_areas, strict=True)))
-            )
+            below = list(zip(children, child_areas, strict=True))
+            stack.extend(below if across else reversed(below))
             try:
                 element = self._element(node, len(elements), box, area)
             except Exception:

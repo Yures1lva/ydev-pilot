@@ -16,6 +16,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `ydev-pilot diagnostics` shows how the steps of Claude and ChatGPT ended and what stopped them. It keeps no texts, titles or names, for a week, on this computer.
 - The bar tells the program and the step while a list of steps runs, and comes back where you left it, for each screen.
 - A small, blurred miniature shows where Ydev Pilot works in a window that another one covers. `miniature = false` turns it off.
+- `choose_file` lets Claude and ChatGPT choose a file in the window of macOS that a program opened for it, also as a step of `do_steps`.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 
 ### Changed
@@ -26,6 +27,11 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
 - A click by `x` and `y` waits for a covered place like a click by name, also when the bar of Ydev Pilot lies there. On macOS a see-through layer of another program no longer counts as a cover, and `ydev-pilot diagnostics` names the program that did.
 - Moving the mouse no longer interrupts a look.
+- The bar stays an icon with a caption while Claude or ChatGPT work, and no longer opens over the window at each step.
+- A new line in a text no longer sends the first line in a messenger. It is typed with Shift+Enter.
+- A click by name from Claude or ChatGPT no longer lands on a control with a similar name when the named one is gone.
+- `expect` finds the recipient beside the Send button of a file preview. `enter` and `return` count as the same key when a step is in doubt.
+- `look` shows menus of the program that lie on the window, waits for what follows a window that closed, and names the buttons of a file dialog before its rows.
 - Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
 
 ## [0.3.0] - 2026-12-26

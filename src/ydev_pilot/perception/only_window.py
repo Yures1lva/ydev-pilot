@@ -29,7 +29,7 @@ _DOT = 8
 
 
 def photograph(window: Window) -> Shot:
-    """A picture of this window alone. No part of another window can be in it."""
+    """A picture of this window alone. No part of another program can be in it."""
     if sys.platform != "darwin":
         raise CommandFailed(
             "Only the Mac can photograph one window alone so far, so nothing was sent.",
@@ -76,11 +76,13 @@ class ChosenWindow(ScopedWindows):
     def __init__(self, source: WindowSource, window: Window) -> None:
         super().__init__(source, window.app or window.title or "the window")
         self.id = window.id
+        self._pid = window.pid
 
     def choose(self, window: Window) -> None:
         """Go on in another window that the person allowed."""
         self.app = window.app or window.title or "the window"
         self.id = window.id
+        self._pid = window.pid
 
     def matches(self, window: Window) -> bool:
         return window.id == self.id and not window.own
@@ -100,6 +102,31 @@ class ChosenWindow(ScopedWindows):
     def bring_forward(self) -> Window:
         self.chosen()
         return super().bring_forward()
+
+    def popovers(self) -> list[Window]:
+        """Menus and lists of the same program on top of the window, the one in front last.
+
+        They belong to what the person allowed, and without them the picture shows an old state.
+        """
+        asks = getattr(self.source, "is_popover", None)
+        if not callable(asks):
+            return []
+        above: list[Window] = []
+        for one in self.source.windows():
+            if self.matches(one):
+                left, top, width, height = one.box
+                return [
+                    other
+                    for other in reversed(above)
+                    if other.box[0] < left + width
+                    and left < other.box[0] + other.box[2]
+                    and other.box[1] < top + height
+                    and top < other.box[1] + other.box[3]
+                    and asks(other)
+                ]
+            if not one.own and one.pid > 0 and one.pid == self._pid:
+                above.append(one)
+        return []
 
     def _gone(self) -> CommandFailed:
         return WindowGone(
@@ -127,13 +154,27 @@ class WindowScreen:
         # A window that is fading away is still listed, but has no picture any more.
         for _ in range(_FADES):
             try:
-                return self._take(self._windows.chosen())
+                window = self._windows.chosen()
+                return self._with_popovers(self._take(window), window)
             except WindowGone:
                 raise
             except CommandFailed as error:
                 failed = error
                 time.sleep(0.05)
         raise failed
+
+    def _with_popovers(self, shot: Shot, window: Window) -> Shot:
+        for one in self._windows.popovers():
+            try:
+                picture = self._take(one).image
+            except CommandFailed:
+                continue  # It is fading away.
+            place = (
+                round((one.box[0] - window.box[0]) * shot.scale),
+                round((one.box[1] - window.box[1]) * shot.scale),
+            )
+            shot.image.paste(picture, place)
+        return shot
 
     def capture_at(self, place: tuple[int, int]) -> Shot:
         return self.capture()

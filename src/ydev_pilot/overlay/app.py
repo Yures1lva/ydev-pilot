@@ -1065,6 +1065,8 @@ class OverlayApp(QObject):
             self._wake()
             self.pill.set_transcript(str(data.get("text", "")), final=False)
         elif event_type in {"transcript.final", "input_text"}:
+            if data.get("quiet"):
+                self.pill.accompany()
             self._wake()
             self.pill.set_transcript(str(data.get("text", "")), final=True)
         elif event_type == "response.created":

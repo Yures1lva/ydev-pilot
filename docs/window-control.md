@@ -35,6 +35,26 @@ After `partial` or `uncertain` the same step is refused until `look` was called.
 
 `do_steps` ends at the first step that fails and tells `done` and `failed_step`. Continue there instead of sending the whole list again.
 
+## Messages and files
+
+- A new line in `type_text` is typed with Shift+Enter in a messenger or a mail program, where Enter would send the first line. Only `enter` or a Send button sends.
+- `expect` looks for the name above or below the text field, in the title, and in the row of the Send button when it stands there alone. That is where WhatsApp shows the recipient below the preview of a file. An entry of the conversation list does not count.
+- A control is only clicked when its name fits. When the named one is gone, the step ends with `not_found` and the names that are there.
+- `choose_file` takes the whole path of one file. It waits up to 5 seconds for the window of macOS that asks for a file, goes to the path there, checks that it arrived whole and presses Open. It sends nothing. Mac only.
+- After a menu or a dialog closed, `look` waits up to 1.5 seconds for what follows, such as a file dialog or a preview.
+
+One list that attaches a file, with the names that WhatsApp uses in Portuguese:
+
+```json
+[
+  {"do": "click", "target": "Compartilhar mídia", "expect": "Ana"},
+  {"do": "click", "target": "Arquivo"},
+  {"do": "choose_file", "path": "/Users/ana/Documents/plano.pdf"},
+  {"do": "type_text", "target": "Campo da legenda", "text": "O plano", "expect": "Ana"},
+  {"do": "click", "target": "Enviar", "expect": "Ana"}
+]
+```
+
 ## What each action needs
 
 Tested means: with a drawn desktop in `tests/`, not with the real program. Nothing in this table was measured with the real VS Code or WhatsApp yet.

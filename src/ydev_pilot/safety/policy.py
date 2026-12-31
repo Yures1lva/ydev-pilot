@@ -394,6 +394,10 @@ class SafetyPolicy:
             reason,
         )
 
+    def enter_sends(self, window: Window | None) -> bool:
+        """Whether Enter sends what is written in this window, so that a new line needs Shift."""
+        return _in(_MESSENGERS, window)
+
     def _press(
         self,
         name: str,

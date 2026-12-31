@@ -107,6 +107,62 @@ def test_notices_replace_the_bar_message_and_leave_text_input_usable(qapp, backd
         app.close()
 
 
+def _steps_of_another_assistant(session, number: int) -> None:
+    session.emit("input_text", text=f"Claude: click {number}", quiet=True)
+    session.emit("session.state", acting=True)
+    session.emit("response.created", response_id=f"other-{number}", route="act")
+    session.emit("progress", step=1, total=2, program="WhatsApp")
+    session.emit(
+        "computer.commands",
+        response_id=f"other-{number}",
+        commands=[{"id": f"other-c{number}", "kind": "click", "label": "Send"}],
+    )
+    session.emit("response.done", response_id=f"other-{number}", status="completed")
+    session.emit("session.state", acting=False)
+
+
+def test_the_bar_stays_an_icon_while_another_assistant_works(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    pill = app.pill
+    try:
+        app.show_bar()
+        pill._field.clearFocus()
+        opened = []
+        real = pill._morph
+        pill._morph = lambda opening: (opened.append(opening), real(opening))
+        for number in range(3):
+            _steps_of_another_assistant(session, number)
+            wait_for(
+                lambda number=number: f"other-c{number}" in pill.reply.action_chips,
+                pump,
+                "the step did not arrive",
+            )
+            assert pill.is_collapsed and pill.is_brief
+        assert True not in opened, "it never opened, not even for a moment"
+        # What the person asks for opens it as before, once the caption has gone.
+        pill._end_brief()
+        session.emit("input_text", text="Open the editor")
+        wait_for(lambda: not pill.is_collapsed, pump, "the bar did not open for the person")
+    finally:
+        app.close()
+
+
+def test_who_types_in_the_bar_keeps_it_open(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    pill = app.pill
+    try:
+        app.show_bar()
+        pill._field.setText("half a thought")
+        pill._field.clearFocus()
+        _steps_of_another_assistant(session, 1)
+        wait_for(
+            lambda: "other-c1" in pill.reply.action_chips, pump, "the step did not arrive"
+        )
+        assert not pill.is_collapsed and pill._field.text() == "half a thought"
+    finally:
+        app.close()
+
+
 def test_a_notice_preserves_the_running_reply_and_action_chips(qapp, backdrop, pump) -> None:
     app, session = make_app(backdrop)
     try:
