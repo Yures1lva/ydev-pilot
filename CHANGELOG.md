@@ -36,6 +36,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The first click, key or text on macOS after a request in the bar goes to the program and no longer gets lost. The bar was still active, so the click only woke the program, and that passed for the effect of the click.
 - A request typed in plain words ends when its last step was checked. Until now the model could scroll up and down after a finished text and report a failure.
 - The language model gets the names of the fields and buttons above and below the visible part. Until now it took a page that was scrolled down for an empty one.
+- The language model says that a named button is missing and is told not to click another one, nor to press Enter unasked.
 - A tab of Safari is chosen by its name. Until now it counted as greyed out.
 - A control that is described by its place, such as "the button at the end of the page", is looked for among what lies below the visible part, and the model gets those names.
 - The end of a task no longer shows the same sentence twice.
