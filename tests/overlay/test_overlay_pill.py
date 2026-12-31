@@ -56,7 +56,7 @@ def test_bar_has_the_duplex_controls_and_accessible_names(pill: Pill) -> None:
     assert not pill._stop.icon().isNull()
     assert pill._field.placeholderText() == "Type a request"
     assert pill.bar_radius == 28
-    assert pill._voice.size() == pill._close.size()
+    assert pill._voice.size() == pill._settings.size()
     opened: list[bool] = []
     pill.settings_requested.connect(lambda: opened.append(True))
     pill._settings.click()
@@ -301,7 +301,8 @@ def test_compact_width_keeps_every_control_inside_the_bar(pill: Pill) -> None:
     pill.place(FakeScreen(390, 844))
     QTest.qWait(20)
 
-    assert pill._close.geometry().right() <= pill.width()
+    assert pill._settings.geometry().right() <= pill.width()
+    assert pill._bar.rect().contains(pill._dots.geometry())
     assert pill._field.width() >= 72
     assert not pill._status_label.isVisible()
 
@@ -484,7 +485,7 @@ def test_mic_chip_keeps_its_whole_label_and_the_bar_lays_out(qapp, locale: str, 
     assert widget._status_label.isVisible() == (width >= 620)
     assert widget._field.width() >= 72
     assert widget._transcript.width() >= widget._transcript.minimumWidth()
-    assert widget._close.geometry().right() <= widget.width()
+    assert widget._settings.geometry().right() <= widget.width()
 
     widget.set_transcript(
         "open the calculator and work out seventeen times twenty three", final=True
@@ -509,7 +510,7 @@ def test_arabic_mirrors_the_bar_reply_header_and_confirm_prompt(qapp) -> None:
     QTest.qWait(20)
 
     assert widget.layoutDirection() is Qt.LayoutDirection.RightToLeft
-    assert widget._mic.geometry().center().x() > widget._close.geometry().center().x()
+    assert widget._dots.geometry().center().x() > widget._mic.geometry().center().x()
     assert widget._dot.geometry().center().x() > widget._status_label.geometry().center().x()
     assert widget.reply._title.geometry().center().x() > widget.reply._route.geometry().center().x()
     chip = widget.reply.action_chips["c1"]
@@ -534,7 +535,8 @@ def test_arabic_mirrors_the_bar_reply_header_and_confirm_prompt(qapp) -> None:
         widget._transcript,
         widget._field,
         widget._voice,
-        widget._close,
+        widget._settings,
+        widget._dots,
     ):
         assert widget._bar.rect().contains(control.geometry())
 
@@ -621,7 +623,8 @@ def test_longest_locale_keeps_every_visible_control_and_label_in_bounds(qapp) ->
         widget._transcript,
         widget._field,
         widget._voice,
-        widget._close,
+        widget._settings,
+        widget._dots,
     ):
         assert control.isVisible()
         assert widget._bar.rect().contains(control.geometry())

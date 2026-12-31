@@ -54,6 +54,7 @@ from ydev_pilot.interfaces import Bar
 from ydev_pilot.overlay import icons, morph, strings, theme, timeline
 from ydev_pilot.overlay.carry import LAND_MS, Carried, Speed, side
 from ydev_pilot.overlay.confirm import InlineConfirm
+from ydev_pilot.overlay.dots import WindowDots
 from ydev_pilot.overlay.face import Face, StatusFace
 from ydev_pilot.overlay.hands import Hands, gesture_for
 from ydev_pilot.overlay.theme import Palette, Status, font, rgba
@@ -1249,26 +1250,17 @@ class Pill(QWidget):
         self._settings.setIcon(icons.icon("settings", self._p.text))
         self._settings.clicked.connect(self.settings_requested)
 
-        self._minimize = QToolButton(self._bar)
-        self._minimize.setObjectName("iconButton")
-        self._minimize.setFixedSize(36, 36)
-        self._minimize.setIconSize(QSize(20, 20))
-        self._minimize.setIcon(icons.icon("fold", self._p.text))
+        self._dots = WindowDots(self._p, self._bar)
+        self._minimize = self._dots.minimize_dot
         self._minimize.clicked.connect(self.minimize)
-
-        self._close = QToolButton(self._bar)
-        self._close.setObjectName("iconButton")
-        self._close.setFixedSize(36, 36)
+        self._close = self._dots.close_dot
         self._close.setAccessibleName(strings.text(self._locale, "close_ydev_pilot"))
         self._close.setToolTip(strings.text(self._locale, "close"))
         self._close.clicked.connect(self.close_requested)
-        self._close.setIconSize(QSize(20, 20))
-        self._close.setIcon(icons.icon("close", self._p.text))
         self._voice.setIconSize(QSize(20, 20))
         self._update_voice_icon()
 
         bar_layout = QHBoxLayout(self._bar)
-        bar_layout.setContentsMargins(22, 16, 22, 14)
         bar_layout.setSpacing(4)
         bar_layout.addWidget(self._mic)
         bar_layout.addWidget(self._dot)
@@ -1280,9 +1272,9 @@ class Pill(QWidget):
         bar_layout.addWidget(self._stop)
         bar_layout.addWidget(self._timeline)
         bar_layout.addWidget(self._settings)
-        bar_layout.addWidget(self._minimize)
-        bar_layout.addWidget(self._close)
         self._bar_layout = bar_layout
+        self._dots_on_right: bool | None = None
+        self._place_dots()
 
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
@@ -1290,8 +1282,8 @@ class Pill(QWidget):
         self.setTabOrder(self._pause, self._stop)
         self.setTabOrder(self._stop, self._timeline)
         self.setTabOrder(self._timeline, self._settings)
-        self.setTabOrder(self._settings, self._minimize)
-        self.setTabOrder(self._minimize, self._close)
+        self.setTabOrder(self._settings, self._close)
+        self.setTabOrder(self._close, self._minimize)
 
     def set_session_state(
         self,
@@ -1337,6 +1329,7 @@ class Pill(QWidget):
         self._status_label.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
         self._transcript.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
         self._field.setAlignment(start)
+        self._place_dots()
         self._mic.set_label(strings.text(self._locale, "mic"))
         # The transcript elides, so it is the control that gives up width for a longer label.
         longer = self._mic.width() - self._mic.width_for(strings.mic_label(strings.DEFAULT_LOCALE))
@@ -1736,6 +1729,7 @@ class Pill(QWidget):
         left = min(max(round(x - width / 2), room.left()), room.right() + 1 - width)
         icon = round(x - ORB_SIZE / 2) - left
         self._orb_x = min(max(icon, -ORB_OVER), width - ORB_SIZE + ORB_OVER)
+        self._place_dots()
         self._put(room, left, min(max(round(y - high / 2), 0), room.height() - high), width)
 
     def _room(self, point: QPoint) -> QRect:
@@ -2108,6 +2102,8 @@ class Pill(QWidget):
             if not self._room(self.geometry().center()).contains(self.geometry()):
                 self._settle()
             self._is_collapsed = False
+            self._place_dots()
+            self._dots.wait()
             self._morph(True)
             if self._takeover_active:
                 self.takeover_pill.raise_()
@@ -2157,6 +2153,20 @@ class Pill(QWidget):
         self._bar.setGraphicsEffect(None)
         if not open_:
             self._to_side()
+
+    def _place_dots(self) -> None:
+        """Put the red and the yellow dot at the end of the bar where the icon was clicked."""
+        from_right = self.layoutDirection() is Qt.LayoutDirection.RightToLeft
+        icon = self._orb_x
+        right = from_right if icon is None else icon + ORB_SIZE / 2 > self.width() / 2
+        first = right == from_right
+        layout = self._bar_layout
+        if (layout.indexOf(self._dots) == 0) != first or right != self._dots_on_right:
+            self._dots_on_right = right
+            layout.removeWidget(self._dots)
+            layout.insertWidget(0 if first else layout.count(), self._dots)
+            layout.setContentsMargins(22 if right else 15, 16, 15 if right else 22, 14)
+            layout.activate()
 
     def _face_ends(self) -> tuple[QPointF, float, QPointF, float]:
         """The face in the icon and in the bar: middle and radius, as the bar sees them."""

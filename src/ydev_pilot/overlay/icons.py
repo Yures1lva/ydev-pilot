@@ -61,10 +61,6 @@ def _settings(path: QPainterPath) -> None:
         _lines(path, (knob + 2.6, y), (20.2, y))
 
 
-def _fold(path: QPainterPath) -> None:
-    _lines(path, (6.0, 9.3), (12.0, 15.3), (18.0, 9.3))
-
-
 def _close(path: QPainterPath) -> None:
     _lines(path, (6.8, 6.8), (17.2, 17.2))
     _lines(path, (17.2, 6.8), (6.8, 17.2))
@@ -91,7 +87,6 @@ _SHAPES: dict[str, Callable[[QPainterPath], None]] = {
     "speaker_off": _speaker_off,
     "history": _history,
     "settings": _settings,
-    "fold": _fold,
     "close": _close,
     "stop": _stop,
     "pause": _pause,

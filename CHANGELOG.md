@@ -20,6 +20,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A Details button beside the end of a task opens the timeline. It tells what stopped a step, what was left behind and what helps, and how many steps of Claude and ChatGPT worked in the last week.
 - The notices beside the icon, and what the voice says about a task, are in Portuguese when that is the language. Names and typed text stay as they are, and Claude and ChatGPT still get English answers.
 - Hands come out below the floating icon while something is done, and leave afterwards: they type, use the mouse, touch, drag and scroll. In the open bar they take the place of the word for the state.
+- The open bar has a red and a yellow dot, as a window of macOS has, in place of the cross and the arrow. They stand at the end where the icon was clicked, and their signs show while the pointer is on them.
+- The Dock of macOS shows Ydev Pilot with its name and icon, and not Python, when it was started from Applications. A click there opens the bar.
 - A magnet for the floating icon: it always sticks to the left or the right side, and glides there when you drop it or throw it with the mouse. The new tab Icon in the settings, or `magnet = false`, turns it off.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 

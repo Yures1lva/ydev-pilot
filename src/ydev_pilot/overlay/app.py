@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ydev_pilot.hotkeys import DOUBLE_TAP_SECONDS, GlobalHotkeys
 from ydev_pilot.interfaces import Bar, Behind, Point
-from ydev_pilot.overlay import strings, theme
+from ydev_pilot.overlay import dock, strings, theme
 from ydev_pilot.overlay.confirm import ConfirmCard
 from ydev_pilot.overlay.pill import Pill
 from ydev_pilot.overlay.places import Places
@@ -1249,6 +1249,7 @@ def run_up(config: dict[str, Any]) -> int:
     )
     api.attach_overlay(session_overlay)
     overlay.start()
+    _dock_click = dock.on_click(overlay.show_bar)
     outside.let_in(outside.Outside(api._get_runtime(), session))
     quit_requested = threading.Event()
 

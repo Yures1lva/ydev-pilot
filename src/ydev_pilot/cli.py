@@ -220,6 +220,10 @@ def up(
             "listen mode must be always, push_to_talk, or off",
             param_hint="--listen",
         )
+    if sys.platform == "darwin" and not headless:
+        from ydev_pilot.overlay import dock
+
+        dock.move_in()
     from ydev_pilot.events import bus as application_bus
 
     stop_requested = threading.Event()

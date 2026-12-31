@@ -1140,6 +1140,7 @@ def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
             self.locale = "of the bar"
             self.pointer = object()
             self.pill = None
+            self.show_bar = lambda: None
 
         def start(self) -> None:
             pass
@@ -1152,12 +1153,14 @@ def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
     monkeypatch.setattr(overlay_app, "OverlayApp", StubOverlay)
     monkeypatch.setattr(overlay_app, "SessionOverlay", lambda *args, **kwargs: object())
     monkeypatch.setattr(api, "attach_overlay", lambda overlay: None)
+    monkeypatch.setattr(overlay_app.dock, "on_click", lambda show: captured.update(show=show))
 
     assert overlay_app.run_up({"language": "de"}) == 0
     assert captured["locale"] == "de"
     assert session.language == "of the bar"  # both speak the same language
     assert overlay_app.run_up({"language": ""}) == 0
     assert captured["locale"] is None
+    assert callable(captured["show"])
 
 
 def test_takeover_event_shows_localized_pill_and_clears_on_resume_and_completion(
