@@ -763,6 +763,7 @@ class Executor:
             raise failed
         self._waited = True
         self.bus.emit("recovery", cause=COVERED, active=True)
+        self._show_behind(scene, spot)
         try:
             for pause in _UNCOVER_S:
                 self.finder.rest(pause)
@@ -770,7 +771,32 @@ class Executor:
                     raise _LookAgain
         finally:
             self.bus.emit("recovery", cause=COVERED, active=False)
+            self._show_behind(None, spot)
         raise failed
+
+    def _show_behind(self, scene: Scene | None, spot: Spot, *, pressed: bool = False) -> None:
+        """Show a covered control in a small picture of its window. No scene takes that away.
+
+        Only where the picture holds the window alone: any other shows the window on top. It is
+        an extra for the person, so nothing about it can end a step.
+        """
+        show = getattr(self.overlay, "show_behind", None)
+        if show is None or not self._one_window or not getattr(self.overlay, "miniature", False):
+            return
+        with suppress(Exception):
+            if scene is None or scene.window is None:
+                show(None)
+                return
+            from ydev_pilot.interfaces import Behind
+            from ydev_pilot.perception.only_window import blurred
+
+            left, top, width, height = scene.window.box
+            box = spot.box or (*spot.place, 1, 1)
+            shares = (
+                (box[0] - left) / width, (box[1] - top) / height, box[2] / width, box[3] / height
+            )  # fmt: skip
+            image = blurred(scene.shot.image, width, height)
+            show(Behind(image, shares, box, scene.window.app, pressed))
 
     def _press_behind(
         self, scene: Scene, spot: Spot, button: str, double: bool, top: Window
@@ -796,7 +822,14 @@ class Executor:
             or is_system_dialog(self._named(top))
         ):
             return False, None
-        return self._a11y_invoke(scene, spot, covered=True)
+        self._show_behind(scene, spot)
+        after = None
+        try:
+            pressed, after = self._a11y_invoke(scene, spot, covered=True)
+        finally:
+            # Without a seen effect it is not shown as done.
+            self._show_behind(scene if after is not None else None, spot, pressed=True)
+        return pressed, after
 
     def _named(self, window: Window) -> Window:
         """The window with its name, which a chosen window hides from the task."""

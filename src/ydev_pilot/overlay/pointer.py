@@ -29,8 +29,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from ydev_pilot.interfaces import Behind
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.compositor import x11_compositor_running
+from ydev_pilot.overlay.miniature import Miniature
 from ydev_pilot.overlay.theme import (
     GHOST_FADE_MS,
     GHOST_LINGER_MS,
@@ -137,6 +139,9 @@ class PointerLayer(QWidget):
         self._linger.setSingleShot(True)
         self._linger.timeout.connect(self._fade_ghost)
         self._excluded = False
+        self._screen = screen
+        self.miniature = Miniature(self._p, self)
+        self.miniature.dropped.connect(self._hide_when_empty)
         self.visible_before_hide = False
         self._mask_cache: dict[tuple, QRegion] = {}
         self._update_mask()
@@ -192,6 +197,23 @@ class PointerLayer(QWidget):
             self._label = label
         self._update_mask()
         self._appear()
+
+    def show_behind(self, behind: Behind, parts: Sequence[tuple[int, int, int, int]]) -> bool:
+        """Show a covered control in a miniature, away from it, from the bar and from the mouse."""
+        if self._shaped:
+            return False  # Such a window has no place for a picture.
+        free = getattr(self._screen, "availableGeometry", self._screen.geometry)()
+        room = free.translated(-self._screen.geometry().topLeft())
+        avoid = [
+            self.to_local_rect((x, y, x + width, y + height))
+            for x, y, width, height in (behind.box, *parts)
+        ]
+        mouse = self.mapFromGlobal(QCursor.pos())
+        avoid.append(QRect(mouse.x() - 40, mouse.y() - 40, 80, 80))
+        shown = self.miniature.show_behind(behind, room, avoid)
+        if shown:
+            self._appear()
+        return shown
 
     def glide_time(self, x: int, y: int) -> int:
         """How many milliseconds the ghost cursor takes to a point."""
@@ -310,7 +332,8 @@ class PointerLayer(QWidget):
         self._place_arrow()
         self._linger.stop()
         self._update_mask()
-        self.hide()
+        if self.miniature.behind is None:
+            self.hide()
         self.update()
 
     def showEvent(self, event) -> None:  # noqa: N802
@@ -383,6 +406,10 @@ class PointerLayer(QWidget):
         anim.finished.connect(self._ghost_left)
         self._fade = anim
         anim.start()
+
+    def _hide_when_empty(self) -> None:
+        if self._ring is None and self._box is None and self._ghost is None:
+            self.hide()
 
     def _ghost_left(self) -> None:
         self._set_ghost_alpha(0.0)
@@ -871,6 +898,20 @@ class PointerOverlay:
         layer.glide_to(x, y, layer.glide_time(x, y))
         return layer
 
+    def show_behind(
+        self, behind: Behind | None, parts: Sequence[tuple[int, int, int, int]] = ()
+    ) -> None:
+        """Show where a covered window is worked in. None takes the miniature away."""
+        layer = None
+        if behind is not None:
+            x, y, width, height = behind.box
+            layer = self.layer_for(x + width // 2, y + height // 2)
+        for other in self._layers:
+            if other is not layer:
+                other.miniature.drop()
+        if behind is not None and layer is not None:
+            layer.show_behind(behind, parts)
+
     def press(self) -> None:
         for layer in self._layers:
             layer.press()
@@ -888,6 +929,7 @@ class PointerOverlay:
 
     def clear(self) -> None:
         self.hold(False)
+        self.show_behind(None)
         for layer in self._layers:
             layer.clear()
 

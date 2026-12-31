@@ -24,6 +24,8 @@ from ydev_pilot.perception.windows import Window, WindowSource
 
 #: How often a window without a picture is looked at again before that counts.
 _FADES = 10
+#: So much of the window becomes one dot, in points. Normal text is no longer readable then.
+_DOT = 8
 
 
 def photograph(window: Window) -> Shot:
@@ -57,6 +59,15 @@ def photograph(window: Window) -> Shot:
     scale = width / window.box[2]
     origin = (round(window.box[0] * scale), round(window.box[1] * scale))
     return Shot(image, 1, origin, scale, display_scale=max(1.0, scale))
+
+
+def blurred(image: Image.Image, width: int, height: int) -> Image.Image:
+    """The picture with one dot for 8 points of the window. What is gone cannot be brought back.
+
+    Runs on the thread of the agent, so the sharp picture never gets to the overlay.
+    """
+    size = (max(1, round(width / _DOT)), max(1, round(height / _DOT)))
+    return image.convert("RGB").resize(size, Image.Resampling.BOX)
 
 
 class ChosenWindow(ScopedWindows):

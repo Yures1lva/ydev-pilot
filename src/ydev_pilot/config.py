@@ -67,6 +67,8 @@ _DEFAULTS: dict[str, Any] = {
     "task_history": False,
     # Keep for a week how each step of Claude and ChatGPT ended, without texts, titles or names.
     "diagnostics": True,
+    # Show a covered window small and blurred while Ydev Pilot works in it. macOS only.
+    "miniature": True,
     # Empty: the language of the system.
     "language": "",
     # Free text of the user that every plan and answer follows.

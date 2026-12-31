@@ -15,6 +15,7 @@ from test_only_window import start  # noqa: F401
 from ydev_pilot import outside
 from ydev_pilot.actions.input import MissingKey
 from ydev_pilot.agent.result import CommandFailed, cause_of, failure
+from ydev_pilot.interfaces import Behind
 from ydev_pilot.perception.windows import Window, dialog_over
 from ydev_pilot.safety.killswitch import KillSwitch, PausedError, StoppedError
 
@@ -304,6 +305,85 @@ def test_a_handle_never_does_what_a_person_has_to_see(
     cover(running, app=app)
     told = call("click", target=name)
     assert not told["ok"] and pressed == [] and running.desk.input() == [], told
+
+
+class Watcher:
+    """The overlay of the person. It keeps what the miniature was given."""
+
+    miniature = True
+
+    def __init__(self) -> None:
+        self.shown: list[Behind | None] = []
+
+    def show_behind(self, behind: Behind | None) -> None:
+        self.shown.append(behind)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in {"bar", "step_aside", "press"}:
+            raise AttributeError(name)
+        return lambda *_, **__: None
+
+
+def watch(running: Running) -> Watcher:  # noqa: F811
+    running.runtime.overlay = Watcher()
+    return running.runtime.overlay
+
+
+def test_a_miniature_shows_a_covered_button_until_it_is_pressed(
+    running: Running, call: Call, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    with_handles(running, monkeypatch)
+    watcher = watch(running)
+    assert call("click", target="Seven")["ok"] and watcher.shown == [], "nothing covers it"
+
+    cover(running)
+    assert call("click", target="Seven")["ok"]
+    waits, done = watcher.shown
+    assert (waits.pressed, done.pressed) == (False, True)
+    assert done.app == "Calculator" and "Secret" not in repr(done)
+    x, y, width, height = running.desk.pane(1).box
+    left, top, wide, high = done.spot
+    box = (x + left * width, y + top * height, wide * width, high * height)
+    assert box == pytest.approx(done.box)
+    # One dot for 8 points: too few to read normal text.
+    assert done.image.size == (round(width / 8), round(height / 8))
+
+
+def test_a_miniature_goes_away_when_the_wait_ends(running: Running, call: Call) -> None:  # noqa: F811
+    watcher = watch(running)
+    cover(running)
+    assert call("click", target="Seven")["cause"] == "window_covered"
+    assert [one is None for one in watcher.shown] == [False, True]
+    assert not watcher.shown[0].pressed
+
+
+def test_a_press_without_an_effect_is_not_shown_as_done(
+    running: Running, call: Call, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    with_handles(running, monkeypatch)
+    monkeypatch.setattr(running.desk, "invoke", lambda element: True, raising=False)
+    watcher = watch(running)
+    cover(running)
+    assert not call("click", target="Seven")["ok"]
+    assert watcher.shown[-1] is None
+    assert not any(one.pressed for one in watcher.shown if one is not None)
+
+
+def test_a_miniature_can_be_off_and_never_ends_a_step(
+    running: Running, call: Call, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    with_handles(running, monkeypatch)
+    watcher = watch(running)
+    cover(running)
+    watcher.miniature = False
+    assert call("click", target="Seven")["ok"] and watcher.shown == []
+
+    def broken(behind: Behind | None) -> None:
+        raise RuntimeError("no screen")
+
+    watcher.miniature, watcher.show_behind = True, broken
+    assert call("click", target="Seven")["ok"]
+    assert running.desk.pane(1).typed == "77"
 
 
 def test_a_place_under_another_window_is_not_clicked(running: Running, call: Call) -> None:  # noqa: F811

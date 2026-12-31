@@ -133,6 +133,21 @@ class Bar:
     parts: tuple[tuple[int, int, int, int], ...]
 
 
+@dataclass(frozen=True)
+class Behind:
+    """A control in a window that another one covers.
+
+    image is the blurred window, spot the control as shares of it (x, y, width, height), and box
+    the control on the screen in the units of the mouse. pressed: done, and not only waited for.
+    """
+
+    image: Image.Image
+    spot: tuple[float, float, float, float]
+    box: tuple[int, int, int, int]
+    app: str
+    pressed: bool = False
+
+
 class Overlay(Protocol):
     def show_point(self, point: Point, label: str = "") -> None: ...
 

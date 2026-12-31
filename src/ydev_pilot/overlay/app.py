@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from ydev_pilot.hotkeys import DOUBLE_TAP_SECONDS, GlobalHotkeys
-from ydev_pilot.interfaces import Bar, Point
+from ydev_pilot.interfaces import Bar, Behind, Point
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.confirm import ConfirmCard
 from ydev_pilot.overlay.pill import Pill
@@ -332,7 +332,11 @@ class SessionOverlay(QObject):
     """
 
     def __init__(
-        self, pointer: PointerOverlay, parent: QObject, pill: Pill | None = None
+        self,
+        pointer: PointerOverlay,
+        parent: QObject,
+        pill: Pill | None = None,
+        miniature: bool = True,
     ) -> None:
         super().__init__(parent)
         self._pointer = pointer
@@ -346,6 +350,9 @@ class SessionOverlay(QObject):
         # non-Qt worker threads never emit Qt signals or touch QObject internals across
         # threads — avoiding Windows PySide6 access violations and teardown races.
         self._presses: queue.SimpleQueue[None] = queue.SimpleQueue()
+        #: Whether covered windows are shown small, and what is to be shown.
+        self.miniature = miniature
+        self._behind: queue.SimpleQueue[Behind | None] = queue.SimpleQueue()
         self._poll = QTimer(self)
         self._poll.setInterval(GLIDE_POLL_MS)
         self._poll.timeout.connect(self._drain_glides)
@@ -395,6 +402,11 @@ class SessionOverlay(QObject):
         if not self._state.closed:
             self._presses.put(None)
 
+    def show_behind(self, behind: Behind | None) -> None:
+        """Show a covered window small, or take that away. Returns at once."""
+        if not self._state.closed:
+            self._behind.put(behind)
+
     def close(self) -> None:
         """Stop accepting glides and wake any worker waiting on an arrival."""
         self._state.close()
@@ -407,6 +419,7 @@ class SessionOverlay(QObject):
             self._poll.stop()
         self._drain_asides()
         self._drain_presses()
+        self._drain_behind()
         batch: list[tuple[int, int, threading.Event]] = []
         while True:
             try:
@@ -452,6 +465,15 @@ class SessionOverlay(QObject):
                 pressed = True
         if pressed and not self._state.closed:
             self._pointer.press()
+
+    def _drain_behind(self) -> None:
+        news: list[Behind | None] = []
+        with suppress(queue.Empty):
+            while True:
+                news.append(self._behind.get_nowait())
+        if news and not self._state.closed:
+            bar = self._pill.places if self._pill is not None and self._pill.isVisible() else None
+            self._pointer.show_behind(news[-1], bar.parts if bar is not None else ())
 
     def _drain_asides(self) -> None:
         while True:
@@ -1205,7 +1227,12 @@ def run_up(config: dict[str, Any]) -> int:
         save_auto=_save_auto,
         places=Places(),
     )
-    session_overlay = SessionOverlay(overlay.pointer, parent=overlay, pill=overlay.pill)
+    session_overlay = SessionOverlay(
+        overlay.pointer,
+        parent=overlay,
+        pill=overlay.pill,
+        miniature=config.get("miniature") is not False,
+    )
     api.attach_overlay(session_overlay)
     overlay.start()
     outside.let_in(outside.Outside(api._get_runtime(), session))

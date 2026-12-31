@@ -15,6 +15,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The `pixels` adapter for eyes that answer in pixels of the picture.
 - `ydev-pilot diagnostics` shows how the steps of Claude and ChatGPT ended and what stopped them. It keeps no texts, titles or names, for a week, on this computer.
 - The bar tells the program and the step while a list of steps runs, and comes back where you left it, for each screen.
+- A small, blurred miniature shows where Ydev Pilot works in a window that another one covers. `miniature = false` turns it off.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 
 ### Changed

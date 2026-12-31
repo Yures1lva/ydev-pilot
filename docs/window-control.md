@@ -48,6 +48,14 @@ Tested means: with a drawn desktop in `tests/`, not with the real program. Nothi
 | Dialog to choose a file | Yes | Yes | Only that it is found, followed and left |
 | Terminal, command palette | No | Yes | Only that the keys go to the right window |
 
+## The miniature
+
+While Ydev Pilot waits for a covered control, or presses a covered button by its handle, a corner of the screen shows the covered window small, with a ring around the control and the name of the program. A dashed ring means waiting. A full ring with a dot means that the button was pressed and the window changed.
+
+The picture is blurred before it is drawn: about 8 points of the window become one dot, so normal text cannot be read, but very large text may be guessed. It is kept in memory only while it is shown and is not sent anywhere. Clicks go through it, and it stays away from the control, the bar and the mouse. Without a free corner it does not appear.
+
+It shows only for steps that see one window alone, so on macOS for now, and was tried only with a drawn desktop. Set `miniature = false` in the configuration to turn it off, and start Ydev Pilot again.
+
 ## Diagnostics
 
 Ydev Pilot keeps one line for each step of Claude and ChatGPT in `diagnostics.jsonl` in its user data directory, for 7 days and at most about 2,000 steps. A line has the day, the seconds since Ydev Pilot started, its version, the assistant, the tool, the program, a name for the window that means nothing after that run, the way it was done, `cause`, `state`, the program in front before and after, how far the mouse moved, the number of cards and the time it took.
