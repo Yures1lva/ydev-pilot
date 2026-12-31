@@ -43,6 +43,8 @@ INSTRUCTIONS = (
     "once the cause is gone. partial or uncertain: look before anything else, and never send a "
     "message or a file again unless the window shows that it is missing. Before you send something "
     "to somebody, give their name as expect. "
+    "To forward a message, mark one person in the list and click Forward with that name as expect: "
+    "the person at the computer then confirms on a card who is marked. "
     "To attach a file, click the button and the menu entry for it, then use choose_file: it waits "
     "for the window that asks for a file and works in it. All of that fits in one do_steps. A new "
     "line in type_text never sends: use enter for that. "

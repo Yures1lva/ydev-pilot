@@ -39,6 +39,7 @@ After `partial` or `uncertain` the same step is refused until `look` was called.
 
 - A new line in `type_text` is typed with Shift+Enter in a messenger or a mail program, where Enter would send the first line. Only `enter` or a Send button sends.
 - `expect` looks for the name above or below the text field, in the title, and in the row of the Send button when it stands there alone. That is where WhatsApp shows the recipient below the preview of a file. An entry of the conversation list does not count.
+- Forwarding a message always asks on a card, also in the auto mode, because WhatsApp does not tell a program who is marked in its list "Send to". The last Forward button, and Enter in that list, need the name as `expect`. Without it, without a yes, or when the list does tell that somebody else is marked, nothing is sent. The Forward entry of a menu only opens the list and does not ask.
 - A control is only clicked when its name fits. When the named one is gone, the step ends with `not_found` and the names that are there.
 - `choose_file` takes the whole path of one file. It waits up to 5 seconds for the window of macOS that asks for a file, goes to the path there, checks that it arrived whole and presses Open. It sends nothing. Mac only.
 - After a menu or a dialog closed, `look` waits up to 1.5 seconds for what follows, such as a file dialog or a preview.

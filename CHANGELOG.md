@@ -32,6 +32,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A click by name from Claude or ChatGPT no longer lands on a control with a similar name when the named one is gone.
 - `expect` finds the recipient beside the Send button of a file preview. `enter` and `return` count as the same key when a step is in doubt.
 - `look` shows menus of the program that lie on the window, waits for what follows a window that closed, and names the buttons of a file dialog before its rows.
+- Forwarding a message in a messenger asks who is marked, also in the auto mode, and needs the name as `expect`. Until now it counted as a harmless click.
 - A control whose name is only an emoji, such as a reaction in WhatsApp, is found by that name. `expect` with only an emoji is checked and no longer passed over.
 - Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
 

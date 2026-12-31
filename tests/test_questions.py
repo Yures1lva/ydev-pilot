@@ -44,6 +44,11 @@ def test_every_reason_of_the_policy_is_translated() -> None:
             'Click "Send" in Letter? This sends something to other people.',
             'Clicar em "Send" em Letter? Isso envia algo para outras pessoas.',
         ),
+        (
+            'Forward to "Ana" in WhatsApp?',
+            'Encaminhar para "Ana" em WhatsApp?',
+        ),
+        ("Forward to everyone marked in WhatsApp?", "Encaminhar a todos os marcados em WhatsApp?"),
         ("Go back in Safari with Cmd+[?", "Voltar em Safari com Cmd+[?"),
         ("Press Enter in the window?", "Apertar Enter em a janela?"),
         ("Scroll down 5 steps in Notes?", "Rolar para baixo 5 passos em Notes?"),

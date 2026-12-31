@@ -10,6 +10,9 @@ import re
 REASONS_PT = {
     "This can delete something for good.": "Isso pode apagar algo de vez.",
     "This sends something to other people.": "Isso envia algo para outras pessoas.",
+    "This goes to everyone marked, and Ydev Pilot cannot read who. Check the list first.": (
+        "Isso vai para todos os marcados, e o Ydev Pilot não lê quem são. Confira a lista antes."
+    ),
     "This can cost money.": "Isso pode custar dinheiro.",
     "This installs or removes software.": "Isso instala ou remove programas.",
     "This can close programs with unsaved work.": (
@@ -68,6 +71,8 @@ _PATTERNS_PT = [
         (r"Double-click (\".*\") in (.*)", "Clicar duas vezes em {} em {}"),
         (r"Right-click (\".*\") in (.*)", "Clicar com o botão direito em {} em {}"),
         (r"Click (\".*\") in (.*)", "Clicar em {} em {}"),
+        (r"Forward to everyone marked in (.*)", "Encaminhar a todos os marcados em {}"),
+        (r"Forward to (\".*\") in (.*)", "Encaminhar para {} em {}"),
         (r"Drag (.*) to (.*)", "Arrastar {} até {}"),
         (r"Type (\".*\") into (.*)", "Digitar {} em {}"),
         (r"Change (.*) to empty", "Limpar {}"),

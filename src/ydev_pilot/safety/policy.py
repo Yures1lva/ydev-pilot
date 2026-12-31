@@ -18,6 +18,7 @@ Deed = Literal["press", "type", "keys", "open", "close"]
 _DELETE = "This can delete something for good."
 _SEND = "This sends something to other people."
 SENDS = _SEND
+UNREAD = "This goes to everyone marked, and Ydev Pilot cannot read who. Check the list first."
 _PAY = "This can cost money."
 _INSTALL = "This installs or removes software."
 _QUIT = "This can close programs with unsaved work."
@@ -195,6 +196,13 @@ _MESSENGERS = re.compile(
     r"(?<!\w)(?:g?mail|outlook|thunderbird|proton mail|spark|slack|discord|teams|telegram|whatsapp"
     r"|signal|messages|messenger|skype|element|wechat|line|viber|zoom)(?!\w)"
 )
+_MAIL = re.compile(r"(?<!\w)(?:g?mail|outlook|thunderbird|proton mail|spark)(?!\w)")
+# The button below a list of people that sends them a message from another conversation.
+_FORWARD = re.compile(
+    r"(?<![\w'])(?:forward|weiterleiten|reenviar|transferer|inoltra(?:re)?|encaminhar|ilet"
+    r"|sambaza)(?![\w'])"
+    r"|إعادة (?:ال)?توجيه|फ़ॉरवर्ड|फॉरवर्ड|ফরওয়ার্ড|ফরোয়ার্ড|転送|전달|转发|轉發|轉寄"
+)
 # Dialogs of the system that ask for a permission, a password or an installation.
 _SYSTEM_APPS = re.compile(
     r"^(?:usernotificationcenter|securityagent|universalaccessauthwarn|coreservicesuiagent"
@@ -329,6 +337,11 @@ def press_risk(name: str, role: str = "", *, closes_window: bool = False) -> str
     return next((reason for reason, verbs in _RISKS if verbs.search(plain)), "")
 
 
+def forwards(name: str, role: str = "button") -> bool:
+    """Whether this is called Forward and is no entry of a menu, which only opens the list."""
+    return role not in _CHOICES | {"menuitem"} and bool(_FORWARD.search(fold(name)))
+
+
 def is_system_dialog(window: Window | None) -> bool:
     if window is None:
         return False
@@ -397,6 +410,10 @@ class SafetyPolicy:
     def enter_sends(self, window: Window | None) -> bool:
         """Whether Enter sends what is written in this window, so that a new line needs Shift."""
         return _in(_MESSENGERS, window)
+
+    def chats(self, window: Window | None) -> bool:
+        """Whether people talk here. In a mail program Forward only begins a draft."""
+        return _in(_MESSENGERS, window) and not _in(_MAIL, window)
 
     def _press(
         self,

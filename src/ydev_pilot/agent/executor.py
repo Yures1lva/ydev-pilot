@@ -106,7 +106,16 @@ from ydev_pilot.perception.windows import Window, WindowSource, dialog_over
 from ydev_pilot.providers.openai_compat import vision_message
 from ydev_pilot.safety.consent import Consent
 from ydev_pilot.safety.killswitch import KillSwitch, PausedError, StoppedError
-from ydev_pilot.safety.policy import SENDS, Deed, SafetyPolicy, is_system_dialog, press_risk
+from ydev_pilot.safety.policy import (
+    SENDS,
+    UNREAD,
+    Deed,
+    PolicyDecision,
+    SafetyPolicy,
+    forwards,
+    is_system_dialog,
+    press_risk,
+)
 
 _EFFECT_S = 1.5  # how long an action may take to show something
 _TOLD_S = 1.5  # how much longer when the program itself says whether it worked
@@ -632,7 +641,11 @@ class Executor:
         """Ask before something risky. After a yes the command starts again with a new look."""
         if spot is not None and self._clear_the_way(scene, spot):
             raise _LookAgain
-        self._check_expected(scene, spot)
+        forwarding = deed != "type" and self._forwarding(scene, spot, keys)
+        if forwarding:
+            self._check_marked(scene)
+        else:
+            self._check_expected(scene, spot)
         name, role = (spot.name, spot.role) if spot else (name, "")
         closes_window = bool(spot and spot.element and spot.element.closes_window)
         judged = self.policy.judge(
@@ -646,6 +659,12 @@ class Executor:
         )
         if judged.forbidden:
             raise _for_the_user(scene.window, judged.reason)
+        if forwarding:
+            # Also in the auto mode: nothing on the screen tells the program who gets it.
+            judged = PolicyDecision(True, True, UNREAD)
+            to = _quoted(self.expected) if self.expected.strip() else "everyone marked"
+            # The list is a window without a title of its own.
+            what = f"Forward to {to} in {scene.window.app if scene.window else 'the window'}"
         if self.policy.approve_all and spot is not None and self._reopens(spot.place):
             what += " (this opens the menu again first)"
         question = f"{what}? {judged.reason}".strip()
@@ -1007,6 +1026,66 @@ class Executor:
                 "needs_user",
                 "Another conversation or document may be open now.",
                 "Look at the window and open the right one first.",
+                RECIPIENT,
+            )
+
+    def _list_to_forward(self, scene: Scene) -> tuple[Element, Element] | None:
+        """The field and the Forward button of a list of people, which stand above each other.
+
+        A Forward button beside a message has the text field below it, and only opens the list.
+        """
+        if not self.policy.chats(scene.window):
+            return None
+        fields = [e for e in scene.elements if e.role in _FIELDS and e.visible]
+        return next(
+            (
+                (field, button)
+                for button in scene.elements
+                if button.visible and forwards(button.name, button.role)
+                for field in fields
+                if _one_column(field, button) and field.box[1] + field.box[3] <= button.box[1]
+            ),
+            None,
+        )
+
+    def _forwarding(self, scene: Scene, spot: Spot | None, keys: tuple[str, ...]) -> bool:
+        """Whether this sends a message on to the people who are marked in a list."""
+        found = self._list_to_forward(scene)
+        if found is None:
+            return False
+        if self.policy.judge("keys", keys=keys, window=scene.window).reason == SENDS:
+            return True  # Enter
+        return spot is not None and forwards(spot.name, spot.role)
+
+    def _check_marked(self, scene: Scene) -> None:
+        """Refuse to forward without a name, or when somebody else is marked in the list.
+
+        That the name stands in the list says nothing: everybody does.
+        """
+        wanted = normal(self.expected) or self.expected.strip()
+        if not wanted:
+            if not self.finder.by_name:
+                return
+            raise CommandFailed(
+                "Nobody was named for this message, so I did not forward it.",
+                "needs_user",
+                "Forward sends it to everyone who is marked.",
+                "Give the name of the one person or group as expect.",
+                RECIPIENT,
+            )
+        found = self._list_to_forward(scene)
+        if found is not None and any(
+            (one.checked or one.selected)
+            and one.role not in _FIELDS | {"tab"}
+            and _one_column(one, found[0])
+            and f" {wanted} " not in f" {normal(one.name) or one.name.strip()} "
+            for one in scene.elements
+        ):
+            raise CommandFailed(
+                f"Not only {short(self.expected)} is marked, so I did not forward it.",
+                "needs_user",
+                "Forward sends it to everyone who is marked.",
+                "Look at the list and leave only the right one marked.",
                 RECIPIENT,
             )
 
@@ -2317,6 +2396,10 @@ def _landed(text: str, after: Scene) -> bool:
 
 def _one_row(one: Element, other: Element) -> bool:
     return one.box[1] < other.box[1] + other.box[3] and other.box[1] < one.box[1] + one.box[3]
+
+
+def _one_column(one: Element, other: Element) -> bool:
+    return one.box[0] < other.box[0] + other.box[2] and other.box[0] < one.box[0] + one.box[2]
 
 
 def _field(scene: Scene) -> Spot | None:

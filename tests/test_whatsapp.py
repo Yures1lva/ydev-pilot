@@ -89,6 +89,113 @@ def test_a_conversation_called_only_signs_is_checked_too(messenger: Any, name: s
     assert sent == ["Hello"]
 
 
+# Forwarding: the list of people tells no names, so only the person can say who is marked
+
+
+def forward(running: Running, messenger: Any, *more: Control) -> tuple[Any, list[str]]:  # noqa: F811
+    """The list "Send to" as WhatsApp gives it: buttons and fields, and no people."""
+    pane, _, _, call = messenger
+    sent: list[str] = []
+    pane.box, pane.title = (50, 40, 500, 400), "Sem Título"
+    search = Control("textbox", "Pesquisar", (10, 50, 460, 30), value="Ana")
+    pane.controls = [
+        Control("button", "Cancelar", (10, 10, 30, 28)),
+        search,
+        Control("textbox", "", (10, 300, 460, 30), value=""),
+        Control("button", "\u200eEncaminhar", (370, 345, 95, 40), lambda: sent.append("click")),
+        *more,
+    ]
+    pane.focused = search
+    pane.on_key = lambda keys: sent.append("key")
+    # In the auto mode nothing else asks.
+    running.runtime.config["auto"] = True
+    running.asked.clear()
+    return call, sent
+
+
+def test_forwarding_asks_who_is_marked_also_in_the_auto_mode(
+    running: Running, messenger: Any  # noqa: F811
+) -> None:
+    call, sent = forward(running, messenger)
+    running.answer = lambda prompt: False
+    told = call("click", target="Encaminhar", expect="Ana")
+    assert told["code"] == "declined" and sent == [], told
+    assert len(running.asked) == 1
+    assert running.asked[0].startswith('Forward to "Ana" in WhatsApp? This goes to everyone')
+    running.answer = lambda prompt: True
+    call("click", target="Encaminhar", expect="Ana")
+    assert sent == ["click"] and len(running.asked) == 2
+
+
+def test_forwarding_without_a_name_does_nothing(running: Running, messenger: Any) -> None:  # noqa: F811
+    call, sent = forward(running, messenger)
+    assert call("look")["ok"]
+    for tool, step in (
+        ("click", {"target": "Encaminhar"}),
+        ("click", {"x": 417, "y": 365}),
+        ("press_keys", {"keys": ["enter"]}),
+        ("press_keys", {"keys": ["return"]}),
+    ):
+        told = call(tool, **step)
+        assert (told.get("cause"), told.get("state")) == ("target_changed", "not_done"), told
+    assert sent == [] and running.asked == []
+
+
+def test_enter_in_the_list_asks_too(running: Running, messenger: Any) -> None:  # noqa: F811
+    call, sent = forward(running, messenger)
+    running.answer = lambda prompt: False
+    assert call("press_keys", keys=["enter"], expect="Ana")["code"] == "declined"
+    assert sent == [] and running.asked[0].startswith('Forward to "Ana" in ')
+
+
+@pytest.mark.parametrize("role", ["checkbox", "listitem", "switch"])
+def test_somebody_else_who_is_marked_stops_it(running: Running, messenger: Any, role: str) -> None:  # noqa: F811
+    people = [
+        Control(role, name, (10, 100 + 40 * row, 460, 36), checked=True)
+        for row, name in enumerate(("Ana", "Bob"))
+    ]
+    call, sent = forward(running, messenger, *people)
+    told = call("click", target="Encaminhar", expect="Ana")
+    assert told["cause"] == "target_changed" and sent == [] and running.asked == [], told
+    people[1].checked = False
+    call("click", target="Encaminhar", expect="Ana")
+    # A name that can be read is no proof: another one may be scrolled out of sight.
+    assert sent == ["click"] and len(running.asked) == 1
+
+
+@pytest.mark.parametrize("where", ["menu", "message", "selection"])
+def test_what_only_opens_the_list_does_not_ask(
+    running: Running, messenger: Any, where: str  # noqa: F811
+) -> None:
+    pane, _, _, call = messenger
+    running.runtime.config["auto"] = True
+    pressed: list[str] = []
+    if where == "selection":
+        # The search field above the conversations stands in another column.
+        pane.controls[-1] = Control("textbox", "Pesquisar", (10, 5, 80, 24), value="")
+    role, top = {"menu": ("menuitem", 210), "message": ("button", 60)}.get(where, ("button", 200))
+    if where == "menu":
+        # Even below a field an entry of a menu only opens the list.
+        pane.controls[-1].box = (110, 40, 150, 30)
+    pane.controls.append(
+        Control(role, "Encaminhar", (110, top, 90, 24), lambda: pressed.append(where))
+    )
+    running.asked.clear()
+    call("click", target="Encaminhar")
+    assert pressed == [where] and running.asked == []
+
+
+def test_forward_is_known_in_the_languages_of_the_program() -> None:
+    from ydev_pilot.safety.policy import SafetyPolicy, forwards
+
+    for name in ("Forward", "Weiterleiten", "Transférer", "İlet", "Inoltra", "転送", "转发"):
+        assert forwards(name), name
+    assert not forwards("Forward", "menuitem") and not forwards("Forwarded")
+    policy = SafetyPolicy()
+    assert policy.chats(Window(1, "Ana", "WhatsApp"))
+    assert not policy.chats(Window(1, "Inbox", "Mail"))
+
+
 # The preview of a file: its recipient stands beside Send, not above the field
 
 
