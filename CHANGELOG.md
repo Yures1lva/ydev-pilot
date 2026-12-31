@@ -35,6 +35,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The face is a graphite head now, without a ring. The color of its eyes tells the state: blue listens, violet thinks, mint acts, amber asks, red failed, green is done. The program on macOS has the same icon.
 - The first click, key or text on macOS after a request in the bar goes to the program and no longer gets lost. The bar was still active, so the click only woke the program, and that passed for the effect of the click.
 - A request typed in plain words ends when its last step was checked. Until now the model could scroll up and down after a finished text and report a failure.
+- The language model gets the names of the fields and buttons above and below the visible part. Until now it took a page that was scrolled down for an empty one.
+- A tab of Safari is chosen by its name. Until now it counted as greyed out.
 - A control that is described by its place, such as "the button at the end of the page", is looked for among what lies below the visible part, and the model gets those names.
 - The end of a task no longer shows the same sentence twice.
 - A text for a field that already holds one goes to its end, and not to where the click put the caret.

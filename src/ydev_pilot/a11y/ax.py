@@ -385,6 +385,8 @@ class AxSource:
         if self._text and role == "textbox" and self._attribute(node, "AXEnabled") is None:
             # The body of a note does not say whether it is enabled. A locked one is read-only.
             enabled = self._writable(node)
+        if role == "tab" and self._attribute(node, "AXEnabled") is None:
+            enabled = True  # Safari says nothing about its tabs, and every one can be chosen.
         focused = bool(self._attribute(node, "AXFocused"))
         if box is None:
             return None

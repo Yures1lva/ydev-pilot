@@ -976,6 +976,23 @@ def test_after_a_checked_step_the_model_is_told_to_end_when_the_goal_is_met() ->
     assert "call done now" in second and "do not scroll or look around" in second
 
 
+def test_the_model_is_told_what_is_out_of_sight() -> None:
+    class Finder:
+        def out_of_sight(self, window: Any, shot: Any) -> str:
+            return "above: Address"
+
+    brain = FakeBrain(
+        [native("click", {"target": "OK"}), native("done", {"summary": "Clicked OK"})]
+    )
+    brain.vision = False
+    executor = FakeExecutor()
+    executor.finder = Finder()  # type: ignore[attr-defined]
+    loop, _, _ = make_loop(brain, executor=executor)
+
+    assert loop.run("Write the address").ok
+    assert "above: Address" in brain.calls[0][0][-1]["content"]
+
+
 def test_a_failed_executor_call_uses_the_existing_repeat_stop() -> None:
     class Ambiguous(FakeExecutor):
         def click_on(

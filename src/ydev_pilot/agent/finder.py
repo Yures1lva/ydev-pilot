@@ -37,7 +37,7 @@ from ydev_pilot.agent.targets import (
     close,
     exact,
     likeness,
-    names_below,
+    names_beyond,
     nearest_names,
     place_of,
     readings,
@@ -238,6 +238,17 @@ class Finder:
             snapshot = self.elements.snapshot(window=window)
         self._snapshot = (key, snapshot)
         return snapshot
+
+    def out_of_sight(self, window: Window | None, shot: Shot) -> str:
+        """The controls above and below the visible part, for a model that only sees a picture."""
+        if window is None:
+            return ""
+        elements = self.snapshot(window, shot).elements
+        parts = []
+        for where, above in (("above", True), ("below", False)):
+            if names := names_beyond(elements, window.box, 24, above=above):
+                parts.append(f"{where}: {'; '.join(short(name) for name in names)}")
+        return ". ".join(parts)
 
     def invalidate(self) -> None:
         """Forget a snapshot; call before reading the screen after an action."""
@@ -487,7 +498,7 @@ class Finder:
             else "Nothing on the screen looks like it."
         )
         # "The button at the end of the page" is no name, so tell what the end has.
-        below = names_below(scene.elements, scene.window.box) if scene.window else []
+        below = names_beyond(scene.elements, scene.window.box) if scene.window else []
         rest = f"Out of sight further down: {', '.join(below)}." if below else ""
         return CommandFailed(
             error,

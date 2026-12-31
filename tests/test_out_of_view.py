@@ -12,7 +12,7 @@ from ydev_pilot.a11y import ax
 from ydev_pilot.a11y.types import Element
 from ydev_pilot.actions.input import PynputActuator
 from ydev_pilot.agent.executor import _TO_END, _contains
-from ydev_pilot.agent.targets import names_below
+from ydev_pilot.agent.targets import names_beyond
 
 
 def long_page(bench: Any, *, scrolls: bool = True, reveals: bool = False) -> tuple[Any, Pane]:  # noqa: F811
@@ -90,9 +90,29 @@ def test_a_long_page_tells_its_first_and_its_last_names() -> None:
 
     window = (0, 0, 400, 300)
     page = [button(n, n < 3) for n in range(12, 0, -1)]
-    assert names_below(page, window) == ["B3", "B4", "B9", "B10", "B11", "B12"]
-    assert names_below([button(5, True)], window) == []
-    assert names_below(page[:-1][-4:], window) == ["B3", "B4", "B5"]
+    assert names_beyond(page, window) == ["B3", "B4", "B9", "B10", "B11", "B12"]
+    assert names_beyond([button(5, True)], window) == []
+    assert names_beyond(page[:-1][-4:], window) == ["B3", "B4", "B5"]
+
+
+def test_entries_of_a_list_are_not_told() -> None:
+    chat = Element(1, "listitem", "Ana", None, (10, 900, 50, 20), visible=False)
+    assert names_beyond([chat], (0, 0, 400, 300)) == []
+
+
+def test_the_model_gets_what_was_scrolled_away(bench: Any) -> None:  # noqa: F811
+    desk, _ = long_page(bench)
+    finder = desk.executor().finder
+    shot = finder.capture()
+    window = desk.desktop.target()
+    assert finder.out_of_sight(window, shot) == "below: Finish"
+    desk.desktop.scroll("down")
+    desk.desktop.scroll("down")
+    desk.desktop.scroll("down")
+    desk.desktop.scroll("down")
+    finder.invalidate()
+    assert finder.out_of_sight(window, shot) == "above: Top"
+    assert finder.out_of_sight(None, shot) == ""
 
 
 def test_scroll_to_goes_on_until_it_shows(bench: Any) -> None:  # noqa: F811

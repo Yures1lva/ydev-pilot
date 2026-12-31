@@ -382,6 +382,11 @@ class AgentLoop:
                         f"Active window: {active or 'Unavailable'}\n"
                         f"Recent actions:\n{recent}\nGrounder notes:\n{grounding}"
                     )
+                    if beyond := self._out_of_sight(window, shot):
+                        prompt += (
+                            "\nControls of this window that are out of sight now. They can be used "
+                            f"by their names without scrolling. {beyond}"
+                        )
                     if failed_calls:
                         listed = "; ".join(
                             f"{name} {args}" for name, args in sorted(failed_calls)
@@ -604,6 +609,18 @@ class AgentLoop:
 
         summary = f"Reached the {max_steps}-step limit"
         return self._end(AgentResult(False, summary, max_steps, code="limit"))
+
+    def _out_of_sight(self, window: Window | None, shot: Shot) -> str:
+        """Names from the program itself. Without them the model takes a scrolled page for empty."""
+        tell = getattr(getattr(self.executor, "finder", None), "out_of_sight", None)
+        if not callable(tell):
+            return ""
+        try:
+            return str(tell(window, shot))
+        except (StoppedError, PausedError):
+            raise
+        except Exception:
+            return ""  # The picture alone has to do.
 
     def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> ToolCall:
         if call.name not in allowed:

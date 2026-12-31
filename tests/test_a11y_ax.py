@@ -377,3 +377,17 @@ def test_an_open_menu_is_read_before_a_long_page(monkeypatch: pytest.MonkeyPatch
     assert len(lands) == 250 and any(e.role == "link" for e in found)
     # Down to 700 the menu is on the screen, although the window ends at 600.
     assert [e.name for e in lands if e.visible] == [f"Land {number}" for number in range(10)]
+
+
+def test_a_tab_that_does_not_say_whether_it_is_enabled_can_be_chosen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tabs = [
+        FakeElement(AXRole="AXRadioButton", AXSubrole="AXTabButton", AXTitle="One"),
+        FakeElement(AXRole="AXRadioButton", AXSubrole="AXTabButton", AXTitle="Two"),
+    ]
+    tabs[0].attributes["AXEnabled"] = None
+    tabs[1].attributes["AXEnabled"] = False
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=tabs))
+    found = {element.name: element.enabled for element in source.snapshot().elements}
+    assert found == {"One": True, "Two": False}
