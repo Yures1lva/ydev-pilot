@@ -123,6 +123,8 @@ _EFFECT_S = 1.5  # how long an action may take to show something
 _TOLD_S = 1.5  # how much longer when the program itself says whether it worked
 _OPEN_S = 15.0
 _SCROLLS = 12
+#: A page glides to its new place.
+_REVEAL_S = 0.3
 _MENU_GONE_S = 1.0  # how long a menu may take to fade away
 #: Waits for a window that covers a control to go away. After the last one the person has to act.
 _UNCOVER_S = (0.5, 1.0, 2.0, 4.0)
@@ -314,7 +316,7 @@ class Executor:
 
         def click() -> StepResult:
             scene = self._look(to_press=button == "left" and not double)
-            return self._press(*self.finder.find(target, scene), button, double)
+            return self._press(*self._in_view(target, scene), button, double)
 
         self._until = until
         try:
@@ -1387,6 +1389,40 @@ class Executor:
         )
         return updated, (after if updated else None)
 
+    def _in_view(self, target: str, scene: Scene, wording: str = "{}") -> tuple[Scene, Spot]:
+        """Find a control and scroll until it shows.
+
+        A window names controls far below its lower edge. The mouse would miss them there, and
+        could land in another program.
+        """
+        scene, spot = self.finder.find(target, scene, wording)
+        if spot.element is None or spot.element.visible or self.policy.dry_run:
+            return scene, spot
+        if spot.element.ref and self.finder.presses_directly(scene.window):
+            return scene, spot
+        reveal = getattr(self.finder.elements, "reveal", None)
+        self.stop.check()
+        if callable(reveal) and reveal(spot.element):
+            self.finder.invalidate()
+            self.finder.rest(_REVEAL_S)
+            scene, spot = self.finder.find(target, self._look(), wording)
+        for _ in range(_SCROLLS):
+            if not (way := _outside(spot, scene)) or scene.box is None:
+                break
+            moved = self._wheel(scene, way, 5, center(scene.box))
+            if moved is None:
+                break
+            scene, spot = self.finder.find(target, moved, wording)
+        if _outside(spot, scene):
+            raise CommandFailed(
+                f"{spot.name} is outside the visible part of {title(scene.window)}, "
+                "so I did not touch it.",
+                "not_found",
+                "I tried to scroll there, but it did not come into view.",
+                "Scroll to it first, then try again.",
+            )
+        return scene, spot
+
     def _hit_pointer(
         self, scene: Scene, spot: Spot, button: str = "left", double: bool = False
     ) -> Scene | None:
@@ -1580,19 +1616,19 @@ class Executor:
     # The commands
 
     def _do_click(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look(to_press=True))
+        scene, spot = self._in_view(command.target, self._look(to_press=True))
         if command.on and self._state(spot, scene):
             return StepResult(True, f"{spot.name} was already selected.", how=spot.how)
         return self._press(scene, spot)
 
     def _do_double_click(self, command: Command) -> StepResult:
-        return self._press(*self.finder.find(command.target, self._look()), double=True)
+        return self._press(*self._in_view(command.target, self._look()), double=True)
 
     def _do_right_click(self, command: Command) -> StepResult:
-        return self._press(*self.finder.find(command.target, self._look()), button="right")
+        return self._press(*self._in_view(command.target, self._look()), button="right")
 
     def _do_toggle(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look(), _SWITCH)
+        scene, spot = self._in_view(command.target, self._look(), _SWITCH)
         state = self._state(spot, scene)
         if command.on is not None and state is command.on:
             return StepResult(True, f"{spot.name} was already {_on(state)}.", how=spot.how)
@@ -1630,7 +1666,7 @@ class Executor:
         return self._sees(_row(scene, spot), question)
 
     def _do_set(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look(), _VALUE)
+        scene, spot = self._in_view(command.target, self._look(), _VALUE)
         wanted, value = command.text, spot.element.value if spot.element else None
         if value is not None and _shows(value, wanted):
             return StepResult(True, f"{spot.name} was already {wanted or 'empty'}.", how=spot.how)
@@ -1818,7 +1854,7 @@ class Executor:
             self.windows.activate(window)
             scene = self._look()
         elif command.target:
-            scene, spot = self.finder.find(command.target, scene, _FIELD)
+            scene, spot = self._in_view(command.target, scene, _FIELD)
         spot = spot or _field(scene)
         direct = self._takes_text(scene, spot)
         if not direct and scene.window is not None and not scene.window.focused:
@@ -2046,7 +2082,7 @@ class Executor:
         for direction in ("down", "up"):
             for _ in range(_SCROLLS):
                 spot = self.finder.named(target, scene) or self.finder.seen(target, scene)[0]
-                if spot is not None:
+                if spot is not None and not _outside(spot, scene):
                     point = self._show(spot, "Here")
                     found = f"{spot.name} is in view."
                     return StepResult(True, found, changed=steps > 0, how=spot.how, point=point)
@@ -2063,7 +2099,7 @@ class Executor:
         raise self.finder.missing(target, scene)
 
     def _do_drag(self, command: Command) -> StepResult:
-        scene, start = self.finder.find(command.target, self._look())
+        scene, start = self._in_view(command.target, self._look())
         scene, end = self.finder.find(command.to, scene)
         self._clear_the_way(scene, start)
         self._permit("press", scene, f"Drag {start.name} to {end.name}", end)
@@ -2534,6 +2570,30 @@ def _wrote(value: str | None, name: str) -> bool:
     return bool(shown) and normal(value or "") != normal(name)
 
 
+def _outside(spot: Spot, scene: Scene) -> str:
+    """The way to scroll to a control that lies outside its window, "" when it is inside."""
+    element, window = spot.element, scene.window
+    if element is None or element.visible or window is None:
+        return ""
+    (_, top, _, height), y = window.box, spot.place[1]
+    return "up" if y < top else "down" if y >= top + height else ""
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"\W", "", text).casefold()
+
+
 def _contains(value: str, text: str) -> bool:
     """Whether the text arrived. Apps turn quotes around and add capital letters on their own."""
-    return re.sub(r"\W", "", text).casefold() in re.sub(r"\W", "", value).casefold()
+    if _bare(text) not in _bare(value):
+        return False
+    lines, there = ([bare for one in t.splitlines() if (bare := _bare(one))] for t in (text, value))
+    if len(lines) < 2 or len(there) < 2:
+        return True  # Some fields do not say where their lines end.
+    # The letters alone do not show that a line ended at another place than it should.
+    return any(
+        there[at].endswith(lines[0])
+        and there[at + 1 : at + len(lines) - 1] == lines[1:-1]
+        and there[at + len(lines) - 1].startswith(lines[-1])
+        for at in range(len(there) - len(lines) + 1)
+    )

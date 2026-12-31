@@ -77,6 +77,7 @@ class AxSource:
         self._clock = clock or time.monotonic
         self._handles: dict[str, Any] = {}
         self._made = 0
+        self._hidden: dict[str, Any] = {}
         #: Whether the window read last belongs to a program whose buttons need no mouse.
         self.direct = False
         self._text = False
@@ -167,6 +168,21 @@ class AxSource:
         # the screen shows whether it worked.
         return error in {0, _CANNOT_COMPLETE}
 
+    def reveal(self, element: Element, *, timeout_s: float = 1.0) -> bool:
+        """Ask the program to scroll until this control shows. It presses nothing."""
+        node = self._hidden.get(element.hidden_ref)
+        if node is None:
+            return False
+        self._services.AXUIElementSetMessagingTimeout(node, timeout_s)
+        error = self._services.AXUIElementPerformAction(node, "AXScrollToVisible")
+        return error in {0, _CANNOT_COMPLETE}
+
+    def _hide(self, node: Any) -> str:
+        self._made += 1
+        ref = f"ax:{self._made}"
+        self._hidden[ref] = node
+        return ref
+
     def _handle(self, node: Any) -> str:
         self._made += 1
         ref = f"ax:{self._made}"
@@ -186,6 +202,7 @@ class AxSource:
         window = window or self._windows.target()
         if window is None:
             return Snapshot(app="", window="", elements=(), source="ax", note="no window is open")
+        self._hidden = {}
         self.direct = self.presses_directly(window)
         self._text = self.types_directly(window)
         try:
@@ -410,6 +427,7 @@ class AxSource:
             visible=shown,
             closes_window=closes_window,
             ref=self._handle(node) if direct else "",
+            hidden_ref="" if shown else self._hide(node),
         )
 
     def _name(self, node: Any) -> str:

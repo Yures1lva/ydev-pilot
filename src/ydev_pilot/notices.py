@@ -180,6 +180,11 @@ _PATTERNS_PT = [
         (r"Try again when the window stays as it is\.", "Tente de novo com a janela parada."),
         (r"The last try of this same step may have worked, so it was not repeated\.",
          "A última tentativa pode ter funcionado, então não repeti."),
+        (r"(.+) is outside the visible part of (.+), so I did not touch it\.",
+         "{} está fora da parte visível de {}, então não mexi."),
+        (r"I tried to scroll there, but it did not come into view\.",
+         "Tentei rolar até lá, mas não apareceu."),
+        (r"Scroll to it first, then try again\.", "Role até lá primeiro e tente de novo."),
         # Messages
         (r"I do not see (.+) where this would go, so I did nothing\.",
          "Não vejo {} no destino, então não fiz nada."),

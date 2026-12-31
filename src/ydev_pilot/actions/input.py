@@ -391,6 +391,8 @@ class PynputActuator:
             self._guard()
             if character in _TYPED_KEYS:
                 self._tap(_TYPED_KEYS[character])
+                # A browser handles this key later than the letters that come right after it.
+                self._sleep(_TYPE_S)
             elif unicodedata.category(character) not in {"Cc", "Cs"}:
                 self._press(self.backend.type_character, character)
             if count % _TYPE_GROUP == 0:

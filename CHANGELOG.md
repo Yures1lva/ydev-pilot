@@ -33,6 +33,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
 - A click by `x` and `y` waits for a covered place like a click by name, also when the bar of Ydev Pilot lies there. On macOS a see-through layer of another program no longer counts as a cover, and `ydev-pilot diagnostics` names the program that did.
 - The face is a graphite head now, without a ring. The color of its eyes tells the state: blue listens, violet thinks, mint acts, amber asks, red failed, green is done. The program on macOS has the same icon.
+- A control below the visible part of a window is scrolled into view before the click. Until now the click went to a place outside the window.
+- A text with several lines no longer gets mixed up in a browser, and a line that ends at the wrong place is no longer reported as typed.
 - The icon and the bar can be dragged up to the menu bar of macOS. Until now they stopped below the middle of the screen. The icon no longer flashes at its old place when it is dropped.
 - The icon stays exactly where it is dropped, and its saved place no longer drifts with each start.
 - Moving the mouse no longer interrupts a look.

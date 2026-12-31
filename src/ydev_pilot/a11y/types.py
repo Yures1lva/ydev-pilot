@@ -49,6 +49,8 @@ class Element:
     closes_window: bool = False
     #: Opaque backend handle used for direct accessibility actions (e.g. AT-SPI2).
     ref: str = field(default="", repr=False, compare=False)
+    #: The same for a control outside the visible part. It is only good to bring it there.
+    hidden_ref: str = field(default="", repr=False, compare=False)
 
     @property
     def center(self) -> tuple[int, int]:
