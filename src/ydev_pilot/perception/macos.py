@@ -124,7 +124,7 @@ class MacWindows(DesktopWindows):
             bool(attribute(application, "AXFrontmost"))
             and element is not None
             and window_id(element) == window.id
-            and not attribute(element, "AXSheets")
+            and not sheets_of(element)
         )
 
     def file_panel(self, window: Window) -> Any:
@@ -132,7 +132,7 @@ class MacWindows(DesktopWindows):
         application = ax.AXUIElementCreateApplication(window.pid)
         ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
         element = attribute(application, "AXFocusedWindow")
-        for candidate in (element, *(attribute(element, "AXSheets") or [])) if element else ():
+        for candidate in (element, *sheets_of(element)) if element is not None else ():
             if (
                 window_id(candidate) == window.id
                 and attribute(candidate, "AXIdentifier") in _FILE_PANELS - {"save-panel"}
@@ -150,8 +150,13 @@ class MacWindows(DesktopWindows):
         known = attribute(application, "AXWindows")
         if known is None:
             return False
-        sheets = [sheet for one in known for sheet in attribute(one, "AXSheets") or []]
-        return all(window_id(one) != window.id for one in (*known, *sheets))
+        left = list(known)
+        while left:
+            one = left.pop()
+            if window_id(one) == window.id:
+                return False
+            left.extend(sheets_of(one))
+        return True
 
     def is_dialog(self, window: Window) -> bool:
         """Whether this window has the keyboard of its program and asks something."""
@@ -160,7 +165,7 @@ class MacWindows(DesktopWindows):
         element = attribute(application, "AXFocusedWindow")
         if element is None:
             return False
-        for candidate in (element, *(attribute(element, "AXSheets") or [])):
+        for candidate in (element, *sheets_of(element)):
             if window_id(candidate) == window.id and (
                 attribute(candidate, "AXRole") == "AXSheet"
                 or attribute(candidate, "AXSubrole") in _DIALOGS
@@ -228,6 +233,16 @@ def _size(entry: Any) -> tuple[int, int]:
 def attribute(element: Any, name: str) -> Any:
     error, value = ax.AXUIElementCopyAttributeValue(element, name, None)
     return None if error else value
+
+
+def sheets_of(element: Any) -> list[Any]:
+    """The dialogs that hang on a window. Programs made for the iPad, such as WhatsApp, only have
+    them among the children."""
+    found = attribute(element, "AXSheets")
+    if found:
+        return list(found)
+    children = attribute(element, "AXChildren") or []
+    return [one for one in children if attribute(one, "AXRole") == "AXSheet"]
 
 
 def window_id(element: Any) -> int:

@@ -104,6 +104,18 @@ def test_the_last_entry_of_a_list_is_no_recipient(messenger: Any) -> None:  # no
     assert sent == []
 
 
+def test_a_voice_message_goes_to_who_is_open_and_not_to_a_name_in_the_list(messenger: Any) -> None:  # noqa: F811
+    call, sent = preview(messenger, listed=True)
+    pane = messenger[0]
+    pane.controls = [one for one in pane.controls if one.role != "textbox"]
+    pane.controls.append(Control("button", "Zoe", (200, 10, 120, 30)))
+    for listed in ("Bob", "Ana"):
+        told = call("click", target="Send", expect=listed)
+        assert told["cause"] == "target_changed" and sent == [], told
+    call("click", target="Send", expect="Zoe")
+    assert sent == ["file"]
+
+
 # A file
 
 

@@ -186,3 +186,56 @@ def test_the_system_is_asked_in_its_own_direction(monkeypatch: pytest.MonkeyPatc
     # From the bottom, in the middle of the pixel. A screen above the first one is higher still.
     assert macos.MacWindows().hit((10, -200)) == 42
     assert asked == [((100.5, 905.5), 0), ((10.5, 1155.5), 0)]
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_the_window_for_a_file_is_known_in_every_program(
+    monkeypatch: pytest.MonkeyPatch, told: bool
+) -> None:
+    """WhatsApp gives no list of its dialogs. They only are among its children there."""
+    from ydev_pilot.perception import file_panel
+
+    def hang(window: dict[str, object], sheet: dict[str, object]) -> None:
+        window["AXChildren"] = [{"number": 0, "AXRole": "AXGroup"}, sheet]
+        if told:
+            window["AXSheets"] = [sheet]
+
+    pressed: list[object] = []
+    button = {"number": 0, "AXIdentifier": "OKButton", "AXEnabled": True}
+    field = {"number": 0, "AXIdentifier": "PathTextField", "AXValue": "/a"}
+    group = {"number": 0, "AXRole": "AXSplitGroup", "AXChildren": [button]}
+    panel: dict[str, object] = {"number": 3, "AXRole": "AXSheet", "AXIdentifier": "open-panel"}
+    main: dict[str, object] = {"number": 2, "AXRole": "AXWindow"}
+    path: dict[str, object] = {"number": 4, "AXRole": "AXSheet", "AXIdentifier": "GoToWindow"}
+    path["AXChildren"] = [field]
+    hang(main, panel)
+    panel["AXChildren"] = [group]
+    program = {"AXWindows": [main], "AXFocusedWindow": panel, "AXFrontmost": True}
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", lambda pid: program)
+    monkeypatch.setattr(macos.ax, "AXUIElementSetMessagingTimeout", lambda *args: 0)
+    monkeypatch.setattr(macos.ax, "AXUIElementPerformAction", lambda one, _: pressed.append(one))
+    for module in (macos, file_panel):
+        monkeypatch.setattr(module, "attribute", lambda element, name: element.get(name))
+    monkeypatch.setattr(macos, "window_id", lambda element: element["number"])
+
+    source = macos.MacWindows()
+    found = source.file_panel(macos.Window(3, pid=7))
+    assert found is not None and found.shown() and found.ready() and not found.path_box()
+    assert source.file_panel(macos.Window(2, pid=7)) is None
+    assert not source.is_popover(macos.Window(3, pid=7))
+    assert source.is_popover(macos.Window(9, pid=7))
+    found.confirm()
+    assert pressed == [button]
+
+    panel["AXChildren"] = [group, path]
+    program |= {"AXFocusedWindow": path, "AXFocusedUIElement": field}
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", lambda pid: program)
+    inner = source.file_panel(macos.Window(4, pid=7))
+    assert not source.is_popover(macos.Window(4, pid=7))
+    assert inner is not None and inner.path_box() and inner.path() == "/a"
+    program["AXFrontmost"] = False
+    assert inner.path() is None
+
+    program |= {"AXFocusedWindow": main}
+    main["AXChildren"], main["AXSheets"] = [], []
+    assert source.file_panel(macos.Window(3, pid=7)) is None

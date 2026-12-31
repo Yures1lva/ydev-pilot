@@ -11,7 +11,7 @@ from typing import Any
 
 import ApplicationServices as ax
 
-from ydev_pilot.perception.macos import AX_TIMEOUT, attribute
+from ydev_pilot.perception.macos import AX_TIMEOUT, attribute, sheets_of
 from ydev_pilot.perception.windows import Window
 
 #: Lists of files and folders. They can hold thousands of rows, and no control of the window.
@@ -33,7 +33,7 @@ class FilePanel:
             node = left.pop(0)
             if attribute(node, "AXIdentifier") == "open-panel":
                 return node
-            left.extend(attribute(node, "AXSheets") or [])
+            left.extend(sheets_of(node))
         return None
 
     def _find(self, identifier: str) -> Any:

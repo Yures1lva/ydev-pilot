@@ -993,9 +993,11 @@ class Executor:
             box = element.box
             if element.role in ENTRIES or not element.visible:
                 continue
-            here = column is None or (
-                box[0] < column[0] + column[2] and column[0] < box[0] + box[2]
-            )
+            if column is None:
+                # Without a field, as while a voice message is recorded, a list has no column.
+                here = not self._in_list(element, scene)
+            else:
+                here = box[0] < column[0] + column[2] and column[0] < box[0] + box[2]
             if here or self._beside_send(element, scene):
                 names.append(element.name)
         if not any(f" {wanted} " in f" {normal(name)} " for name in names):
@@ -1013,17 +1015,18 @@ class Executor:
 
         An entry at the end of a list can stand in that row too. It has others like it above.
         """
-        left, top, width, height = element.box
-
-        def in_row(other: Element) -> bool:
-            return other.box[1] < top + height and top < other.box[1] + other.box[3]
-
-        return any(
-            one.role == "button" and one.visible and in_row(one)
+        return not Executor._in_list(element, scene) and any(
+            one.role == "button" and one.visible and _one_row(one, element)
             and press_risk(one.name, one.role) == SENDS
             for one in scene.elements
-        ) and not any(
-            other is not element and not in_row(other)
+        )  # fmt: skip
+
+    @staticmethod
+    def _in_list(element: Element, scene: Scene) -> bool:
+        """Whether others of the same kind and width stand above or below it."""
+        left, _, width, _ = element.box
+        return any(
+            other is not element and not _one_row(other, element)
             and other.role == element.role
             and abs(other.box[0] - left) <= 4 and abs(other.box[2] - width) <= 4
             for other in scene.elements
@@ -2309,6 +2312,10 @@ def _landed(text: str, after: Scene) -> bool:
     if not any(e.focused and e.value is not None for e in after.elements):
         return True
     return any(_contains(e.value, text) for e in after.elements if e.value is not None)
+
+
+def _one_row(one: Element, other: Element) -> bool:
+    return one.box[1] < other.box[1] + other.box[3] and other.box[1] < one.box[1] + one.box[3]
 
 
 def _field(scene: Scene) -> Spot | None:
