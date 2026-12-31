@@ -650,6 +650,24 @@ def test_the_end_of_a_task_says_whose_turn_it_is(code: str, status: str) -> None
         assert log.replies() == ["Which of the two?"]
 
 
+@pytest.mark.parametrize(
+    ("result", "shown"),
+    [
+        ({"ok": True}, "Done"),
+        ({"ok": False, "error": "Safari could not be brought to the front."},
+         "Safari could not be brought to the front."),
+        ({"ok": False}, "That did not work."),
+    ],
+)  # fmt: skip
+def test_a_failure_without_a_summary_is_not_shown_as_done(result: dict, shown: str) -> None:
+    backend = FakeBackend(route="act")
+    backend.result = result
+    with live(backend) as (session, log, _):
+        session.submit_text("Click Save")
+        assert wait_for(lambda: bool(log.statuses()))
+        assert log.replies() == [shown]
+
+
 def test_a_question_back_to_the_user_is_marked_as_one() -> None:
     with live(FakeBackend(route="ask", answer=("Which window?",))) as (session, log, _):
         session.submit_text("Close it")

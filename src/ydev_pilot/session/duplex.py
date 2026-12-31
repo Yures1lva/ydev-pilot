@@ -808,7 +808,9 @@ class DuplexSession:
 
     def _ran(self, request: _Request, result: dict[str, Any]) -> None:
         ok, code = result.get("ok"), result.get("code")
-        summary = str(result.get("summary") or "Done")
+        # Not everything that fails has a summary, and it must not look like a success.
+        otherwise = "Done" if ok else result.get("error") or "That did not work."
+        summary = str(result.get("summary") or otherwise)
         details = []
         if ok:
             summary = _news(request, summary)

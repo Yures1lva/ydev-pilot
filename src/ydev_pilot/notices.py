@@ -37,6 +37,7 @@ _PATTERNS_PT = [
         # What was done
         (r"Done, and the window closed\. Look at the program again\.", "Feito, e a janela fechou."),
         (r"Done\.?", "Feito."),
+        (r"That did not work\.", "Não deu certo."),
         (r"Double-clicked (.+)\.", "Cliquei duas vezes em {}."),
         (r"Right-clicked (.+)\.", "Cliquei com o botão direito em {}."),
         (r"Clicked (.+)\.", "Cliquei em {}."),

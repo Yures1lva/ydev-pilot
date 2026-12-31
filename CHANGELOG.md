@@ -32,6 +32,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The face is a graphite head now. Lights in its rim tell the state: blue listens, violet thinks, mint acts, amber asks, red failed, green is done. The program on macOS has the same icon.
 - The icon stays exactly where it is dropped, and its saved place no longer drifts with each start.
 - Moving the mouse no longer interrupts a look.
+- A step that was stopped before it began no longer ends with "Done" beside the icon. It tells what stopped it.
 - The bar stays an icon with a caption while Claude or ChatGPT work, and no longer opens over the window at each step.
 - A new line in a text no longer sends the first line in a messenger. It is typed with Shift+Enter.
 - A click by name from Claude or ChatGPT no longer lands on a control with a similar name when the named one is gone.
