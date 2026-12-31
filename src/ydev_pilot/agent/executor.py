@@ -20,7 +20,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from PIL import Image
 
-from ydev_pilot import ledger
+from ydev_pilot import diagnostics, ledger
 from ydev_pilot.a11y.types import ElementSource
 from ydev_pilot.actions.apps import open_target
 from ydev_pilot.agent.cache import RadixCache
@@ -323,7 +323,8 @@ class Executor:
                 and not self._floats_on(scene.window, front)
             ):
                 # The caller saw one window only, and something else lies on that place of it.
-                raise self._in_the_way(scene.window, "that place", "click", front)
+                covered = Spot((x, y), "that place", "system")
+                self._wait_uncovered(self.finder.now(), covered, scene.window, "click")
             element = control_at((x, y), scene.elements)
             name = element.name if element and element.name else f"{x},{y}"
             return self._press(scene, Spot((x, y), name, "system", element), button, double)
@@ -753,11 +754,12 @@ class Executor:
     def _wait_uncovered(self, scene: Scene, spot: Spot, top: Window, verb: str) -> None:
         """Wait a little for the control to come free. Always raises: to look again, or to fail."""
         failed = self._in_the_way(top, spot.name, verb, scene.window)
+        if failed.cause == COVERED:
+            diagnostics.covered("Ydev Pilot" if top.own else self._named(top).app)
         if (
             self._waited
             or self._acted  # A new start would do the first half of the command again.
             or failed.cause != COVERED
-            or top.own
             or is_system_dialog(self._named(top))
         ):
             raise failed
@@ -767,6 +769,8 @@ class Executor:
         try:
             for pause in _UNCOVER_S:
                 self.finder.rest(pause)
+                # The card of the bar can open at the very moment of the click.
+                self._clear_the_way(scene, spot)
                 if self._blocker(scene, spot) is None:
                     raise _LookAgain
         finally:

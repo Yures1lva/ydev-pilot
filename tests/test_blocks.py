@@ -386,6 +386,55 @@ def test_a_miniature_can_be_off_and_never_ends_a_step(
     assert running.desk.pane(1).typed == "77"
 
 
+def test_a_layer_that_lets_clicks_through_covers_nothing(
+    running: Running, call: Call, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    desk, pane, seen = running.desk, cover(running), news(running, "recovery")
+    asked: list[tuple[int, int]] = []
+
+    def hit(place: tuple[int, int]) -> int:
+        asked.append(place)
+        return 1  # the Calculator, below the layer
+
+    monkeypatch.setattr(desk, "hit", hit, raising=False)
+    # The drawn desktop gives a click to the window on top, so the layer takes itself away there.
+    click = desk.click
+    monkeypatch.setattr(desk, "click", lambda *a, **k: (desk.panes.remove(pane), click(*a, **k)))
+    told = call("click", target="Seven")
+    assert told["ok"] and desk.pane(1).typed == "7", told
+    assert asked and seen == []
+
+
+@pytest.mark.parametrize("answer", [9, 0, 4711, None], ids=["cover", "nothing", "menu", "broken"])
+def test_the_system_can_never_make_a_covered_click_go_out(
+    running: Running, call: Call, monkeypatch: pytest.MonkeyPatch, answer: int | None  # noqa: F811
+) -> None:
+    def hit(place: tuple[int, int]) -> int:
+        if answer is None:
+            raise OSError("no window server")
+        return answer
+
+    cover(running)
+    monkeypatch.setattr(running.desk, "hit", hit, raising=False)
+    assert call("click", target="Seven")["cause"] == "window_covered"
+    assert running.desk.input() == []
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["other", "bar"])
+def test_a_place_waits_for_what_lies_on_it(running: Running, call: Call, own: bool) -> None:  # noqa: F811
+    desk, pane, seen = running.desk, cover(running), news(running, "recovery")
+    pane.own = own
+    running.runtime.bus.on("recovery", lambda active, **_: active and desk.panes.remove(pane))
+    look = call("look")
+    seven = next(one for one in desk.pane(1).controls if one.name == "Seven").box
+    width, height = desk.pane(1).box[2:]
+    x = round((seven[0] + seven[2] / 2) * look["width"] / width)
+    y = round((seven[1] + seven[3] / 2) * look["height"] / height)
+    told = call("click", x=x, y=y)
+    assert told["ok"] and desk.pane(1).typed == "7", told
+    assert [one["active"] for one in seen] == [True, False]
+
+
 def test_a_place_under_another_window_is_not_clicked(running: Running, call: Call) -> None:  # noqa: F811
     cover(running)
     told = call("click", x=40, y=50)

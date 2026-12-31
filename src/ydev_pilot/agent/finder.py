@@ -7,6 +7,7 @@ import hashlib
 import re
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal
@@ -282,7 +283,16 @@ class Finder:
 
     def window_at(self, place: Place) -> Window | None:
         """The window that a click at this place would hit."""
-        for window in self.windows.windows():
+        listed = self.windows.windows()
+        hit = getattr(getattr(self.windows, "source", self.windows), "hit", None)
+        if callable(hit):
+            with suppress(Exception):
+                # A menu is not in the list. Then the list decides, as without such a system.
+                if (number := hit(place)) and (
+                    found := next((one for one in listed if one.id == number), None)
+                ) is not None:
+                    return found
+        for window in listed:
             ring = window.own and window.box[2] * window.box[3] > _RING_SIZE
             if ring or not holds(window.box, place) or self._see_through(window, place):
                 continue

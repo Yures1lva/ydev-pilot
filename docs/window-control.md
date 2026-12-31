@@ -8,7 +8,7 @@ A failed step has a `cause`. Only what was observed gets a name.
 
 | `cause` | Meaning | What helps |
 |---|---|---|
-| `window_covered` | A window of another program lies on the control. | Ydev Pilot waits 0.5, 1, 2 and 4 seconds by itself. Then move that window. |
+| `window_covered` | A window of another program, or the bar of Ydev Pilot, lies on the control or on the place. | Ydev Pilot waits 0.5, 1, 2 and 4 seconds by itself. Then move that window. |
 | `dialog_open` | The program has opened a dialog that was not looked at yet. | `look` shows the dialog. |
 | `focus_changed` | Another program took the keyboard. | Look, then decide what is missing. |
 | `pointer_moved` | The mouse or keyboard was used during the step, by a person or another program. | Wait until it rests. |
@@ -20,6 +20,8 @@ A failed step has a `cause`. Only what was observed gets a name.
 | `draft_present` | The field of a messenger holds a text already. | Ask the person. |
 | `effect_unconfirmed` | The step may or may not have worked. | Look. |
 | `unknown` | Nothing shows why. | Look. |
+
+On macOS the system tells which window would get the click. A layer that lets every click through, such as the frame that some assistants draw around the screen, is therefore not in the way.
 
 ## States
 
@@ -58,7 +60,7 @@ It shows only for steps that see one window alone, so on macOS for now, and was 
 
 ## Diagnostics
 
-Ydev Pilot keeps one line for each step of Claude and ChatGPT in `diagnostics.jsonl` in its user data directory, for 7 days and at most about 2,000 steps. A line has the day, the seconds since Ydev Pilot started, its version, the assistant, the tool, the program, a name for the window that means nothing after that run, the way it was done, `cause`, `state`, the program in front before and after, how far the mouse moved, the number of cards and the time it took.
+Ydev Pilot keeps one line for each step of Claude and ChatGPT in `diagnostics.jsonl` in its user data directory, for 7 days and at most about 2,000 steps. A line has the day, the seconds since Ydev Pilot started, its version, the assistant, the tool, the program, a name for the window that means nothing after that run, the way it was done, `cause`, `state`, the program in front before and after, the program that covered the control, how far the mouse moved, the number of cards and the time it took.
 
 It has no typed text, no title, no name of a control or conversation, no path and no picture. Nothing sends it anywhere. Read an export before you share it, because it names your programs.
 

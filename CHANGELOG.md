@@ -24,6 +24,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A covered control is waited for up to 7.5 seconds. For Claude and ChatGPT a covered button without risk is pressed by its handle, and no ring is drawn over the other window.
 - Claude and ChatGPT follow a dialog of the program with `look`. Nothing is done while a dialog is open that they have not seen.
 - A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
+- A click by `x` and `y` waits for a covered place like a click by name, also when the bar of Ydev Pilot lies there. On macOS a see-through layer of another program no longer counts as a cover, and `ydev-pilot diagnostics` names the program that did.
 - Moving the mouse no longer interrupts a look.
 - Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
 

@@ -16,7 +16,7 @@ from typing import Any
 import ApplicationServices as ax
 import objc
 import Quartz
-from AppKit import NSRunningApplication
+from AppKit import NSRunningApplication, NSWindow
 
 from ydev_pilot.perception.windows import DesktopWindows, Window, only_floats
 
@@ -72,6 +72,17 @@ class MacWindows(DesktopWindows):
             )
             found.append((window, layer > 0 or floats))
         return found
+
+    def hit(self, place: tuple[int, int]) -> int:
+        """The id of the window that would get a click here, 0 when the system does not tell.
+
+        The list of windows also has layers that let every click through, such as the frame that an
+        assistant draws around the screen. Only the system knows which ones do.
+        """
+        # AppKit counts from the bottom of the first screen.
+        height = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()).size.height
+        point = (place[0] + 0.5, height - place[1] - 0.5)
+        return int(NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(point, 0))
 
     def activate(self, window: Window) -> bool:
         if window.pid == os.getpid():

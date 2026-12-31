@@ -127,3 +127,15 @@ def test_the_command_works_in_a_program_that_has_loaded_nothing_yet() -> None:
     )
     ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert ran.returncode == 0, ran.stderr
+
+
+def test_the_program_on_top_is_kept_here_and_told_to_nobody(running: Running, call: Call) -> None:  # noqa: F811
+    pane = cover(running)
+    told = call("click", target="Seven")
+    assert told["cause"] == "window_covered" and "Editor" not in json.dumps(told)
+    running.desk.panes.remove(pane)
+    assert call("click", target="Seven")["ok"]
+    covered, free = diagnostics.read()[-2:]
+    assert (covered["covered_by"], free["covered_by"]) == ("Editor", "")
+    assert "Secret" not in json.dumps(covered)
+    assert "covered by: Editor 1" in diagnostics.render(diagnostics.summary([covered, free]))

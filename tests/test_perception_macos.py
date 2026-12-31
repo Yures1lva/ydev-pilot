@@ -168,3 +168,21 @@ def test_the_system_tells_which_window_gets_the_keys(
     monkeypatch.setattr(macos, "attribute", lambda element, name: element.get(name))
     monkeypatch.setattr(macos, "window_id", lambda element: element["number"])
     assert macos.MacWindows().has_keyboard(macos.Window(3, pid=7)) is keeps
+
+
+def test_the_system_is_asked_in_its_own_direction(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Window:
+        @staticmethod
+        def windowNumberAtPoint_belowWindowWithWindowNumber_(point: object, below: int) -> int:
+            asked.append((point, below))
+            return 42
+
+    asked: list[object] = []
+    screen = Quartz.CGRectMake(0, 0, 1470, 956)
+    monkeypatch.setattr(macos, "NSWindow", Window)
+    monkeypatch.setattr(Quartz, "CGDisplayBounds", lambda display: screen)
+
+    assert macos.MacWindows().hit((100, 50)) == 42
+    # From the bottom, in the middle of the pixel. A screen above the first one is higher still.
+    assert macos.MacWindows().hit((10, -200)) == 42
+    assert asked == [((100.5, 905.5), 0), ((10.5, 1155.5), 0)]

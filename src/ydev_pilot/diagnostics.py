@@ -36,6 +36,7 @@ _started = time.monotonic()
 _salt = secrets.token_bytes(16)
 _lock = threading.Lock()
 _questions = 0
+_covering = ""
 _written = 0
 
 
@@ -47,6 +48,12 @@ def asked() -> None:
     """A card of Ydev Pilot came up. Cards of Claude, ChatGPT or macOS are not seen here."""
     global _questions
     _questions += 1
+
+
+def covered(program: str) -> None:
+    """This program lay on the control. It stays here: no assistant is told the name."""
+    global _covering
+    _covering = program or "?"
 
 
 def _window(runtime: Runtime) -> tuple[str, str]:
@@ -72,9 +79,11 @@ def step(
     runtime: Runtime, client: str, tool: str
 ) -> Iterator[Callable[[dict[str, Any], str], None]]:
     """Watch one step. Give its answer and its program to what this yields."""
+    global _covering
     if not runtime.config.get("diagnostics", True) or runtime.config.get("dry_run"):
         yield lambda answer, program: None
         return
+    _covering = ""
     began, questions = time.monotonic(), _questions
     front, mouse = _window(runtime), _pointer(runtime)
     ended: dict[str, Any] = {}
@@ -98,6 +107,7 @@ def step(
                 "client": client,
                 "tool": tool,
                 **(ended or {"ok": False, "code": "error"}),
+                "covered_by": _covering,
                 "window": after[1],
                 "front_changed": front != after,
                 "front_before": front[0],
@@ -185,6 +195,10 @@ def summary(steps: list[dict[str, Any]]) -> dict[str, Any]:
                     if not one.get("ok")
                 ).most_common()
             ),
+            "covered_by": dict(
+                Counter(str(one["covered_by"]) for one in group if one.get("covered_by"))
+                .most_common()
+            ),
         }
         for (program, tool), group in groups.items()
     ]
@@ -206,5 +220,8 @@ def render(numbers: dict[str, Any]) -> str:
         if row["causes"]:
             told = ", ".join(f"{cause} {count}" for cause, count in row["causes"].items())
             lines.append(f"  stopped by: {told}")
+        if row["covered_by"]:
+            told = ", ".join(f"{name} {count}" for name, count in row["covered_by"].items())
+            lines.append(f"  covered by: {told}")
     lines += ["", "front: the window in front changed. mouse: the pointer moved, by anybody."]
     return "\n".join(lines)
