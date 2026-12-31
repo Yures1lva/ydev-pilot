@@ -475,6 +475,7 @@ class Executor:
             if self.policy.dry_run:
                 return StepResult(True, "Would drag between the two points.", how="system")
 
+            scene = self._wake(scene)
             self.hands.move(*start)
             self.clear_ring()
             before = self.finder.settle(scene)
@@ -971,12 +972,35 @@ class Executor:
 
         return check
 
+    def _wake(self, scene: Scene) -> Scene:
+        """Make the program of the window the active one, also when its window lies in front.
+
+        Otherwise the first click only wakes it, the title bar gets its colors, and that would
+        pass for the effect of the click.
+        """
+        window = scene.window
+        awake = getattr(getattr(self.windows, "source", self.windows), "awake", None)
+        if window is None or window.own or not callable(awake) or awake(window):
+            return scene
+        self.stop.check()
+        self.windows.activate(window)
+        wait_until_still(
+            self.finder.capture,
+            timeout_s=0.6,
+            still_s=0.1,
+            check=self.stop.check,
+            box=scene.box,
+        )
+        self.finder.invalidate()
+        return self.finder.now()
+
     def _in_front(self, scene: Scene) -> Scene:
         """Text goes to the window with the focus, so that has to be the right one.
 
         A list of suggestions lies in front of its window and leaves the keyboard there. Only the
         system can tell that from a dialog or a second window, so without its word the text waits.
         """
+        scene = self._wake(scene)
         if scene.window is not None and not scene.window.focused:
             source = getattr(self.windows, "source", self.windows)
             keeps = getattr(source, "has_keyboard", None)
@@ -1447,6 +1471,8 @@ class Executor:
             raise _unproven(
                 f"I could not bring {title(scene.window)} to the front to click it."
             )
+        if scene.box is None or holds(scene.box, spot.place):
+            scene = self._wake(scene)
         self._clear_the_way(scene, spot)
         top = self._blocker(scene, spot)
         if top is not None and scene.window is not None:
@@ -2033,6 +2059,9 @@ class Executor:
         if self.policy.dry_run:
             return StepResult(True, f"Would press {shown}.", how="keyboard")
 
+        if not set(command.keys) & _GLOBAL_KEYS:
+            scene = self._wake(scene)
+
         def press() -> None:
             # What was pressed before a pause is not pressed again after it.
             with self._keys_for(None if set(command.keys) & _GLOBAL_KEYS else scene.window):
@@ -2115,6 +2144,7 @@ class Executor:
         point = self._show(end, "Drag here")
         if self.policy.dry_run:
             return StepResult(True, f"Would drag {start.name} to {end.name}.", how=start.how)
+        scene = self._wake(scene)
         after = self._effect(scene, lambda: self.hands.drag(start.place, end.place), start.place)
         if after is None:
             raise _unproven(f"I dragged {start.name} to {end.name}, but nothing moved.")
@@ -2225,6 +2255,7 @@ class Executor:
             return StepResult(True, f"Would go {where}.", how="keyboard")
         going = f"Go {where} in {title(scene.window)} with {_keys(keys)}"
         self._permit_all("keys", scene, going, keys=tuple(keys))
+        scene = self._wake(scene)
         if self._effect(scene, lambda: self.hands.press_keys(keys)) is None:
             raise _unproven(
                 f"I could not go {where} in {title(scene.window)}.",

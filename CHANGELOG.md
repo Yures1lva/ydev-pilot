@@ -33,6 +33,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
 - A click by `x` and `y` waits for a covered place like a click by name, also when the bar of Ydev Pilot lies there. On macOS a see-through layer of another program no longer counts as a cover, and `ydev-pilot diagnostics` names the program that did.
 - The face is a graphite head now, without a ring. The color of its eyes tells the state: blue listens, violet thinks, mint acts, amber asks, red failed, green is done. The program on macOS has the same icon.
+- The first click, key or text on macOS after a request in the bar goes to the program and no longer gets lost. The bar was still active, so the click only woke the program, and that passed for the effect of the click.
 - A request typed in plain words ends when its last step was checked. Until now the model could scroll up and down after a finished text and report a failure.
 - A control that is described by its place, such as "the button at the end of the page", is looked for among what lies below the visible part, and the model gets those names.
 - The end of a task no longer shows the same sentence twice.

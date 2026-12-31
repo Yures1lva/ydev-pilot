@@ -126,7 +126,7 @@ class MacWindows(DesktopWindows):
         while True:
             found = self.read()
             front = next((w for w, on_top in found if not on_top or w.id == window.id), window)
-            if front.focused and front.id == window.id:
+            if front.focused and front.id == window.id and self.awake(window):
                 return True
             if any(on_top and w.id == window.id for w, on_top in found) and any(
                 w.focused and w.pid == window.pid for w, _ in found
@@ -137,6 +137,23 @@ class MacWindows(DesktopWindows):
                 # A sheet or dialog of the same app may be in front of its window.
                 return front.focused and front.pid == window.pid
             time.sleep(0.02)
+
+    def awake(self, window: Window) -> bool:
+        """Whether the program of this window is the active one.
+
+        Its window can be the first in the list while the bar of Ydev Pilot is active. The first
+        click on such a web page only activates the program, and the page never gets it.
+        """
+        if window.pid == os.getpid():
+            return True
+        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(window.pid)
+        if running is None or running.activationPolicy():
+            # A helper, such as the one that shows the window for a file, is never active.
+            return True
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        active = attribute(application, "AXFrontmost")
+        return active is None or bool(active)
 
     def has_keyboard(self, window: Window) -> bool:
         """Whether keys go into this window, also when a list of its program lies in front of it."""

@@ -265,3 +265,23 @@ def test_the_window_for_a_file_is_known_in_every_program(
     program |= {"AXFocusedWindow": main}
     main["AXChildren"], main["AXSheets"] = [], []
     assert source.file_panel(macos.Window(3, pid=7)) is None
+
+
+@pytest.mark.parametrize(
+    ("active", "policy", "awake"),
+    [(True, 0, True), (False, 0, False), (None, 0, True), (False, 1, True)],
+)
+def test_the_first_window_can_belong_to_a_program_that_sleeps(
+    monkeypatch: pytest.MonkeyPatch, active: bool | None, policy: int, awake: bool
+) -> None:
+    class Running:
+        @staticmethod
+        def runningApplicationWithProcessIdentifier_(pid: int) -> object:
+            return type("App", (), {"activationPolicy": lambda self: policy})()
+
+    monkeypatch.setattr(macos, "NSRunningApplication", Running)
+    monkeypatch.setattr(macos.ax, "AXUIElementCreateApplication", lambda pid: pid)
+    monkeypatch.setattr(macos.ax, "AXUIElementSetMessagingTimeout", lambda *args: 0)
+    monkeypatch.setattr(macos, "attribute", lambda element, name: active)
+    assert macos.MacWindows().awake(macos.Window(3, pid=7)) is awake
+    assert macos.MacWindows().awake(macos.Window(3, pid=os.getpid()))
