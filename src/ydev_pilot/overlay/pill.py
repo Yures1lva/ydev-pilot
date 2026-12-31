@@ -67,10 +67,10 @@ CARD_GAP = 2
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 80
-#: The head, and the hands below it.
+#: The head, and room for the hands below it.
 ORB_HEIGHT = 108
-ORB_FACE = 21.0
-ORB_HANDS = 23.0
+ORB_FACE = 23.0
+ORB_HANDS = 25.0
 #: How long the face stays happy after a task that did something.
 HAPPY_MS = 2_200
 CAPTION_MAX_WIDTH = 350
@@ -194,7 +194,6 @@ class IdleOrb(GlassPanel):
         self.setToolTip(strings.text(strings.DEFAULT_LOCALE, "show_ydev_pilot"))
         self.face = Face(self)
         self.hands = Hands(self)
-        self._dark = palette.is_dark
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         # Left presses propagate to Pill, which drags the window and expands on a click.
@@ -209,7 +208,7 @@ class IdleOrb(GlassPanel):
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
         self.face.wake()
-        self.hands.appear()
+        self.hands.wake()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
@@ -219,22 +218,21 @@ class IdleOrb(GlassPanel):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         middle, radius = self.face_place()
+        # The head is before the hands, so that they come out from behind it.
+        self.hands.paint(painter, middle + QPointF(0.0, 1.78 * radius), ORB_HANDS)
         self.face.paint(painter, middle, radius)
-        below = middle + QPointF(0.0, 2.0 * radius)
-        self.hands.paint(painter, below, ORB_HANDS, self._dark)
 
     def face_place(self) -> tuple[QPointF, float]:
         body = QRectF(self.body_rect)
-        return QPointF(body.center().x(), body.top() + 1.42 * ORB_FACE), ORB_FACE
+        return QPointF(body.center().x(), body.top() + 1.3 * ORB_FACE), ORB_FACE
 
 
 class StatusLabel(QLabel):
     """The state in the bar. While the hands do something, they show in its place."""
 
-    def __init__(self, text: str, palette: Palette, parent: QWidget | None = None) -> None:
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
-        self._dark = palette.is_dark
-        self.hands = Hands(self, floats=False)
+        self.hands = Hands(self)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
@@ -245,12 +243,11 @@ class StatusLabel(QLabel):
         self.hands.sleep()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        if not self.hands.busy:
+        if self.hands.shown <= 0.0:
             super().paintEvent(event)
             return
-        size = min(self.width() / 2.65, self.height() / 1.9)
-        middle = QPointF(self.width() / 2, self.height() / 2 + 0.08 * size)
-        self.hands.paint(QPainter(self), middle, size, self._dark)
+        size = min(self.width() / 2.5, self.height() / 1.5)
+        self.hands.paint(QPainter(self), QPointF(self.width() / 2, self.height() / 2), size)
 
 
 def _text_button(p: Any) -> list[str]:
@@ -1169,7 +1166,7 @@ class Pill(QWidget):
         self._mic.clicked.connect(self._mic_clicked)
         self._dot = StatusFace(self._bar)
         self._status_label = StatusLabel(
-            strings.text(self._locale, "status_idle"), self._p, self._bar
+            strings.text(self._locale, "status_idle"), self._bar
         )
         self._status_label.setObjectName("status")
         self._status_label.setAccessibleName(
@@ -1396,11 +1393,9 @@ class Pill(QWidget):
         for face in (self._orb.face, self._dot.face):
             face.set_mood(mood)
         for hands in (self._orb.hands, self._status_label.hands):
-            if mood == "done":
-                hands.follow("done")
-            elif mood == "paused":
+            if mood == "paused":
                 hands.play("rest")  # the person has the mouse now
-            elif mood != "acting" and hands.gesture != "done":
+            elif mood != "acting":
                 hands.follow("rest")
         self._orb.update()
         self._dot.update()

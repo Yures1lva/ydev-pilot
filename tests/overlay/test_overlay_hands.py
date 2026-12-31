@@ -1,4 +1,4 @@
-"""The two hands below the floating icon and in the bar."""
+"""The hands below the floating icon and in the bar."""
 
 from collections.abc import Iterator
 from dataclasses import astuple, replace
@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QWidget
 from conftest import wait_for  # same directory, placed on sys.path by pytest
 from ydev_pilot.overlay import hands as module
 from ydev_pilot.overlay import theme
-from ydev_pilot.overlay.hands import CYCLES, Hands, gesture_for, pose
+from ydev_pilot.overlay.hands import BLEND_SECONDS, CYCLES, Hands, Pose, gesture_for, pose
 from ydev_pilot.overlay.pill import ORB_HEIGHT, Pill
 from ydev_pilot.session.backend import _command
 
@@ -56,19 +56,19 @@ def pill(qapp, backdrop, motion) -> Iterator[Pill]:
     widget.deleteLater()
 
 
-def picture(hands: Hands, dark: bool = True) -> QImage:
+def picture(hands: Hands) -> QImage:
     image = QImage(200, 200, QImage.Format.Format_ARGB32)
     image.fill(0)
     painter = QPainter(image)
-    hands.paint(painter, QPointF(100, 100), 40.0, dark)
+    hands.paint(painter, QPointF(100, 100), 40.0)
     painter.end()
     return image
 
 
-def numbers(at) -> list[float]:
+def numbers(at: Pose) -> list[float]:
     """The turn counts in quarters of a circle, so that all numbers are about as large."""
-    return [*astuple(replace(at.left, turn=at.left.turn / 90)),
-            *astuple(replace(at.right, turn=at.right.turn / 90))]  # fmt: skip
+    both = [hand for hand in (at.left, at.right) if hand is not None]
+    return [n for hand in both for n in astuple(replace(hand, turn=hand.turn / 90))]
 
 
 @pytest.mark.parametrize(
@@ -95,24 +95,23 @@ def test_the_hands_show_what_the_step_does(action: str, arguments: dict, gesture
     assert gesture_for([]) == "rest"
 
 
-@pytest.mark.parametrize("gesture", CYCLES)
+@pytest.mark.parametrize("gesture", [name for name in CYCLES if name != "rest"])
 def test_a_gesture_stays_in_its_place_and_ends_where_it_began(
     shown: QWidget, clock: Clock, gesture: str
 ) -> None:
     hands = Hands(shown)
-    hands.gesture = gesture
+    hands.play(gesture)
+    clock.now += BLEND_SECONDS
     pictures = set()
     for step in range(20):
         clock.now += CYCLES[gesture] / 20
         image = picture(hands)
         pictures.add(bytes(image.constBits()))
         box = _painted(image)
-        assert QRect(QPoint(44, 58), QPoint(156, 140)).contains(box), (gesture, step, box)
-    # The resting hands of a timer that stands still do not move.
-    assert len(pictures) >= 5 or gesture == "rest"
-    if gesture != "done":
-        first, last = numbers(pose(gesture, 0.0)), numbers(pose(gesture, CYCLES[gesture] - 1e-6))
-        assert last == pytest.approx(first, abs=0.01)
+        assert QRect(QPoint(49, 69), QPoint(151, 131)).contains(box), (gesture, step, box)
+    assert len(pictures) > 5
+    first, last = numbers(pose(gesture, 0.0)), numbers(pose(gesture, CYCLES[gesture] - 1e-6))
+    assert last == pytest.approx(first, abs=0.01)
 
 
 def _painted(image: QImage) -> QRect:
@@ -126,75 +125,75 @@ def _painted(image: QImage) -> QRect:
     return QRect(QPoint(min(xs), min(ys)), QPoint(max(xs), max(ys)))
 
 
+def empty(image: QImage) -> bool:
+    return not any(image.constBits())
+
+
+def test_there_are_hands_only_while_something_is_done(shown: QWidget, clock: Clock) -> None:
+    hands = Hands(shown)
+    hands.wake()
+    assert empty(picture(hands)) and not hands.moving
+    hands.play("click")
+    clock.now += 0.1
+    assert 0.0 < hands.shown < 1.0
+    clock.now += 0.5
+    assert hands.shown == 1.0 and not empty(picture(hands))
+    hands.play("rest")
+    assert hands.shown == 1.0  # they leave, and do not vanish
+    clock.now += 0.1
+    assert 0.0 < hands.shown < 1.0 and not empty(picture(hands))
+    clock.now += 0.2
+    hands._tick()
+    assert empty(picture(hands)) and not hands.moving
+
+
 def test_one_gesture_goes_over_into_the_next_without_a_jump(shown: QWidget, clock: Clock) -> None:
     hands = Hands(shown)
     hands.play("click")
     clock.now += 0.7
-    hands._tick()
     before = numbers(hands._now())
-    hands.play("done")
-    assert numbers(hands._now()) == pytest.approx(before)
+    hands.play("touch")
+    assert numbers(hands._now()) == pytest.approx(before) and hands.shown == 1.0
     largest = 0.0
-    for _ in range(12):
+    for _ in range(14):
         clock.now += 0.02
         after = numbers(hands._now())
         largest = max(largest, *(abs(a - b) for a, b in zip(after, before, strict=True)))
         before = after
-    assert largest < 0.3
-    assert before == pytest.approx(numbers(pose("done", 0.24)))
+    assert largest < 0.2
+    assert before == pytest.approx(numbers(pose("touch", 0.28)))
 
 
 def test_a_quick_step_still_shows_its_whole_gesture(shown: QWidget, clock: Clock) -> None:
     hands = Hands(shown)
     hands.play("type")
     clock.now += 0.1
-    hands.follow("done")
+    hands.follow("rest")
     hands._tick()
     assert hands.gesture == "type"
     clock.now += CYCLES["type"]
     hands._tick()
-    assert hands.gesture == "done"
-    clock.now += CYCLES["done"]
-    hands._tick()
     assert hands.gesture == "rest"
     # The next step does not wait for the end of a gesture, and nothing old comes after it.
     hands.play("type")
-    hands.follow("done")
+    hands.follow("rest")
     hands.play("click")
     clock.now += CYCLES["click"]
     hands._tick()
     assert hands.gesture == "click"
-
-
-def test_resting_hands_float_once_and_then_cost_nothing(shown: QWidget, clock: Clock) -> None:
-    hands = Hands(shown)
-    hands.appear()
-    assert hands.moving
-    clock.now += CYCLES["rest"]
-    hands._tick()
-    assert not hands.moving and hands._pause.isActive()
-    hands._float()
-    assert hands.moving
     shown.hide()
     hands._tick()
-    assert not hands.moving and not hands._pause.isActive()
+    assert not hands.moving
 
 
 def test_reduced_motion_shows_the_gesture_without_moving(shown: QWidget) -> None:
     theme.set_reduced_motion(True)
     hands = Hands(shown)
     hands.play("click")
-    assert hands.gesture == "click" and not hands.moving
+    assert hands.shown == 1.0 and not hands.moving
     assert numbers(hands._now()) == numbers(pose("click", 0.0))
     hands.follow("rest")
-    assert hands.gesture == "rest" and not hands.busy
-
-
-def test_the_hands_are_white_on_dark_and_black_on_light(shown: QWidget) -> None:
-    hands = Hands(shown)
-    palm = QPoint(125, 111)
-    assert picture(hands, dark=True).pixelColor(palm).lightness() > 230
-    assert picture(hands, dark=False).pixelColor(palm).lightness() < 50
+    assert hands.gesture == "rest" and hands.shown == 0.0
 
 
 def step(pill: Pill, kind: str = "click") -> None:
@@ -211,22 +210,21 @@ def calm(pill: Pill) -> None:
     )
 
 
-def test_a_task_ends_with_thumbs_up_and_happy_eyes(pill: Pill, pump) -> None:
+def test_the_hands_leave_after_a_task_and_the_eyes_are_happy(pill: Pill, pump) -> None:
     pill._happy.setInterval(1000)
     pill.begin_response("r1", "act")
+    assert gestures(pill) == {"rest"}
     step(pill, "type")
     assert gestures(pill) == {"type"}
-    label = pill._status_label
-    assert label.hands.busy
+    hands = pill._status_label.hands
     pill.set_action_results([{"id": "c1", "ok": True}])
-    assert label.hands.gesture == "type"  # it is seen whole
+    assert hands.gesture == "type"  # it is seen whole
     pill.finish_response("completed")
     calm(pill)
     assert pill._dot.face.mood == pill._orb.face.mood == "done"
-    wait_for(lambda: label.hands.gesture == "done", pump, "no thumbs up", 3)
+    wait_for(lambda: hands.shown == 0.0, pump, "the hands stayed", 3)
+    wait_for(lambda: not hands.moving, pump, "hands that do not show kept moving")
     wait_for(lambda: pill._dot.face.mood == "listening", pump, "the face stayed happy", 3)
-    wait_for(lambda: not label.hands.busy, pump, "the word of the state did not come back", 4)
-    wait_for(lambda: not label.hands.moving, pump, "hands that do not show kept moving")
 
 
 @pytest.mark.parametrize(
@@ -240,8 +238,6 @@ def test_only_a_step_that_worked_is_cheered(pill: Pill, kind: str, status: str) 
     pill.finish_response(status)
     calm(pill)
     assert pill._dot.face.mood == "listening"
-    assert "done" not in {pill._orb.hands._next, pill._status_label.hands._next}
-    assert "done" not in gestures(pill)
 
 
 def test_a_new_task_ends_the_cheer_of_the_last_one(pill: Pill) -> None:

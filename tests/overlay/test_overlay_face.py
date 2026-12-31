@@ -24,7 +24,7 @@ def motion() -> Iterator[None]:
 
 def test_every_state_of_the_bar_has_a_look_of_its_own() -> None:
     assert {status.value for status in Status} | {"asking", "done"} == set(LOOKS)
-    assert set(LIGHTS) == set(LOOKS) - {"idle"}
+    assert set(LIGHTS) == set(LOOKS)
     assert len({light.name() for light in LIGHTS.values()}) == len(LIGHTS)
     looks = [vars(look) for look in LOOKS.values()]
     assert all(looks.count(look) == 1 for look in looks)

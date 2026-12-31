@@ -58,7 +58,7 @@ def draw_icon(path: Path, size: int) -> None:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(shade)
     painter.drawRoundedRect(tile, 0.18 * size, 0.18 * size)
-    Face(owner).paint(painter, QPointF(size / 2, size / 2), 0.265 * size)
+    Face(owner).paint(painter, QPointF(size / 2, size / 2), 0.3 * size)
     painter.end()
     if not image.save(str(path)):
         raise AppError("The icon could not be drawn.")

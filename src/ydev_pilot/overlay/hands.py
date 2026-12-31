@@ -1,40 +1,33 @@
-"""The two hands of Ydev Pilot: plain silhouettes that show what is being done."""
+"""The hands of Ydev Pilot. They come while it does something, and leave afterwards.
+
+The robot looks at the person, and so do its hands: the knuckles are up, and the fingers come
+down to the keys, the mouse or the screen in front of it.
+"""
 
 from __future__ import annotations
 
 import math
-import random
 import time
 from collections.abc import Iterable
-from dataclasses import astuple, dataclass, field, replace
+from dataclasses import astuple, dataclass, replace
 from typing import Any
 
-from PySide6.QtCore import QLineF, QObject, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from ydev_pilot.overlay import theme
+from ydev_pilot.overlay.theme import rgba
 
 TICK_MS = 33
-#: Seconds from one gesture to the next. The fingers move over, nothing jumps.
-BLEND_SECONDS = 0.22
-#: Hands with nothing to do float once and then rest this long. Resting costs nothing.
-REST_MS = (5000, 9000)
+#: Seconds in which the hands come, leave, or go over to another gesture.
+BLEND_SECONDS = 0.24
 
-LIGHT, DARK = QColor("#F5F7FA"), QColor("#181F2A")
-PRESSED = QColor("#63ECD4")
+LIT = QColor("#63ECD4")
+_EDGE = QColor("#12161D")
 
-#: Seconds of one round of each gesture.
-CYCLES = {
-    "rest": 2.5,
-    "type": 0.6,
-    "click": 1.2,
-    "touch": 0.8,
-    "drag": 1.0,
-    "scroll": 1.2,
-    "done": 1.5,
-}
-_PROPS = {"type": "keyboard", "click": "mouse", "touch": "ring"}
+#: Seconds of one round of each gesture. At "rest" there are no hands.
+CYCLES = {"rest": 0.0, "type": 0.7, "click": 1.2, "touch": 0.9, "drag": 1.4, "scroll": 1.0}
 _KINDS = {
     "click": "click",
     "double_click": "click",
@@ -57,32 +50,30 @@ def gesture_for(commands: Iterable[dict[str, Any]]) -> str:
 
 @dataclass
 class Hand:
-    """The right hand, in units of its height. The left one is its mirror image.
+    """The hand on the right, in units of its height. The other one is its mirror image.
 
-    Each finger goes from 0, bent, to 1, straight.
+    A finger goes from 0, bent, to 1, stretched down to what it touches.
     """
 
-    x: float = 0.62
+    x: float = 0.0
     y: float = 0.0
-    turn: float = 8.0
-    index: float = 1.0
-    middle: float = 1.0
-    ring: float = 1.0
-    little: float = 1.0
-    thumb: float = 1.0
-    #: 1 is an open hand, 0 a fist seen from its side, with the thumb up.
-    open: float = 1.0
+    turn: float = 0.0
+    index: float = 0.6
+    middle: float = 0.6
+    little: float = 0.5
+    thumb: float = 0.6
 
 
 @dataclass
 class Pose:
-    left: Hand = field(default_factory=Hand)
-    right: Hand = field(default_factory=Hand)
-    #: How hard the finger presses. It drives the small rays and the lit button.
+    right: Hand
+    #: Only typing takes both hands.
+    left: Hand | None = None
+    #: How hard the finger presses, and which hand does it.
     press: float = 0.0
-    #: Where the pressing finger is, and how far the mouse has gone aside.
-    x: float = 0.0
-    y: float = 0.0
+    side: float = 1.0
+    #: How far the thing below the hand has moved.
+    way: float = 0.0
 
 
 def _bump(part: float, start: float, end: float) -> float:
@@ -95,88 +86,80 @@ def _slope(part: float, start: float, end: float) -> float:
     return part * part * (3.0 - 2.0 * part)
 
 
-def _pointing(hand: Hand, amount: float) -> Hand:
-    bent = 1.0 - 0.85 * amount
-    return replace(hand, index=1.0 + 0.1 * amount, middle=bent, ring=bent, little=bent)
-
-
 def pose(gesture: str, seconds: float) -> Pose:
     """Where the hands are at this moment of a gesture."""
-    part = (seconds / CYCLES[gesture]) % 1.0
+    part = (seconds / CYCLES[gesture]) % 1.0 if CYCLES[gesture] else 0.0
     if gesture == "type":
         first, second = _bump(part, 0.0, 0.5), _bump(part, 0.5, 1.0)
-        on_keys = Hand(x=0.66, y=0.22, turn=-6.0, thumb=0.8)
+
+        def on_keys(press: float) -> Hand:
+            return Hand(0.62, -0.2 + 0.1 * press, 7.0, 0.55 + 0.45 * press, 0.6, 0.5, 0.5)
+
         return Pose(
-            replace(_pointing(on_keys, first), y=0.22 - 0.12 * first),
-            replace(_pointing(on_keys, second), y=0.22 - 0.12 * second),
+            on_keys(second),
+            on_keys(first),
             max(first, second),
-            -0.6 if first > second else 0.6,
-            -0.44,
+            -1.0 if first > second else 1.0,
         )
     if gesture == "click":
-        aside = 0.12 * math.sin(2 * math.pi * part)
-        press = _bump(part, 0.52, 0.8)
-        right = Hand(0.58 + aside, 0.24, -4.0, 1.0 - 0.18 * press, 0.95, 0.6, 0.5, 0.75)
-        return Pose(Hand(y=0.08), right, press, 0.52 + aside, -0.56)
+        aside = 0.16 * math.sin(2 * math.pi * part)
+        press = _bump(part, 0.55, 0.85)
+        hand = Hand(aside + 0.06, -0.2 + 0.05 * press, 4.0, 0.6 + 0.3 * press, 0.62, 0.55, 0.7)
+        return Pose(hand, press=press, way=aside)
     if gesture == "touch":
-        press = _bump(part, 0.3, 0.85)
-        right = replace(_pointing(Hand(x=0.71, turn=12.0, thumb=0.35), 1.0), y=0.24 - 0.1 * press)
-        return Pose(Hand(y=0.08), right, press, 0.56, -0.4)
+        press = _bump(part, 0.25, 0.85)
+        return Pose(Hand(0.1, -0.3 + 0.12 * press, 6.0, 1.0, 0.12, 0.1, 0.35), press=press)
     if gesture == "drag":
-        closed = _slope(part, 0.0, 0.2) - _slope(part, 0.7, 0.9)
-        way = _slope(part, 0.2, 0.7) - _slope(part, 0.85, 1.0)
-        bent = 1.0 - 0.85 * closed
-        right = Hand(0.44 + 0.36 * way, 0.04 * closed, 4.0, bent, bent, bent, bent, bent)
-        return Pose(Hand(y=0.04), right)
+        way = _slope(part, 0.15, 0.6) - _slope(part, 0.8, 1.0)
+        held = _slope(part, 0.0, 0.12) - _slope(part, 0.64, 0.76)
+        bent = 0.75 - 0.4 * held
+        aside = -0.4 + 0.8 * way
+        return Pose(
+            Hand(aside, -0.24 + 0.08 * held, 0.0, bent, bent, bent, bent), press=held, way=aside
+        )
     if gesture == "scroll":
         swipe = math.sin(2 * math.pi * part)
-        right = Hand(0.62, 0.05 + 0.12 * swipe, 0.0, 1.0, 1.0, 0.2, 0.15, 0.4)
-        return Pose(Hand(y=0.04), right)
-    if gesture == "done":
-        up = 0.1 * math.sin(math.pi * min(1.0, part / 0.45))
-        thumb = Hand(0.72, 0.1 - up, 82.0, 0.42, 0.5, 0.45, 0.45, 1.05, 0.0)
-        return Pose(thumb, replace(thumb))
-    # The hands float one after the other, not in step.
-    wave = 2 * math.pi * part
-    return Pose(
-        Hand(y=-0.06 * math.sin(wave), turn=8.0 + 3.0 * math.sin(wave)),
-        Hand(y=0.05 * math.sin(wave), turn=8.0 - 3.0 * math.sin(wave)),
-    )
+        hand = Hand(0.06, -0.2, 4.0, 0.7 + 0.2 * swipe, 0.5, 0.45, 0.7)
+        return Pose(hand, press=1.0, way=swipe)
+    return Pose(Hand())
 
 
-def _mix(a: Hand, b: Hand, part: float) -> Hand:
+def _mix(a: Hand | None, b: Hand | None, part: float) -> Hand | None:
+    if a is None or b is None:
+        return b
     return Hand(*(x + (y - x) * part for x, y in zip(astuple(a), astuple(b), strict=True)))
 
 
 class Hands(QObject):
     """Moves and paints the hands for the widget that shows them."""
 
-    def __init__(self, owner: QWidget, *, floats: bool = True) -> None:
+    def __init__(self, owner: QWidget) -> None:
         super().__init__(owner)
         self._owner = owner
-        #: Whether resting hands float from time to time.
-        self._floats = floats
         self.gesture = "rest"
-        self._before: Pose | None = None
-        self._prop_before = ""
-        self._since = time.monotonic()
+        self._before = "rest"
+        self._last: Pose | None = None
+        self._since = -math.inf
         self._next: str | None = None
-        self._came = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self._tick)
-        self._pause = QTimer(self)
-        self._pause.setSingleShot(True)
-        self._pause.timeout.connect(self._float)
 
     @property
     def moving(self) -> bool:
         return self._timer.isActive()
 
     @property
-    def busy(self) -> bool:
-        """Whether the hands do something, or are still on their way back to rest."""
-        return self.gesture != "rest" or self._before is not None
+    def shown(self) -> float:
+        """0 without hands, 1 with hands, and between while they come or leave."""
+        part = 1.0 if theme.reduced_motion() else _slope(self._seconds, 0.0, BLEND_SECONDS)
+        if self.gesture == "rest":
+            return 0.0 if self._before == "rest" else 1.0 - part
+        return part if self._before == "rest" else 1.0
+
+    @property
+    def _seconds(self) -> float:
+        return time.monotonic() - self._since
 
     def play(self, gesture: str) -> None:
         """Show this gesture now, until another one follows."""
@@ -184,8 +167,8 @@ class Hands(QObject):
         self._next = None
         if gesture == self.gesture:
             return
-        self._before, self._prop_before = self._now(), _PROPS.get(self.gesture, "")
-        self.gesture = gesture
+        self._last = self._now() if self.shown > 0.0 else None
+        self._before, self.gesture = self.gesture, gesture
         self._since = time.monotonic()
         self.wake()
 
@@ -194,201 +177,193 @@ class Hands(QObject):
 
         A step often takes less time than its gesture.
         """
-        left = CYCLES[self.gesture] - (time.monotonic() - self._since)
-        if self.gesture == "rest" or left <= 0 or not self.moving:
+        if not self.moving or self._seconds >= CYCLES[self.gesture]:
             self.play(gesture)
         else:
             self._next = gesture
 
-    def appear(self) -> None:
-        """Grow to the full size, now that the widget shows."""
-        self._came = self._since = time.monotonic()
-        self.wake()
-
     def wake(self) -> None:
         if theme.reduced_motion():
             self.sleep()
-        elif self._owner.isVisible() and (self.busy or self._floats):
-            self._pause.stop()
+        elif self._owner.isVisible() and self.shown + (self.gesture != "rest") > 0.0:
             self._timer.start()
         self._owner.update()
 
     def sleep(self) -> None:
         self._timer.stop()
-        self._pause.stop()
-        self._before = None
         if self._next is not None:
             self.gesture, self._next = self._next, None
-
-    def _float(self) -> None:
-        self._since = time.monotonic()
-        self.wake()
+        self._before, self._last = self.gesture, None
 
     def _tick(self) -> None:
         if not self._owner.isVisible():
             self.sleep()
             return
-        seconds = time.monotonic() - self._since
-        if seconds >= BLEND_SECONDS:
-            self._before = None
-        if seconds >= CYCLES[self.gesture]:
-            if self._next is not None:
-                self.play(self._next)
-            elif self.gesture == "done":
-                self.play("rest")
-            elif self.gesture == "rest":
-                self._timer.stop()
-                self._pause.start(random.randint(*REST_MS))
-        if not self.busy and not self._floats:
-            self._timer.stop()
-            self._pause.stop()
+        if self._next is not None and self._seconds >= CYCLES[self.gesture]:
+            self.play(self._next)
+        elif self.gesture == "rest" and self._seconds >= BLEND_SECONDS:
+            self.sleep()
         self._owner.update()
 
     def _now(self) -> Pose:
         if theme.reduced_motion():
             return pose(self.gesture, 0.0)
-        seconds = time.monotonic() - self._since
-        if self.gesture == "rest" and not self.moving:
-            seconds = 0.0
-        goal = pose(self.gesture, seconds)
-        if self._before is None:
+        if self.gesture == "rest" and self._last is not None:
+            return self._last
+        goal = pose(self.gesture, self._seconds)
+        part = _slope(self._seconds, 0.0, BLEND_SECONDS)
+        if self._last is None or part >= 1.0:
             return goal
-        part = _slope(seconds, 0.0, BLEND_SECONDS)
-        return Pose(
-            _mix(self._before.left, goal.left, part),
-            _mix(self._before.right, goal.right, part),
-            goal.press * part,
-            goal.x,
-            goal.y,
+        return replace(
+            goal,
+            right=_mix(self._last.right, goal.right, part) or goal.right,
+            left=_mix(self._last.left, goal.left, part),
+            press=goal.press * part,
         )
 
-    def paint(self, painter: QPainter, center: QPointF, height: float, dark: bool) -> None:
-        """Paint both hands, each this high. They reach 1.3 heights aside and 0.8 up and down."""
+    def paint(self, painter: QPainter, center: QPointF, height: float) -> None:
+        """Paint the hands, each this high. All reaches 1.25 heights aside, 0.75 up and down."""
+        shown = self.shown
+        if shown <= 0.0:
+            return
         now = self._now()
-        ink, edge = (LIGHT, DARK) if dark else (DARK, LIGHT)
+        gesture = self._before if self.gesture == "rest" else self.gesture
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(center)
-        if self.moving:
-            height *= 0.4 + 0.6 * _slope(time.monotonic() - self._came, 0.0, BLEND_SECONDS)
-        painter.scale(height, height)
-        shown = 1.0
-        if self._before is not None:
-            shown = _slope(time.monotonic() - self._since, 0.0, BLEND_SECONDS)
-        prop = _PROPS.get(self.gesture, "")
-        if self._before is not None and self._prop_before != prop:
-            calm = replace(now, press=0.0)
-            self._paint_prop(painter, self._prop_before, calm, ink, edge, 1.0 - shown)
-        self._paint_prop(
-            painter, prop, now, ink, edge, 1.0 if self._prop_before == prop else shown
-        )
+        # They come down from behind the head, and go back there.
+        painter.translate(0.0, -0.45 * height * (1.0 - shown))
+        painter.scale(height * (0.35 + 0.65 * shown), height * (0.35 + 0.65 * shown))
+        _PROPS[gesture](painter, now)
         for hand, side in ((now.left, -1.0), (now.right, 1.0)):
-            painter.save()
-            painter.scale(side, 1.0)
-            _paint_hand(painter, hand, ink, edge)
-            painter.restore()
-        if prop and now.press > 0.05:
-            _paint_rays(painter, now, ink, edge)
+            if hand is not None:
+                painter.save()
+                painter.scale(side, 1.0)
+                _paint_hand(painter, hand)
+                painter.restore()
         painter.restore()
 
-    def _paint_prop(
-        self, painter: QPainter, prop: str, now: Pose, ink: QColor, edge: QColor, shown: float
-    ) -> None:
-        if not prop or shown <= 0.0:
-            return
-        painter.setOpacity(shown)
-        pressed = PRESSED if now.press > 0.35 else ink
-        if prop == "keyboard":
-            _paint_keyboard(painter, now, ink, edge)
-        elif prop == "mouse":
-            _paint_mouse(painter, now.x, ink, edge, pressed)
-        else:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            for color, width in ((edge, 0.17), (pressed, 0.08)):
-                painter.setPen(QPen(color, width))
-                reach = 0.17 + 0.05 * now.press
-                painter.drawEllipse(QPointF(now.x, now.y), reach, reach)
-        painter.setOpacity(1.0)
+
+def _metal(top: float, bottom: float, *colors: str) -> QLinearGradient:
+    shade = QLinearGradient(0.0, top, 0.0, bottom)
+    for number, color in enumerate(colors):
+        shade.setColorAt(number / (len(colors) - 1), QColor(color))
+    return shade
 
 
-def _line(painter: QPainter, line: QLineF, width: float, color: QColor) -> None:
-    painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    painter.drawLine(line)
-
-
-def _finger(x: float, y: float, angle: float, length: float) -> QLineF:
-    way = math.radians(angle)
-    return QLineF(x, y, x + math.sin(way) * length, y - math.cos(way) * length)
-
-
-def _paint_hand(painter: QPainter, hand: Hand, ink: QColor, edge: QColor) -> None:
+def _paint_hand(painter: QPainter, hand: Hand) -> None:
     painter.translate(hand.x, hand.y)
     painter.rotate(hand.turn)
-    thumb = -88.0 + 31.0 * hand.open
-    # Base, angle, length and width of each finger, and how straight it is.
-    parts = [
-        (_finger(-0.19, 0.06, -17.0 * hand.open, 0.08 + 0.28 * hand.index), 0.165),
-        (_finger(-0.06, 0.02, -5.0 * hand.open, 0.08 + 0.32 * hand.middle), 0.165),
-        (_finger(0.08, 0.03, 8.0 * hand.open, 0.08 + 0.29 * hand.ring), 0.16),
-        (_finger(0.2, 0.09, 22.0 * hand.open, 0.08 + 0.21 * hand.little), 0.15),
-        (_finger(-0.14, 0.28, thumb, 0.08 + 0.26 * hand.thumb), 0.175),
-    ]
-    palm = QRectF(-0.285, -0.04, 0.57, 0.54)
-    # A thin edge in the other color keeps the hands clear on any background.
-    for color, more in ((edge, 0.05), (ink, 0.0)):
-        for line, width in parts:
-            _line(painter, line, width + 2 * more, color)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color)
-        painter.drawRoundedRect(palm.adjusted(-more, -more, more, more), 0.26, 0.26)
-    if hand.open < 0.5:
-        # Seen from the side, the bent fingers lie on each other.
-        for x in (-0.125, 0.01, 0.14):
-            _line(painter, QLineF(x, -0.2, x, 0.04), 0.045, edge)
+    painter.setPen(QPen(_EDGE, 0.045))
+    # The thumb is on the side of the other hand.
+    painter.save()
+    painter.translate(-0.25, 0.08)
+    painter.rotate(24.0)
+    _finger(painter, 0.19, 0.16 + 0.24 * hand.thumb)
+    painter.restore()
+    for x, bent, slant, long in (
+        (0.27, hand.little, -9.0, 0.36),
+        (0.075, hand.middle, -2.0, 0.42),
+        (-0.125, hand.index, 4.0, 0.42),
+    ):
+        painter.save()
+        painter.translate(x, 0.1)
+        painter.rotate(slant)
+        _finger(painter, 0.2, 0.18 + long * bent)
+        painter.restore()
+    back = QPainterPath()
+    back.addRoundedRect(QRectF(-0.33, -0.36, 0.72, 0.56), 0.27, 0.27)
+    painter.setBrush(_metal(-0.36, 0.2, "#A3AEC0", "#5C6980", "#3B485B"))
+    painter.drawPath(back)
+    # A light on its back, as on the hands of the drawing.
+    painter.setPen(QPen(LIT, 0.06, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    painter.drawLine(QPointF(-0.07, -0.21), QPointF(0.13, -0.21))
 
 
-def _paint_keyboard(painter: QPainter, now: Pose, ink: QColor, edge: QColor) -> None:
-    painter.setPen(QPen(edge, 0.17))
-    body = QRectF(-1.05, -0.6, 2.1, 0.82)
-    painter.drawRoundedRect(body, 0.14, 0.14)
-    painter.setPen(QPen(ink, 0.07))
-    painter.setBrush(edge)
-    painter.drawRoundedRect(body, 0.14, 0.14)
+def _finger(painter: QPainter, width: float, length: float) -> None:
+    painter.setBrush(_metal(0.0, length, "#5C6980", "#93A0B5", "#D3DAE6"))
+    painter.drawRoundedRect(QRectF(-width / 2, 0.0, width, length), width / 2, width / 2)
+
+
+def _paint_keyboard(painter: QPainter, now: Pose) -> None:
+    # Its far edge is shorter: it lies in front of the robot.
+    slab = QPainterPath()
+    slab.moveTo(-0.98, 0.14)
+    slab.lineTo(0.98, 0.14)
+    slab.lineTo(1.16, 0.6)
+    slab.lineTo(-1.16, 0.6)
+    slab.closeSubpath()
+    pen = QPen(QColor("#6B7890"), 0.1)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(QColor("#262C37"))
+    painter.drawPath(slab)
     painter.setPen(Qt.PenStyle.NoPen)
-    for row, count in enumerate((6, 5)):
-        for key in range(count):
-            x = (key - (count - 1) / 2) * 0.32
-            lit = row == 0 and now.press > 0.35 and abs(x - now.x) < 0.2
-            painter.setBrush(PRESSED if lit else ink)
-            painter.drawRoundedRect(QRectF(x - 0.1, -0.49 + row * 0.25, 0.2, 0.15), 0.04, 0.04)
+    for row, (y, step) in enumerate(((0.2, 0.36), (0.41, 0.4))):
+        for key in range(-2, 3):
+            lit = row == 1 and now.press > 0.3 and key == now.side
+            wide, high = (0.36, 0.16) if lit else (0.27, 0.12)
+            painter.setBrush(LIT if lit else QColor("#8B98AD"))
+            place = QRectF(key * step - wide / 2, y + (0.12 - high) / 2, wide, high)
+            painter.drawRoundedRect(place, 0.04, 0.04)
 
 
-def _paint_mouse(
-    painter: QPainter, x: float, ink: QColor, edge: QColor, pressed: QColor
-) -> None:
-    body = QRectF(x - 0.27, -0.6, 0.54, 0.84)
-    painter.setBrush(edge)
-    for color, width in ((edge, 0.17), (ink, 0.07)):
-        painter.setPen(QPen(color, width))
-        painter.drawRoundedRect(body, 0.27, 0.27)
-    if pressed != ink:
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(pressed)
-        painter.drawPie(QRectF(x - 0.22, -0.55, 0.44, 0.5), 90 * 16, 90 * 16)
-    _line(painter, QLineF(x, -0.58, x, -0.3), 0.06, ink)
+def _paint_mouse(painter: QPainter, x: float, button: QColor, wheel: QColor) -> None:
+    body = QPainterPath()
+    body.addRoundedRect(QRectF(x - 0.42, 0.02, 0.84, 0.62), 0.36, 0.3)
+    painter.setPen(QPen(QColor("#6B7890"), 0.06))
+    painter.setBrush(_metal(0.0, 0.64, "#3B4454", "#262C37"))
+    painter.drawPath(body)
+    painter.setPen(QPen(button, 0.07, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    painter.drawLine(QPointF(x - 0.24, 0.52), QPointF(x - 0.1, 0.55))
+    painter.setPen(QPen(wheel, 0.09, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    painter.drawLine(QPointF(x + 0.04, 0.45), QPointF(x + 0.04, 0.54))
 
 
-def _paint_rays(painter: QPainter, now: Pose, ink: QColor, edge: QColor) -> None:
-    painter.setOpacity(min(1.0, now.press * 1.4))
-    for angle in (-38.0, 0.0, 38.0):
-        way = math.radians(angle)
-        near, far = 0.17 + 0.04 * now.press, 0.25 + 0.06 * now.press
-        line = QLineF(
-            now.x + math.sin(way) * near,
-            now.y - math.cos(way) * near,
-            now.x + math.sin(way) * far,
-            now.y - math.cos(way) * far,
-        )
-        _line(painter, line, 0.13, edge)
-        _line(painter, line, 0.065, ink)
-    painter.setOpacity(1.0)
+def _with_mouse(painter: QPainter, now: Pose) -> None:
+    dim = QColor("#8B98AD")
+    _paint_mouse(painter, now.way, LIT if now.press > 0.3 else dim, dim)
+
+
+def _with_wheel(painter: QPainter, now: Pose) -> None:
+    _paint_mouse(painter, 0.0, QColor("#8B98AD"), LIT)
+    # Two small arrows tell the way the page goes.
+    for side, way in ((-0.78, -1.0), (0.78, 1.0)):
+        strength = 90 + round(165 * max(0.0, now.way * way))
+        pen = QPen(rgba(LIT, strength), 0.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        arrow = QPainterPath()
+        arrow.moveTo(side - 0.13, 0.3 - 0.07 * way)
+        arrow.lineTo(side, 0.3 + 0.07 * way)
+        arrow.lineTo(side + 0.13, 0.3 - 0.07 * way)
+        painter.drawPath(arrow)
+
+
+def _with_spot(painter: QPainter, now: Pose) -> None:
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for reach, strength in ((0.2, 255), (0.36, 130)):
+        wide = reach * (0.8 + 0.4 * now.press)
+        painter.setPen(QPen(rgba(LIT, round(strength * (0.35 + 0.65 * now.press))), 0.06))
+        painter.drawEllipse(QPointF(0.0, 0.5), 1.5 * wide, 0.55 * wide)
+
+
+def _with_card(painter: QPainter, now: Pose) -> None:
+    lift = 0.05 * now.press
+    card = QRectF(now.way - 0.3, 0.12 - lift, 0.6, 0.48)
+    painter.setPen(QPen(LIT if now.press > 0.5 else QColor("#6B7890"), 0.06))
+    painter.setBrush(QColor("#262C37"))
+    painter.drawRoundedRect(card, 0.09, 0.09)
+    painter.setPen(QPen(QColor("#8B98AD"), 0.05, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    painter.drawLine(QPointF(now.way - 0.16, 0.5 - lift), QPointF(now.way + 0.16, 0.5 - lift))
+
+
+_PROPS = {
+    "rest": lambda painter, now: None,
+    "type": _paint_keyboard,
+    "click": _with_mouse,
+    "touch": _with_spot,
+    "drag": _with_card,
+    "scroll": _with_wheel,
+}
