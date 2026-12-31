@@ -66,6 +66,29 @@ def test_the_same_control_said_a_little_differently_is_found(messenger: Any, nam
     assert messenger[3]("click", target=name)["ok"]
 
 
+def test_a_reaction_is_found_by_its_emoji(messenger: Any) -> None:  # noqa: F811
+    pane, _, _, call = messenger
+    pressed: list[str] = []
+    pane.controls += [
+        Control("button", name, (110 + 40 * i, 60, 30, 30), lambda name=name: pressed.append(name))
+        for i, name in enumerate(("\U0001f44d", "\u2764\ufe0f", "\U0001f602"))
+    ]
+    call("click", target="\u2764")
+    assert pressed == ["\u2764\ufe0f"]
+    told = call("click", target="\U0001f64f")
+    assert told["code"] == "not_found" and len(pressed) == 1, told
+
+
+@pytest.mark.parametrize("name", ["\u2764\ufe0f", "???"])
+def test_a_conversation_called_only_signs_is_checked_too(messenger: Any, name: str) -> None:  # noqa: F811
+    pane, field, sent, call = messenger
+    told = call("type_text", text="Hello", target="Message", enter=True, expect=name)
+    assert told["cause"] == "target_changed" and sent == [] and field.value == "", told
+    pane.controls[2].name = name
+    assert call("type_text", text="Hello", target="Message", enter=True, expect=name)["ok"]
+    assert sent == ["Hello"]
+
+
 # The preview of a file: its recipient stands beside Send, not above the field
 
 

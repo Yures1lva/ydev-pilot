@@ -982,7 +982,8 @@ class Executor:
         A list of conversations names everybody, so only what stands in the column of the text
         field counts, or the title of the window, or a single name in the row of Send.
         """
-        wanted = normal(self.expected)
+        # A name of only signs, as "???", is compared as it stands and never passed over.
+        wanted = normal(self.expected) or self.expected.strip()
         if not wanted:
             return
         written = self._written.spot if self._written else None
@@ -1000,7 +1001,7 @@ class Executor:
                 here = box[0] < column[0] + column[2] and column[0] < box[0] + box[2]
             if here or self._beside_send(element, scene):
                 names.append(element.name)
-        if not any(f" {wanted} " in f" {normal(name)} " for name in names):
+        if not any(f" {wanted} " in f" {normal(name) or name.strip()} " for name in names):
             raise CommandFailed(
                 f"I do not see {short(self.expected)} where this would go, so I did nothing.",
                 "needs_user",

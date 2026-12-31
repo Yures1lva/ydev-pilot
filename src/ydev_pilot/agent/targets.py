@@ -433,7 +433,15 @@ def normal(name: str) -> str:
     plain = _SIGN_NAMES.get(plain, plain)
     if plain in _NUMBERS:
         return str(_NUMBERS[plain])
-    return plain
+    return plain or _emoji(name)
+
+
+def _emoji(name: str) -> str:
+    """The signs of a name without letters, such as a reaction. A heart is a heart in any style."""
+    # The joiner stays: it makes one family out of several people.
+    return "".join(
+        sign for sign in name if sign == "\u200d" or unicodedata.category(sign) in {"So", "Sk"}
+    ).strip("\u200d`^\u00a8\u00af\u00b4\u00b8")
 
 
 def same_name(first: str, second: str) -> bool:
@@ -480,6 +488,9 @@ def likeness(name: str, other: str) -> float:
         return 0.0
     if a == b:
         return 1.0
+    if not re.search(r"\w", a) or not re.search(r"\w", b):
+        # Emoji have no typing errors: one sign more is another picture.
+        return 0.0
     typos = _distance(a, b)
     if typos <= min(len(a), len(b)) // 5:
         return 0.95 - 0.05 * typos

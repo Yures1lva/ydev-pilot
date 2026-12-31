@@ -9,6 +9,7 @@ from ydev_pilot.agent.targets import (
     close,
     exact,
     fold,
+    likeness,
     nearest_names,
     place_of,
     readings,
@@ -150,3 +151,23 @@ def test_arabic_control_names() -> None:
     assert same_name("حفظ", "Save")
     assert same_name("الإعدادات", "Settings")
     assert not same_name("حفظ", "إلغاء")
+
+
+def test_a_name_of_only_emoji_is_a_name() -> None:
+    heart, thumb = "\u2764\ufe0f", "\U0001f44d"
+    assert same_name(heart, "\u200e\u2764")
+    assert same_name(thumb, thumb)
+    assert not same_name(heart, thumb)
+    assert not same_name(thumb, thumb + "\U0001f3fd")
+    assert not same_name("\u2026", "|")
+    assert not same_name("\u200d", "\u200d")
+
+
+def test_emoji_are_never_nearly_the_same() -> None:
+    man, woman, girl, boy = "\U0001f468", "\U0001f469", "\U0001f467", "\U0001f466"
+    first = "\u200d".join((man, woman, girl, boy))
+    second = "\u200d".join((man, woman, girl, girl))
+    assert likeness(first, first) == 1.0
+    assert likeness(first, second) == 0.0
+    # One family is not four people.
+    assert not same_name(first, man + woman + girl + boy)
