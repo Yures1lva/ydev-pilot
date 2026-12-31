@@ -10,7 +10,7 @@ from test_actions import RecordingBackend
 from test_executor import bench, clock  # noqa: F401
 from ydev_pilot.a11y import ax
 from ydev_pilot.actions.input import PynputActuator
-from ydev_pilot.agent.executor import _contains
+from ydev_pilot.agent.executor import _TO_END, _contains
 
 
 def long_page(bench: Any, *, scrolls: bool = True, reveals: bool = False) -> tuple[Any, Pane]:  # noqa: F811
@@ -135,3 +135,18 @@ def test_only_a_hidden_control_can_be_revealed(monkeypatch: pytest.MonkeyPatch) 
     source.snapshot()
     assert not source.reveal(low)  # only what was read last
     assert ax._CANNOT_COMPLETE
+
+
+@pytest.mark.parametrize(
+    ("value", "focused"), [("Main street", False), ("Main", True), ("", False)]
+)
+def test_a_text_goes_to_the_end_of_what_is_there(
+    bench: Any, value: str, focused: bool  # noqa: F811
+) -> None:
+    field = Control("textbox", "Address", (20, 40, 200, 30), value=value)
+    pane = Pane(1, "Page", controls=[field], focused=field if focused else None)
+    desk = bench(pane)
+    assert desk.say("Type more into Address").ok
+    # With the caret there already, the person or an earlier step put it where it belongs.
+    assert (("keys", *_TO_END) in desk.desktop.input()) is (bool(value) and not focused)
+    assert field.value == value + "more"

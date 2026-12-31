@@ -7,6 +7,7 @@ a text or the picture shows it, or when nothing had to be done.
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -123,6 +124,8 @@ _EFFECT_S = 1.5  # how long an action may take to show something
 _TOLD_S = 1.5  # how much longer when the program itself says whether it worked
 _OPEN_S = 15.0
 _SCROLLS = 12
+#: The keys that bring the caret to the end of a text.
+_TO_END = ["cmd", "down"] if sys.platform == "darwin" else ["ctrl", "end"]
 #: A page glides to its new place.
 _REVEAL_S = 0.3
 _MENU_GONE_S = 1.0  # how long a menu may take to fade away
@@ -1903,11 +1906,15 @@ class Executor:
                 # Refused, so nothing was written. The keyboard needs the window in front.
                 scene = self._look()
                 spot = self._again(spot, scene) or spot
+        to_end = False
         if spot is not None and not (spot.element and spot.element.focused):
             self._hit(scene, spot)
+            # The click puts the caret into the middle of what is there.
+            element = spot.element
+            to_end = element is not None and element.role == "textbox" and bool(element.value)
         ready = self._in_front(self.finder.now())
         try:
-            after = self._write(ready, text)
+            after = self._write(ready, text, to_end=to_end)
         except (CommandFailed, StoppedError, PausedError):
             raise
         except Exception:
@@ -1976,7 +1983,7 @@ class Executor:
         question = f"Does the picture show the text {_quoted(text)} in a field or a document?"
         return bool(self._sees(_changed_view(before, after), question))
 
-    def _write(self, scene: Scene, text: str) -> Scene | None:
+    def _write(self, scene: Scene, text: str, *, to_end: bool = False) -> Scene | None:
         """Type a text once. It does not start again when the user takes over in the middle."""
         begun = False
 
@@ -1984,6 +1991,8 @@ class Executor:
             nonlocal begun
             with self._keys_for(scene.window):
                 begun = True
+                if to_end:
+                    self.hands.press_keys(_TO_END)
                 if not self.policy.enter_sends(scene.window):
                     self.hands.type_text(text)
                     return

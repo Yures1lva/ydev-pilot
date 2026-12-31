@@ -1295,7 +1295,7 @@ def test_silent_field_update_is_accepted_from_a_fresh_read(bench: Any) -> None:
     desk = bench(pane)
     executor = desk.executor()
 
-    def write(scene: Any, text: str) -> None:
+    def write(scene: Any, text: str, **_: Any) -> None:
         pane.controls[1].value = text
         return None
 
@@ -1313,7 +1313,7 @@ def test_silent_update_in_the_focused_field_is_accepted(bench: Any) -> None:
     desk = bench(pane)
     executor = desk.executor()
 
-    def write(scene: Any, text: str) -> None:
+    def write(scene: Any, text: str, **_: Any) -> None:
         pane.focused = pane.controls[0]
         pane.controls[0].value = text
         return None
