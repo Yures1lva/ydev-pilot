@@ -527,6 +527,24 @@ def nearest_names(description: str, elements: Iterable[Element], limit: int = 5)
     return sorted(shared, key=lambda name: -shared[name])[:limit]
 
 
+def names_below(
+    elements: Iterable[Element], box: tuple[int, int, int, int], limit: int = 6
+) -> list[str]:
+    """What a page has under the lower edge of its window, from top to bottom, with its end."""
+    left, top, width, height = box
+    under = [
+        element
+        for element in elements
+        if element.name
+        and element.role in CONTROLS
+        and not element.visible
+        and element.center[1] >= top + height
+        and left <= element.center[0] < left + width
+    ]
+    names = list(dict.fromkeys(e.name for e in sorted(under, key=lambda e: e.center[1])))
+    return names if len(names) <= limit else [*names[:2], *names[2 - limit :]]
+
+
 def _overlap(a: str, b: str) -> float:
     """The share of letter pairs that two names have in common."""
     pairs = [{text[i : i + 2] for i in range(len(text) - 1)} for text in (normal(a), normal(b))]

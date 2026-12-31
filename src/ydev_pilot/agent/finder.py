@@ -37,6 +37,7 @@ from ydev_pilot.agent.targets import (
     close,
     exact,
     likeness,
+    names_below,
     nearest_names,
     place_of,
     readings,
@@ -480,12 +481,18 @@ class Finder:
                 f'Say "{name} in {elsewhere}" if you mean that one.',
             )
         names = nearest_names(target, scene.elements)
+        seen = (
+            f"I can see these there: {', '.join(names)}."
+            if names
+            else "Nothing on the screen looks like it."
+        )
+        # "The button at the end of the page" is no name, so tell what the end has.
+        below = names_below(scene.elements, scene.window.box) if scene.window else []
+        rest = f"Out of sight further down: {', '.join(below)}." if below else ""
         return CommandFailed(
             error,
             "not_found",
-            f"I can see these there: {', '.join(names)}."
-            if names
-            else "Nothing on the screen looks like it.",
+            " ".join(filter(None, (seen, rest))),
             "Use the name that is on the screen, or open the page with it first.",
         )
 

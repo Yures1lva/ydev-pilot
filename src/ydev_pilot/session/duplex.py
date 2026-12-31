@@ -821,6 +821,7 @@ class DuplexSession:
         summary = self._told(summary)
         if summary:
             told = [self._told(str(detail)) for detail in details if detail]
+            told = [detail for detail in told if detail != summary]
             self._show(request, " ".join([summary, *told]))
             self._say(request, summary)
         if ok:

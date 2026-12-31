@@ -963,6 +963,19 @@ def test_an_ambiguous_executor_target_returns_its_fix_to_the_model() -> None:
     assert 'click {"target": "Open"}' in prompt
 
 
+def test_after_a_checked_step_the_model_is_told_to_end_when_the_goal_is_met() -> None:
+    brain = FakeBrain(
+        [native("click", {"target": "OK"}), native("done", {"summary": "Clicked OK"})]
+    )
+    brain.vision = False
+    loop, _, _ = make_loop(brain, executor=FakeExecutor())
+
+    assert loop.run("Click OK").ok
+    first, second = (call[0][-1]["content"] for call in brain.calls)
+    assert "call done now" not in first
+    assert "call done now" in second and "do not scroll or look around" in second
+
+
 def test_a_failed_executor_call_uses_the_existing_repeat_stop() -> None:
     class Ambiguous(FakeExecutor):
         def click_on(

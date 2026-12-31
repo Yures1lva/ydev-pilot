@@ -637,6 +637,16 @@ def test_failed_task_shows_the_reason_and_the_fix() -> None:
         ]
 
 
+def test_the_same_sentence_is_not_told_twice() -> None:
+    backend = FakeBackend(route="act")
+    twice = "I was going in circles, so I stopped."
+    backend.result = {"ok": False, "summary": twice, "reason": twice, "code": "unverified"}
+    with live(backend) as (session, log, _):
+        session.submit_text("Click Back")
+        assert wait_for(lambda: log.statuses() == ["failed"])
+        assert log.replies() == [twice]
+
+
 @pytest.mark.parametrize(
     ("code", "status"),
     [("needs_user", "asked"), ("declined", "cancelled"), ("stopped", "cancelled")],

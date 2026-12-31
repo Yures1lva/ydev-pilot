@@ -73,7 +73,9 @@ _EXECUTOR_TOOLS = {
 _REMEMBERED = 25
 _GO_ON = (
     "All of these are done, in this order, and the screenshot shows their result. "
-    "Go on with the next action. Do not start over."
+    "When they are everything the goal asks for, call done now: what was typed or clicked has been "
+    "checked, so do not scroll or look around for it. Otherwise go on with the next action. "
+    "Do not start over."
 )
 #: The same action on the same picture this many times means that the task goes in circles.
 _CIRCLES = 3

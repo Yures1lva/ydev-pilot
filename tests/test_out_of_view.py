@@ -9,8 +9,10 @@ from fake_desktop import Control, Pane
 from test_actions import RecordingBackend
 from test_executor import bench, clock  # noqa: F401
 from ydev_pilot.a11y import ax
+from ydev_pilot.a11y.types import Element
 from ydev_pilot.actions.input import PynputActuator
 from ydev_pilot.agent.executor import _TO_END, _contains
+from ydev_pilot.agent.targets import names_below
 
 
 def long_page(bench: Any, *, scrolls: bool = True, reveals: bool = False) -> tuple[Any, Pane]:  # noqa: F811
@@ -71,6 +73,26 @@ def test_what_cannot_be_reached_is_not_clicked(bench: Any) -> None:  # noqa: F81
         "Finish is outside the visible part of Page, so I did not touch it."
     )
     assert "left" not in [event[0] for event in desk.desktop.input()] and not pane.typed
+
+
+def test_a_description_is_answered_with_what_lies_below(bench: Any) -> None:  # noqa: F811
+    desk, pane = long_page(bench)
+    pane.controls.append(Control("button", "Beside", (5000, 900, 120, 30)))
+    result = desk.say("Click the button that is right at the end of the page")
+    assert (result.ok, result.code) == (False, "not_found")
+    assert result.reason.endswith("Out of sight further down: Finish.")
+
+
+def test_a_long_page_tells_its_first_and_its_last_names() -> None:
+    def button(number: int, visible: bool = False) -> Element:
+        box = (10, 100 * number, 50, 20)
+        return Element(number, "button", f"B{number}", None, box, visible=visible)
+
+    window = (0, 0, 400, 300)
+    page = [button(n, n < 3) for n in range(12, 0, -1)]
+    assert names_below(page, window) == ["B3", "B4", "B9", "B10", "B11", "B12"]
+    assert names_below([button(5, True)], window) == []
+    assert names_below(page[:-1][-4:], window) == ["B3", "B4", "B5"]
 
 
 def test_scroll_to_goes_on_until_it_shows(bench: Any) -> None:  # noqa: F811
