@@ -42,6 +42,7 @@ After `partial` or `uncertain` the same step is refused until `look` was called.
 - Forwarding a message always asks on a card, also in the auto mode, because WhatsApp does not tell a program who is marked in its list "Send to". The last Forward button, and Enter in that list, need the name as `expect`. Without it, without a yes, or when the list does tell that somebody else is marked, nothing is sent. The Forward entry of a menu only opens the list and does not ask.
 - A control is only clicked when its name fits. When the named one is gone, the step ends with `not_found` and the names that are there.
 - `choose_file` takes the whole path of one file. It waits up to 5 seconds for the window of macOS that asks for a file, goes to the path there, checks that it arrived whole and presses Open. It sends nothing. Mac only.
+- To choose from a drop-down list of a web page, click the list by its name and then the entry by its name. The picture shows the open list, and menus of other programs are never in it. Mac only.
 - After a menu or a dialog closed, `look` waits up to 1.5 seconds for what follows, such as a file dialog or a preview.
 
 One list that attaches a file, with the names that WhatsApp uses in Portuguese:

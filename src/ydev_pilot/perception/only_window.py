@@ -61,6 +61,13 @@ def photograph(window: Window) -> Shot:
     return Shot(image, 1, origin, scale, display_scale=max(1.0, scale))
 
 
+def _meet(one: Window, other: Window) -> bool:
+    """Whether a part of one window lies on the other."""
+    left, top, width, height = one.box
+    x, y, wide, high = other.box
+    return left < x + wide and x < left + width and top < y + high and y < top + height
+
+
 def blurred(image: Image.Image, width: int, height: int) -> Image.Image:
     """The picture with one dot for 8 points of the window. What is gone cannot be brought back.
 
@@ -109,21 +116,14 @@ class ChosenWindow(ScopedWindows):
         They belong to what the person allowed, and without them the picture shows an old state.
         """
         asks = getattr(self.source, "is_popover", None)
-        if not callable(asks):
-            return []
+        menus = getattr(self.source, "menus", None)
         above: list[Window] = []
         for one in self.source.windows():
             if self.matches(one):
-                left, top, width, height = one.box
-                return [
-                    other
-                    for other in reversed(above)
-                    if other.box[0] < left + width
-                    and left < other.box[0] + other.box[2]
-                    and other.box[1] < top + height
-                    and top < other.box[1] + other.box[3]
-                    and asks(other)
-                ]
+                floating = [w for w in above if _meet(w, one) and asks(w)] if callable(asks) else []
+                # macOS keeps menus apart from the windows. They are always in front.
+                opened = menus(one) if callable(menus) else []
+                return [w for w in (*reversed(floating), *reversed(opened)) if _meet(w, one)]
             if not one.own and one.pid > 0 and one.pid == self._pid:
                 above.append(one)
         return []

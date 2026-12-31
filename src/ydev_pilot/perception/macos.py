@@ -26,6 +26,8 @@ _services = ctypes.CDLL(
 )
 #: Normal, floating, torn off and modal windows. The menu bar, the Dock and menus are above.
 _LAYERS = range(0, 20)
+#: Where macOS opens menus, also the list of a choice on a web page.
+_MENU_LAYER = 101
 AX_TIMEOUT = 1.0
 _DIALOGS = {"AXDialog", "AXSystemDialog"}
 _FILE_PANELS = {"open-panel", "save-panel", "GoToWindow"}
@@ -72,6 +74,27 @@ class MacWindows(DesktopWindows):
             )
             found.append((window, layer > 0 or floats))
         return found
+
+    def menus(self, program: Window) -> list[Window]:
+        """The open menus of the program of this window, the one in front first.
+
+        They are no windows to work in, so windows() leaves them out.
+        """
+        options = Quartz.kCGWindowListOptionOnScreenOnly
+        return [
+            Window(
+                id=int(entry["kCGWindowNumber"]),
+                app=program.app,
+                pid=program.pid,
+                box=tuple(
+                    round(entry["kCGWindowBounds"][side]) for side in ("X", "Y", "Width", "Height")
+                ),
+            )
+            for entry in Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+            if int(entry["kCGWindowLayer"]) == _MENU_LAYER
+            and int(entry["kCGWindowOwnerPID"]) == program.pid
+            and entry.get("kCGWindowAlpha", 1)
+        ]
 
     def hit(self, place: tuple[int, int]) -> int:
         """The id of the window that would get a click here, 0 when the system does not tell.

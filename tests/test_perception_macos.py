@@ -115,6 +115,32 @@ def test_a_tip_is_in_front_with_its_program(monkeypatch: pytest.MonkeyPatch) -> 
     assert source.activate(source.windows()[0])
 
 
+def test_only_the_menus_of_the_program_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = [
+        {
+            "kCGWindowNumber": number,
+            "kCGWindowLayer": layer,
+            "kCGWindowOwnerPID": pid,
+            "kCGWindowAlpha": alpha,
+            "kCGWindowBounds": {"X": 5, "Y": 6, "Width": 70, "Height": 80},
+            "kCGWindowOwnerName": "Safari",
+        }
+        for number, layer, pid, alpha in (
+            (1, 101, 10, 1), (2, 101, 10, 1), (3, 101, 20, 1), (4, 101, 10, 0), (5, 0, 10, 1),
+        )
+    ]  # fmt: skip
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", lambda *args: entries)
+
+    source = macos.MacWindows()
+    found = source.menus(macos.Window(5, app="Safari", pid=10))
+
+    assert [(menu.id, menu.pid, menu.box) for menu in found] == [
+        (1, 10, (5, 6, 70, 80)), (2, 10, (5, 6, 70, 80)),
+    ]  # fmt: skip
+    # A menu is still no window to work in.
+    assert [window.id for window, _ in source.read()] == [5]
+
+
 class _NoApp:
     @staticmethod
     def runningApplicationWithProcessIdentifier_(pid: int) -> None:
