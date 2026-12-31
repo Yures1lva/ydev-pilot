@@ -5,8 +5,10 @@ from __future__ import annotations
 import math
 import sys
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from PySide6.QtCore import (
     QEasingCurve,
@@ -208,6 +210,32 @@ class IdleOrb(GlassPanel):
         return body.center(), min(body.width(), body.height()) / 2.9
 
 
+def _text_button(p: Any) -> list[str]:
+    return [
+        rule(
+            "QToolButton#textButton",
+            f"color: {css(p.accent)}",
+            "background: transparent",
+            "border: 1px solid transparent",
+            "border-radius: 8px",
+            "padding: 2px 8px",
+            "font-weight: 600",
+        ),
+        rule("QToolButton#textButton:hover", f"background: {css(p.control_hover)}"),
+        rule("QToolButton#textButton:focus", f"border-color: {css(p.accent)}"),
+    ]
+
+
+def _details_button(parent: QWidget) -> QToolButton:
+    """Opens the timeline. It shows beside the end of a task."""
+    button = QToolButton(parent)
+    button.setObjectName("textButton")
+    button.setFont(font(theme.FONT_PX))
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.hide()
+    return button
+
+
 class Caption(GlassPanel):
     """What is heard, and then the answer, beside the icon."""
 
@@ -225,6 +253,7 @@ class Caption(GlassPanel):
         self.stop.setIconSize(QSize(20, 20))
         self.stop.setIcon(icons.icon("stop", palette.text))
         self.stop.hide()
+        self.details = _details_button(self)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hide()
 
@@ -243,8 +272,11 @@ class Caption(GlassPanel):
     def fit(self, room: int) -> QSize:
         """Lay the text out in this width at most, and return the size of the panel."""
         margin = theme.PANEL_MARGIN
-        stop = CAPTION_STOP + 8 if self.stop.isVisibleTo(self) else 0
-        frame = 2 * (margin + CAPTION_PAD) + stop
+        beside = next((one for one in (self.stop, self.details) if one.isVisibleTo(self)), None)
+        button = 0 if beside is None else CAPTION_STOP
+        if beside is self.details:
+            button = self.details.sizeHint().width()
+        frame = 2 * (margin + CAPTION_PAD) + (button + 8 if button else 0)
         metrics = self.label.fontMetrics()
         widest = max(room - frame, 40)
 
@@ -263,12 +295,13 @@ class Caption(GlassPanel):
         high = max(min(needed.height(), limit) + 2, CAPTION_STOP)
         self.label.setText(shown)
         self.label.setGeometry(margin + CAPTION_PAD, margin - 2 + 10, wide, high)
-        self.stop.setGeometry(
-            margin + CAPTION_PAD + wide + 8,
-            margin - 2 + 10 + (high - CAPTION_STOP) // 2,
-            CAPTION_STOP,
-            CAPTION_STOP,
-        )
+        if beside is not None:
+            beside.setGeometry(
+                margin + CAPTION_PAD + wide + 8,
+                margin - 2 + 10 + (high - CAPTION_STOP) // 2,
+                button,
+                CAPTION_STOP,
+            )
         return QSize(wide + frame, high + 20 + 2 * margin - 2)
 
 
@@ -660,6 +693,7 @@ class ReplyCard(GlassPanel):
     """A streamed response with recent history, action chips, and inline confirm."""
 
     confirm_answered = Signal(str, str)
+    expired = Signal()
     collapsed_line_limit = 4
 
     def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
@@ -677,7 +711,9 @@ class ReplyCard(GlassPanel):
         self.confirm: InlineConfirm | None = None
         self.retention_timer = QTimer(self)
         self.retention_timer.setSingleShot(True)
-        self.retention_timer.timeout.connect(lambda: self.fade(False))
+        self.retention_timer.timeout.connect(self._retained)
+        #: Whoever points at the end of a task is about to read it or to press Details.
+        self.pointed_at: Callable[[], bool] = lambda: False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
@@ -691,6 +727,8 @@ class ReplyCard(GlassPanel):
         header.addWidget(self._title)
         header.addStretch(1)
         header.addWidget(self._route)
+        self.details = _details_button(self)
+        header.addWidget(self.details)
 
         self._text = FadingLabel(palette, self)
         self._text.setObjectName("replyText")
@@ -721,6 +759,21 @@ class ReplyCard(GlassPanel):
         """Whether an answer is on its way, or was finished a moment ago."""
         return self.is_streaming or self.retention_timer.isActive()
 
+    @property
+    def has_details(self) -> bool:
+        """Whether a task ended here, so that there is more to tell. A spoken answer has none."""
+        return (
+            self.is_current and not self.is_streaming
+            and self.current_route in {"act", "show", "error"}
+        )  # fmt: skip
+
+    def _retained(self) -> None:
+        if self.pointed_at():
+            self.retention_timer.start()
+            return
+        self.fade(False)
+        self.expired.emit()
+
     def fade(self, visible: bool) -> None:
         super().fade(visible and not self.quiet)
 
@@ -733,6 +786,7 @@ class ReplyCard(GlassPanel):
         self.is_streaming = True
         self.exchanges.append(Exchange(request=request, reply="", route=route))
         self._route.setText(self._route_label(route))
+        self.details.hide()
         self._clear_actions()
         self.clear_confirm()
         self._refresh_text()
@@ -761,6 +815,7 @@ class ReplyCard(GlassPanel):
         self.retention_timer.setInterval(interval)
         if not self.expanded and self.confirm is None:
             self.retention_timer.start()
+        self.details.setVisible(self.current_route in {"act", "show", "error"})
 
     def set_actions(self, commands: list[dict]) -> None:
         self._clear_actions()
@@ -824,6 +879,7 @@ class ReplyCard(GlassPanel):
         self._route.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
         self._text.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
         self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
+        self.details.setText(timeline.words(self._locale)["details"])
         if self.current_route:
             failed = bool(self.exchanges and self.exchanges[-1].status == "failed")
             key = "route_failed" if failed else None
@@ -917,6 +973,7 @@ class ReplyCard(GlassPanel):
                         "font-size: 11px",
                     ),
                     rule("QLabel#replyText", "font-size: 13px"),
+                    *_text_button(p),
                 ]
             )
         )
@@ -939,6 +996,7 @@ class Pill(QWidget):
     reply_voice_changed = Signal(bool)
     settings_requested = Signal()
     timeline_requested = Signal()
+    details_requested = Signal()
     #: Where on the screen the menu should open.
     menu_requested = Signal(QPoint)
     moved_by_person = Signal()
@@ -1054,7 +1112,10 @@ class Pill(QWidget):
         self._orb.hide()
         self._caption = Caption(self._p, self)
         self._caption.stop.clicked.connect(self._stop_clicked)
-        self.reply.retention_timer.timeout.connect(self._end_brief)
+        self._caption.details.clicked.connect(self.details_requested)
+        self.reply.details.clicked.connect(self.details_requested)
+        self.reply.pointed_at = lambda: self._under_mouse
+        self.reply.expired.connect(self._end_brief)
 
         self._mic = MicWaveButton(self._p, self._bar)
         self._mic.clicked.connect(self._mic_clicked)
@@ -1252,6 +1313,7 @@ class Pill(QWidget):
         self._caption.setLayoutDirection(direction)
         self._caption.stop.setAccessibleName(strings.text(self._locale, "stop_task"))
         self._caption.stop.setToolTip(strings.text(self._locale, "stop_task"))
+        self._caption.details.setText(timeline.words(self._locale)["details"])
         self._minimize.setAccessibleName(strings.text(self._locale, "minimize"))
         self._minimize.setToolTip(strings.text(self._locale, "minimize"))
         self._settings.setAccessibleName(strings.text(self._locale, "settings_models"))
@@ -1430,6 +1492,12 @@ class Pill(QWidget):
     def _show_caption(self) -> None:
         if not self._brief:
             return
+        self._caption.details.setVisible(
+            self.reply.has_details
+            and not self._hearing
+            and not self._takeover_active
+            and not self._caption.stop.isVisibleTo(self._caption)
+        )
         if self._takeover_active:
             self._caption.set_text(self.takeover_pill.text, partial=False, keep_end=False)
         elif not self._hearing and self.reply.is_current and self.reply.current_text:
@@ -1956,6 +2024,7 @@ class Pill(QWidget):
                     ),
                     rule("QToolButton#iconButton:hover", f"background: {css(p.control_hover)}"),
                     rule("QToolButton#iconButton:focus", f"border-color: {css(p.accent)}"),
+                    *_text_button(p),
                 ]
             )
         )

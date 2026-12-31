@@ -815,7 +815,9 @@ class DuplexSession:
             status = "asked"
         else:
             status = "cancelled" if code in {"stopped", "declined"} else "failed"
-        self._complete(request, status)
+        kept = ("code", "cause", "state", "error", "failed_step")
+        why = {} if ok else {name: result[name] for name in kept if result.get(name)}
+        self._complete(request, status, **why)
 
     def _wrote(self, request: _Request, text: str) -> None:
         """A piece of an answer. Every sentence is spoken as soon as it is complete."""
@@ -839,19 +841,19 @@ class DuplexSession:
         self._say(request, describe_error(error))
         self._complete(request, "failed")
 
-    def _complete(self, request: _Request, status: str) -> None:
+    def _complete(self, request: _Request, status: str, **why: Any) -> None:
         self._say(request, request.unspoken)
         self._end_reply(request)
         self._publish(
             "response.text.done", response_id=request.response_id, text=request.response.strip()
         )
         self._remember(request, request.response.strip())
-        self._finish(request, status)
+        self._finish(request, status, **why)
 
-    def _finish(self, request: _Request, status: str) -> None:
+    def _finish(self, request: _Request, status: str, **why: Any) -> None:
         request.done = True
         self._set_takeover(False)
-        self._publish("response.done", response_id=request.response_id, status=status)
+        self._publish("response.done", response_id=request.response_id, status=status, **why)
         self._publish_state()
 
     def _remember(self, request: _Request, response: str) -> None:

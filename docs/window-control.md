@@ -24,6 +24,8 @@ A failed step has a `cause`. Only what was observed gets a name.
 
 On macOS the system tells which window would get the click. A layer that lets every click through, such as the frame that some assistants draw around the screen, is therefore not in the way.
 
+The person reads the same in the timeline, in English or Portuguese. Details beside the end of a step opens it. The timeline is kept in memory only; its last line counts the steps that `ydev-pilot diagnostics` keeps for a week.
+
 ## States
 
 | `state` | Meaning |

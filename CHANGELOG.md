@@ -17,6 +17,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The bar tells the program and the step while a list of steps runs, and comes back where you left it, for each screen.
 - A small, blurred miniature shows where Ydev Pilot works in a window that another one covers. `miniature = false` turns it off.
 - `choose_file` lets Claude and ChatGPT choose a file in the window of macOS that a program opened for it, also as a step of `do_steps`.
+- A Details button beside the end of a task opens the timeline. It tells what stopped a step, what was left behind and what helps, and how many steps of Claude and ChatGPT worked in the last week.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 
 ### Changed
@@ -37,6 +38,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - An open menu or drop-down list on macOS, such as the country on a web form in Safari, is in the picture. Clicking it no longer ends with "nothing changed on the screen".
 - The entries of an open menu are read before the page, so that a long web page no longer hides them. A click beside an open menu is refused with the cause `menu_open`, because it would only close the menu.
 - A control called "Nome de teste" is found by that name in a window called "Teste".
+- The timeline no longer shows the steps of Claude and ChatGPT as requests of yours, and no longer calls a step that was stopped a question.
 - Typing goes on when a list of the same program, such as the suggestions of Safari, lies in front of a window that has the keyboard.
 
 ## [0.3.0] - 2026-12-26

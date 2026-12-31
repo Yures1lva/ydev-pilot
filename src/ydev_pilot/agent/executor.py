@@ -538,7 +538,7 @@ class Executor:
         self.finder.invalidate()
         self.report(
             status, error=result.error, how=result.how, seconds=seconds, cause=result.cause,
-            state=result.state,
+            state=result.state, code="" if result.ok else result.code,
         )  # fmt: skip
         return result
 

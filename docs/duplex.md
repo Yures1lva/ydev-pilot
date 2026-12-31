@@ -106,13 +106,13 @@ Use headphones for the most reliable hands-free interruption. Speakers, room aco
 | `takeover` | `active` boolean (true while human mouse takeover pauses an acting task) |
 | `paused` | `active` boolean (true from Pause until Resume, also `held` in `session.state`) |
 | `recovery` | `response_id`, `cause`, `active` (true while a step waits for a window that covers its control) |
-| `response.done` | `response_id`, `status` (`completed`, `cancelled`, `failed` or `asked`) |
+| `response.done` | `response_id`, `status` (`completed`, `cancelled`, `failed` or `asked`), and after a task that did not work what is known of `code`, `cause`, `state`, `error` and `failed_step` |
 | `notice` | `code`, `message`, `values` (an object; model errors add `kind`) |
 | `error` | `message` |
 
 Each item in `computer.commands.commands` has `id`, `kind` and `label`. Optional fields are `x`, `y`, `text` and `confidence`. Command kinds are `click`, `double_click`, `right_click`, `type`, `key`, `scroll`, `wait`, `eyes`, `done` and `ask`.
 
-Each item in `computer.command.results.results` has `id` and `ok`. Failed commands can add `error`.
+Each item in `computer.command.results.results` has `id` and `ok`. Failed commands can add `error`, `code`, `cause` and `state`.
 
 `model` reports model downloads, loading and calls. `phase` is `loading`, then `ready` with the load time in `seconds`. Language and vision models set `role` to `brain`, `eyes` or `decider` and also send `call` with the call time in `seconds`. A language model that fails to load sends a `notice` instead of a `model` event. Voice models set `role` to `listen` or `reply`. A download sends `download` with `done` and `total` bytes (`total` is null when the size is unknown), then `unpacking`. A voice model whose download or loading fails sends `failed`.
 

@@ -160,6 +160,11 @@ def read() -> list[dict[str, Any]]:
     return found
 
 
+def recent() -> list[dict[str, Any]]:
+    """The kept steps that are not too old. Old lines stay in the file until the next step."""
+    return [one for one in read() if one["day"] >= _oldest()]
+
+
 def clear() -> bool:
     """Delete what is kept. Returns whether there was something."""
     with _lock:

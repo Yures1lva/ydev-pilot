@@ -138,7 +138,7 @@ class LocalBackend:
             arguments: dict[str, Any],
             step: int = 0,
             error: str = "",
-            **_: object,
+            **more: object,
         ) -> None:
             on_step()
             key = (action, step)
@@ -147,7 +147,7 @@ class LocalBackend:
                 emit("command", _command(running[key], action, arguments))
             if status in {"done", "denied", "error", "failed"}:
                 ok = status == "done"
-                failed = {} if ok else {"error": error or status}
+                failed = {} if ok else {"error": error or status, **_why(more)}
                 emit("result", {"id": running.pop(key), "ok": ok, **failed})
 
         unsubscribers = [
@@ -244,6 +244,11 @@ def context_text(turns: Sequence[Turn]) -> str:
 
 def _clip(text: str) -> str:
     return text if len(text) <= _CLIP else text[: _CLIP - 3].rstrip() + "..."
+
+
+def _why(details: dict[str, object]) -> dict[str, object]:
+    """What stopped a step and what it left behind, as far as it is known."""
+    return {name: details[name] for name in ("code", "cause", "state") if details.get(name)}
 
 
 def _command(command_id: str, action: str, arguments: dict[str, Any]) -> dict[str, Any]:

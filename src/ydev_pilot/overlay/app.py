@@ -699,6 +699,7 @@ class OverlayApp(QObject):
         self.pill.text_edited.connect(self._schedule_idle)
         self.pill.settings_requested.connect(self._open_model_settings)
         self.pill.timeline_requested.connect(self._toggle_timeline)
+        self.pill.details_requested.connect(self._show_details)
         self.pill.menu_requested.connect(self.tray.menu.popup)
         self.pill.cancel_requested.connect(self.session.cancel)
         self.pill.mic_muted_changed.connect(self._set_mic_muted)
@@ -711,6 +712,10 @@ class OverlayApp(QObject):
     def _toggle_timeline(self) -> None:
         if not self._closing:
             self.timeline_panel.toggle()
+
+    def _show_details(self) -> None:
+        if not self._closing:
+            self.timeline_panel.open()
 
     def _show_question(self, response_id: str, prompt: str, options: list[str]) -> None:
         """Ask at the top right of the screen. The session ends a question nobody answers."""

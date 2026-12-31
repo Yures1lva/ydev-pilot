@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ydev_pilot.overlay import icons, strings
+from ydev_pilot import diagnostics
+from ydev_pilot.overlay import causes, icons, strings
 from ydev_pilot.overlay.confirm import SCREEN_GAP, SHADOW_ROOM, breakable, draw_card
 from ydev_pilot.overlay.pointer import exclude_from_capture
 from ydev_pilot.overlay.theme import FONT_PX, FONT_SMALL_PX, Palette, font
@@ -52,6 +53,9 @@ _TEXTS = {
         "end_failed": "The task failed",
         "end_cancelled": "The task was stopped",
         "end_asked": "I asked you something",
+        "end_halted": "I stopped before the end",
+        "at_step": "Stopped at step {}",
+        "details": "Details",
         "takeover": "You took over, so I paused",
         "secret": "[hidden]",
     },
@@ -72,6 +76,9 @@ _TEXTS = {
         "end_failed": "A tarefa falhou",
         "end_cancelled": "A tarefa foi parada",
         "end_asked": "Fiz uma pergunta para você",
+        "end_halted": "Parei antes de terminar",
+        "at_step": "Parou no passo {}",
+        "details": "Detalhes",
         "takeover": "Você assumiu o controle, então pausei",
         "secret": "[escondido]",
     },
@@ -127,7 +134,7 @@ def label_in(label: str, locale: str) -> str:
 class Entry:
     """One line. state is one of the keys of the texts, and notes stand below it."""
 
-    kind: str  # you, action or end
+    kind: str  # you, helper (another assistant), action or end
     text: str
     state: str = ""
     notes: list[str] = field(default_factory=list)
@@ -156,7 +163,7 @@ class Timeline:
         response = str(data.get("response_id", ""))
         if event_type in {"transcript.final", "input_text"}:
             if text := str(data.get("text", "")).strip():
-                self.add(Entry("you", text))
+                self.add(Entry("helper" if data.get("quiet") else "you", text))
         elif event_type == "computer.commands":
             for command in data.get("commands") or []:
                 label = label_in(str(command.get("label", "")), self.locale)
@@ -178,9 +185,20 @@ class Timeline:
             for entry in self.entries:
                 if entry.key[0] == response and entry.state in {"running", "waiting"}:
                     entry.state = "stopped"
-            state = {"failed": "failed", "cancelled": "stopped"}.get(status, "ok")
+            told = any(e.key[0] == response and e.state == "failed" for e in self.entries)
+            if status == "asked" and causes.is_named(data.get("cause")):
+                status = "halted"
+            state = {"failed": "failed", "halted": "failed", "cancelled": "stopped"}.get(
+                status, "ok"
+            )
             text = self._words.get(f"end_{status}", self._words["end_completed"])
-            self.add(Entry("end", text, state))
+            notes = []
+            if state == "failed":
+                if data.get("failed_step"):
+                    notes.append(self._words["at_step"].format(data["failed_step"]))
+                if not told:  # the step above says it already
+                    notes += causes.explained(data, self.locale)
+            self.add(Entry("end", text, state, notes))
         elif event_type == "error":
             self.add(Entry("end", str(data.get("message", "")), "failed"))
         else:
@@ -231,8 +249,7 @@ class Timeline:
             entry.state = "ok"
         elif entry.state != "denied":
             entry.state = "failed"
-            if error := str(result.get("error") or "").strip():
-                entry.notes.append(error)
+            entry.notes += causes.explained(result, self.locale)
 
 
 _MARKS = {"ok": "listening", "failed": "error", "denied": "error", "waiting": "acting",
@@ -389,7 +406,7 @@ class TimelinePanel(QWidget):
         self.scroll.setWidget(inside)
         # Whoever reads further up is left there. At the end, new entries come into view.
         self._follow = True
-        bar = self.scroll.verticalScrollBar()
+        self._bar = bar = self.scroll.verticalScrollBar()
         bar.valueChanged.connect(self._scrolled)
         bar.rangeChanged.connect(lambda _, end: bar.setValue(end) if self._follow else None)
 
@@ -400,6 +417,11 @@ class TimelinePanel(QWidget):
         layout.addLayout(head)
         layout.addWidget(self._empty, 1)
         layout.addWidget(self.scroll, 1)
+        self.week = QLabel(self)
+        self.week.setFont(font(FONT_SMALL_PX))
+        self.week.setWordWrap(True)
+        self.week.hide()
+        layout.addWidget(self.week)
         self._style()
         # A burst of events is drawn once.
         self._soon = QTimer(self)
@@ -456,8 +478,16 @@ class TimelinePanel(QWidget):
     def toggle(self) -> None:
         if self.isVisible():
             self.hide()
-            return
+        else:
+            self.open()
+
+    def open(self) -> None:
+        """Show the newest entries, also when the panel is open and scrolled up."""
+        self._follow = True
         self.refresh()
+        text = causes.week(diagnostics.recent(), diagnostics.KEEP_DAYS, self.timeline.locale)
+        self.week.setText(text)
+        self.week.setVisible(bool(text))
         if not self._placed:
             self._placed = True
             area = QGuiApplication.primaryScreen().availableGeometry()
@@ -467,6 +497,7 @@ class TimelinePanel(QWidget):
             )
         self.show()
         self.raise_()
+        self._bar.setValue(self._bar.maximum())
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
