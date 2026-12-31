@@ -781,7 +781,7 @@ def test_tabbed_model_settings_dialog_persists_both_model_and_audio_settings(
         saver=lambda value: saved.append(value) or tmp_path / "config.toml",
     )
 
-    assert dialog.tabs.count() == 2
+    assert dialog.tabs.count() == 3
     assert dialog.tabs.tabText(0).replace("&&", "&") == strings.text("en", "settings_tab_models")
     assert dialog.tabs.tabText(1).replace("&&", "&") == strings.text("en", "settings_tab_audio")
 

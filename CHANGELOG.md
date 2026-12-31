@@ -20,6 +20,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A Details button beside the end of a task opens the timeline. It tells what stopped a step, what was left behind and what helps, and how many steps of Claude and ChatGPT worked in the last week.
 - The notices beside the icon, and what the voice says about a task, are in Portuguese when that is the language. Names and typed text stay as they are, and Claude and ChatGPT still get English answers.
 - Hands come out below the floating icon while something is done, and leave afterwards: they type, use the mouse, touch, drag and scroll. In the open bar they take the place of the word for the state.
+- A magnet for the floating icon: it always sticks to the left or the right side, and glides there when you drop it or throw it with the mouse. The new tab Icon in the settings, or `magnet = false`, turns it off.
 - `electron_apps` asks programs such as VS Code to show their buttons and fields. It is empty by default.
 
 ### Changed
@@ -30,6 +31,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - A step with an unsure end is not repeated before a new look, and a message only after a yes on a card. A draft in a messenger is never sent together with new text.
 - A click by `x` and `y` waits for a covered place like a click by name, also when the bar of Ydev Pilot lies there. On macOS a see-through layer of another program no longer counts as a cover, and `ydev-pilot diagnostics` names the program that did.
 - The face is a graphite head now, without a ring. The color of its eyes tells the state: blue listens, violet thinks, mint acts, amber asks, red failed, green is done. The program on macOS has the same icon.
+- The icon and the bar can be dragged up to the menu bar of macOS. Until now they stopped below the middle of the screen. The icon no longer flashes at its old place when it is dropped.
 - The icon stays exactly where it is dropped, and its saved place no longer drifts with each start.
 - Moving the mouse no longer interrupts a look.
 - A step that was stopped before it began no longer ends with "Done" beside the icon. It tells what stopped it.

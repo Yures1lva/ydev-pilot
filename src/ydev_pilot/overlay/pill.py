@@ -52,6 +52,7 @@ from PySide6.QtWidgets import (
 
 from ydev_pilot.interfaces import Bar
 from ydev_pilot.overlay import icons, morph, strings, theme, timeline
+from ydev_pilot.overlay.carry import LAND_MS, Carried, Speed, side
 from ydev_pilot.overlay.confirm import InlineConfirm
 from ydev_pilot.overlay.face import Face, StatusFace
 from ydev_pilot.overlay.hands import Hands, gesture_for
@@ -69,6 +70,8 @@ DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 80
 #: The head, and room for the hands below it.
 ORB_HEIGHT = 108
+#: The clear margin beside the head may be over the edge of the screen.
+ORB_OVER = 11
 ORB_FACE = 23.0
 ORB_HANDS = 25.0
 #: How long the face stays happy after a task that did something.
@@ -216,7 +219,9 @@ class IdleOrb(GlassPanel):
         self.hands.sleep()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        painter = QPainter(self)
+        self.draw(QPainter(self))
+
+    def draw(self, painter: QPainter) -> None:
         middle, radius = self.face_place()
         # The head is before the hands, so that they come out from behind it.
         self.hands.paint(painter, middle + QPointF(0.0, 1.78 * radius), ORB_HANDS)
@@ -1083,6 +1088,13 @@ class Pill(QWidget):
         self._dragging = False
         self._drag_part: QWidget | None = None
         self._drag_origin = QPoint()
+        #: What a person drags, or what glides to a side, in a window of its own.
+        self._carried: Carried | None = None
+        self._carried_from = QPoint()
+        self._carried_offset = QPoint()
+        self._speed = Speed()
+        self._goal: tuple[QPoint, bool] | None = None
+        self._magnet = False
         self._moved = False
         self._dialog_depth = 0
         if parent is None:
@@ -1625,6 +1637,7 @@ class Pill(QWidget):
 
         The areas are in the units of the mouse.
         """
+        self._arrive()
         screen = self.screen()
         if self._dragging or not self.isVisible():
             return False
@@ -1721,39 +1734,43 @@ class Pill(QWidget):
         width, high = self.width(), self._bar.height()
         x, y = room.x() + place[0] * room.width(), place[1] * room.height()
         left = min(max(round(x - width / 2), room.left()), room.right() + 1 - width)
-        icon = min(max(round(x - ORB_SIZE / 2), room.left()), room.right() + 1 - ORB_SIZE)
-        self._orb_x = min(max(icon - left, 0), width - ORB_SIZE)
+        icon = round(x - ORB_SIZE / 2) - left
+        self._orb_x = min(max(icon, -ORB_OVER), width - ORB_SIZE + ORB_OVER)
         self._put(room, left, min(max(round(y - high / 2), 0), room.height() - high), width)
 
     def _room(self, point: QPoint) -> QRect:
         """The free part of the screen that this point is on."""
         return (QGuiApplication.screenAt(point) or self.screen()).availableGeometry()
 
-    def _settle(self) -> None:
+    def _settle(self, at: QPoint | None = None) -> None:
         """Bring the whole window back on the screen and leave the icon where it was dropped.
+
+        ``at`` is the corner of the icon or the bar, when the window is not there yet.
 
         The window is much wider than the icon, so an icon in a corner would open a bar that is
         partly outside the screen.
         """
         if not self.isWindow():
             return
-        orb = QRect(self._orb.mapToGlobal(QPoint(0, 0)), self._orb.size())
         held = self._grip()
+        if at is not None:
+            held.moveTopLeft(at)
         room = self._room(held.center())
         width = min(PILL_MAX_WIDTH, room.width())
         last = room.right() + 1 - width
         if self._is_collapsed:
-            x = min(max(orb.x(), room.left()), room.right() + 1 - ORB_SIZE)
+            last_x = room.right() + 1 - ORB_SIZE + ORB_OVER
+            x = min(max(held.x(), room.left() - ORB_OVER), last_x)
             left = min(max(x - (width - ORB_SIZE) // 2, room.left()), last)
             self._orb_x = x - left
             # The bar goes where it leaves the icon at its place.
-            wanted, more = orb.y() - room.y(), ORB_HEIGHT - self._bar.height()
+            wanted, more = held.y() - room.y(), ORB_HEIGHT - self._bar.height()
             top = min(
                 range(wanted, wanted + more + 1),
                 key=lambda top: abs(self._orb_top(room.height(), top) - wanted),
             )
         else:
-            left = min(max(self.x(), room.left()), last)
+            left = min(max(held.x(), room.left()), last)
             top = held.y() - room.y()
         top = min(max(top, 0), room.height() - self._bar.height())
         self._put(room, left, top, width)
@@ -1793,7 +1810,7 @@ class Pill(QWidget):
         self._bar.setGeometry(0, self._bar_top, width, bar)
         orb_top = self._orb_in(self.height(), self._bar_top)
         orb_x = (width - ORB_SIZE) // 2 if self._orb_x is None else self._orb_x
-        orb_x = max(0, min(orb_x, width - ORB_SIZE))
+        orb_x = max(-ORB_OVER, min(orb_x, width - ORB_SIZE + ORB_OVER))
         self._orb.move(orb_x, orb_top)
         if self._brief:
             before, after = orb_x, width - orb_x - ORB_SIZE
@@ -1861,6 +1878,7 @@ class Pill(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             part = self._drag_target(event.position().toPoint())
             if part is not None:
+                self._arrive()
                 self._dragging = True
                 self._drag_part = part
                 self._drag_origin = event.globalPosition().toPoint()
@@ -1878,6 +1896,9 @@ class Pill(QWidget):
                     self._drag_offset = None
                 else:
                     self._drag_offset = self._drag_origin - self.frameGeometry().topLeft()
+                    self._speed = Speed()
+                    if self.isWindow() and QGuiApplication.platformName() != "wayland":
+                        self._lift()
                 part.setCursor(Qt.CursorShape.ClosedHandCursor)
                 event.accept()
                 return
@@ -1899,7 +1920,11 @@ class Pill(QWidget):
                     and handle.startSystemMove()
                 ):
                     self._drag_offset = None
-            if self._drag_offset is not None:
+                self._change_over()
+            self._speed.note(point)
+            if self._carried is not None:
+                self._carried.move(self._carried_from + point - self._drag_origin)
+            elif self._drag_offset is not None:
                 self.move(point - self._drag_offset)
             event.accept()
             return
@@ -1909,12 +1934,15 @@ class Pill(QWidget):
         if self._dragging and event.button() == Qt.MouseButton.LeftButton:
             part, moved, by_us = self._drag_part, self._moved, self._drag_offset is not None
             self._end_drag()
-            if moved:
+            if moved and self._carried is not None:
+                self._let_go(self._speed.now())
+            elif moved:
                 room = self._room(self.geometry().center())
                 if by_us and (self._is_collapsed or not room.contains(self.geometry())):
                     self._settle()
                 self.moved_by_person.emit()
             else:
+                self._drop_carried()
                 if part in (self._orb, self._caption):
                     self._orb.activated.emit()
                 elif part is self.reply and self.reply.confirm is None:
@@ -1923,10 +1951,120 @@ class Pill(QWidget):
             return
         super().mouseReleaseEvent(event)
 
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        self._dragging = False
+        self._arrive()
+        super().hideEvent(event)
+
     def leaveEvent(self, event) -> None:  # noqa: N802
         if self._drag_offset is None:
             self._end_drag()
         super().leaveEvent(event)
+
+    def _lift(self) -> None:
+        """Paint what is seen into a window of its own, which does not show yet."""
+        grip = self._grip()
+        if self._is_collapsed:
+            place, paint = grip, self._orb.draw
+        else:
+            seen = self._shape.boundingRect()
+            picture = self.grab(seen)
+            place = seen.translated(self.pos())
+
+            def paint(painter: QPainter) -> None:
+                painter.drawPixmap(0, 0, picture)
+
+        self._carried = Carried(paint, place)
+        self._carried_from = place.topLeft()
+        self._carried_offset = place.topLeft() - grip.topLeft()
+
+    def _change_over(self) -> None:
+        """Show the carried picture in place of the window."""
+        if self._carried is not None:
+            if self._opening is not None:
+                self._opening.stop()
+                self._opening = None
+            self._carried.setWindowOpacity(1.0)
+            self.setWindowOpacity(0.0)
+
+    def _let_go(self, speed: QPointF, *, by_person: bool = True) -> None:
+        """Glide to the place where it may stay, and bring the window there."""
+        if self._carried is None:
+            return
+        held = self._grip()
+        held.moveTopLeft(self._carried.pos() - self._carried_offset)
+        self._goal = self._resting_place(held, speed), by_person
+        self._carried.glide(self._goal[0] + self._carried_offset, self._land)
+
+    def _resting_place(self, held: QRect, speed: QPointF) -> QPoint:
+        room = self._room(held.center())
+        over = ORB_OVER if self._is_collapsed else 0
+        if self._magnet and self._is_collapsed:
+            return side(held, room, speed, over)
+        return QPoint(
+            max(room.left() - over, min(held.x(), room.right() + 1 - held.width() + over)),
+            max(room.top(), min(held.y(), room.bottom() + 1 - held.height())),
+        )
+
+    def _land(self) -> None:
+        """The window goes to the end of the way, and shows once it is painted there."""
+        if self._goal is None:
+            return
+        (goal, by_person), self._goal = self._goal, None
+        self._settle(goal)
+        if by_person:
+            self.moved_by_person.emit()
+        carried = self._carried
+        QTimer.singleShot(LAND_MS, self, lambda: self._appear(carried))
+
+    def _appear(self, carried: Carried | None) -> None:
+        if carried is self._carried:
+            self.setWindowOpacity(1.0)
+            # Both show the same for a moment, so that there is no gap between them.
+            QTimer.singleShot(
+                LAND_MS // 2,
+                self,
+                lambda: self._drop_carried() if carried is self._carried else None,
+            )
+
+    def _arrive(self) -> None:
+        """Be at the end of the way now, because something else needs the place."""
+        if self._carried is not None and not self._dragging:
+            self._land()
+            self._drop_carried()
+
+    def _drop_carried(self) -> None:
+        if self._carried is not None:
+            self._carried.drop()
+            self._carried = None
+            self._goal = None
+            self.setWindowOpacity(1.0)
+
+    def set_magnet(self, on: bool) -> None:
+        """Whether the icon always sticks to the left or the right side of the screen."""
+        self._arrive()
+        self._magnet = bool(on)
+        self._to_side()
+
+    def _to_side(self) -> None:
+        """Glide to the nearest side, when the magnet is on and the icon is not there."""
+        if not (self._magnet and self._is_collapsed and self.isWindow() and self.isVisible()):
+            return
+        if self._carried is not None or self._bar._fade is not None:
+            return
+        grip = self._grip()
+        goal = self._resting_place(grip, QPointF())
+        if (goal - grip.topLeft()).manhattanLength() < 2:
+            return
+        self._lift()
+        carried = self._carried
+
+        def start() -> None:
+            if carried is self._carried and not self._dragging:
+                self._change_over()
+                self._let_go(QPointF(), by_person=False)
+
+        QTimer.singleShot(LAND_MS, self, start)
 
     def _end_drag(self) -> None:
         if self._drag_part is not None:
@@ -1983,6 +2121,7 @@ class Pill(QWidget):
 
     def _morph(self, opening: bool) -> None:
         """Let the bar grow out of the icon or go back into it, from where it is now."""
+        self._arrive()
         running = self._bar._fade
         effect = self._bar.graphicsEffect()
         if running is not None:
@@ -2016,6 +2155,8 @@ class Pill(QWidget):
         self._orb.setVisible(not open_)
         self._bar.setVisible(open_)
         self._bar.setGraphicsEffect(None)
+        if not open_:
+            self._to_side()
 
     def _face_ends(self) -> tuple[QPointF, float, QPointF, float]:
         """The face in the icon and in the bar: middle and radius, as the bar sees them."""

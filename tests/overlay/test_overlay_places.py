@@ -10,7 +10,7 @@ from test_overlay_app import FakeHotkeys, FakeSession, make_app, wait_for
 
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.app import OverlayApp
-from ydev_pilot.overlay.pill import ORB_SIZE, Pill
+from ydev_pilot.overlay.pill import ORB_OVER, ORB_SIZE, Pill
 from ydev_pilot.overlay.places import Places
 
 
@@ -67,7 +67,9 @@ def test_it_goes_back_and_stays_on_the_screen(
         pill.put_back(room, place)
         if collapsed:
             pill.collapse_to_orb()
-        assert room.contains(pill._grip())
+        # Beside the head the icon is clear, so that part may be over the edge.
+        over = ORB_OVER if collapsed else 0
+        assert room.contains(pill._grip().adjusted(over, 0, -over, 0))
         _, (x, y) = pill.place_now()
         if collapsed:
             assert abs(x * room.width() - place[0] * room.width()) <= ORB_SIZE

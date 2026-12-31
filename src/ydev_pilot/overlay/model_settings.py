@@ -58,6 +58,8 @@ from ydev_pilot import gpu as gpu_module
 from ydev_pilot import install as install_module
 from ydev_pilot.overlay import strings, theme
 from ydev_pilot.overlay.audio_settings import AudioSettingsPanel, settings_tab_stylesheet
+from ydev_pilot.overlay.icon_settings import IconSettingsPanel
+from ydev_pilot.overlay.icon_settings import words as icon_words
 from ydev_pilot.overlay.provider_settings import ProviderCard, local_config
 from ydev_pilot.overlay.settings_controls import ChevronComboBox, ContentHeightFrame
 from ydev_pilot.providers.detect import RuntimeInfo, detect_runtimes
@@ -852,6 +854,15 @@ class ModelSettingsDialog(QDialog):
             self.audio_scroll,
             strings.text(self._locale, "settings_tab_audio").replace("&", "&&"),
         )
+        self.icon_panel = IconSettingsPanel(
+            self._locale, self._config, self, palette=self._palette
+        )
+        self.tabs.addTab(
+            _settings_scroll_area(self.icon_panel, self._palette, self),
+            icon_words(self._locale)["tab"],
+        )
+        #: The choice for the magnet, once it is saved.
+        self.saved_magnet: bool | None = None
         layout.addWidget(self.tabs, 1)
 
         button_row = QHBoxLayout()
@@ -1343,6 +1354,7 @@ class ModelSettingsDialog(QDialog):
         if self.provider_card.name():
             config = self.provider_card.apply_to(deepcopy(self._saved))
             self.audio_panel.apply_to_config(config)
+            self.icon_panel.apply_to_config(config)
             return config
         return self._updated_local_config()
 
@@ -1419,6 +1431,7 @@ class ModelSettingsDialog(QDialog):
             else:
                 config["decider"] = decider
         self.audio_panel.apply_to_config(config)
+        self.icon_panel.apply_to_config(config)
         return config
 
     def _validate_models(self) -> bool:
@@ -1445,6 +1458,7 @@ class ModelSettingsDialog(QDialog):
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, self.windowTitle(), str(error))
             return False
+        self.saved_magnet = bool(config["magnet"])
         return True
 
     def _save(self) -> None:

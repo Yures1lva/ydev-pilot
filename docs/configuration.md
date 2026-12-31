@@ -109,6 +109,7 @@ stop = "escape escape"
 | `yolo` | Boolean, unset | Additional risk override used by the CLI and policy |
 | `action_log` | String, platform data path | Overrides the JSONL action log location |
 | `task_history` | Boolean, `false` | Keep a line per finished task and send the last three to a language model on this machine. See [task history](safety.md#task-history) |
+| `magnet` | Boolean, `true` | The floating icon sticks to the left or the right side of the screen. `false`: it stays where you drop it |
 | `miniature` | Boolean, `true` | macOS: show a covered window small and blurred while Ydev Pilot works in it. See [the miniature](window-control.md#the-miniature) |
 | `diagnostics` | Boolean, `true` | Keep for a week how each step of Claude and ChatGPT ended, on this computer and without texts, titles or names of controls. See [diagnostics](window-control.md#diagnostics) |
 | `ledger` | Boolean, `true` | Time every stage of a task and write the spans to the action log. See [latency ledger](latency.md) |

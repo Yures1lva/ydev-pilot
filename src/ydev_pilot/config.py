@@ -69,6 +69,8 @@ _DEFAULTS: dict[str, Any] = {
     "diagnostics": True,
     # Show a covered window small and blurred while Ydev Pilot works in it. macOS only.
     "miniature": True,
+    # The floating icon always sticks to the left or the right side of the screen.
+    "magnet": True,
     # Empty: the language of the system.
     "language": "",
     # Free text of the user that every plan and answer follows.

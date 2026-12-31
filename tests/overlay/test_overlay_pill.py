@@ -13,6 +13,7 @@ from ydev_pilot.overlay.pill import (
     BOTTOM_GAP,
     MIC_BARS_GAP,
     ORB_HEIGHT,
+    ORB_OVER,
     PILL_MAX_WIDTH,
     SCREEN_GAP,
     ActionState,
@@ -767,8 +768,8 @@ def test_the_bar_opens_whole_from_an_icon_in_a_corner(pill: Pill, corner) -> Non
     pill.move(QPoint(*corner) - pill._orb.pos())
     pill._settle()
     orb = pill._orb.geometry().translated(pill.pos())
-    assert room.contains(orb)
-    assert orb.x() == min(corner[0], 1360)
+    assert room.contains(orb.adjusted(ORB_OVER, 0, -ORB_OVER, 0))
+    assert orb.x() == min(corner[0], 1360 + ORB_OVER)
     assert abs(orb.y() - min(corner[1], room.height() - ORB_HEIGHT)) <= 1
 
     pill.listen()

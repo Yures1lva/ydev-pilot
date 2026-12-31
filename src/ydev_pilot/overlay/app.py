@@ -558,6 +558,7 @@ class OverlayApp(QObject):
         auto: bool = False,
         save_auto: Callable[[bool], None] = lambda enabled: None,
         places: Places | None = None,
+        magnet: bool = False,
     ) -> None:
         super().__init__()
         self.session = session
@@ -570,6 +571,7 @@ class OverlayApp(QObject):
             self.locale = strings.system_locale()
         self.pill = pill or Pill(palette=palette)
         self.pill.set_locale(self.locale)
+        self.pill.set_magnet(magnet)
         self.pointer = pointer or PointerOverlay(palette=palette)
         self.pointer.set_layout_direction(strings.layout_direction(self.locale))
         self._autostart = autostart
@@ -670,6 +672,8 @@ class OverlayApp(QObject):
             try:
                 dialog.exec()
                 quick_check = bool(getattr(dialog, "quick_check_requested", False))
+                if (magnet := getattr(dialog, "saved_magnet", None)) is not None:
+                    self.pill.set_magnet(magnet)
             finally:
                 if self._active_dialog is dialog:
                     self._active_dialog = None
@@ -1233,6 +1237,7 @@ def run_up(config: dict[str, Any]) -> int:
         auto=bool(config.get("auto")),
         save_auto=_save_auto,
         places=Places(),
+        magnet=config.get("magnet") is not False,
     )
     # Without a language in the configuration, both follow the system.
     session.language = overlay.locale
