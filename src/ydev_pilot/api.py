@@ -1136,6 +1136,7 @@ def route(request: str, context: str = "") -> str:
                 runtime.get_decider(),
                 runtime.bus,
                 can_answer=can_answer,
+                blind=_remote(runtime),
                 decision_log=_decision_log(runtime),
             )
         )

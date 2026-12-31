@@ -447,7 +447,7 @@ class AgentLoop:
                     self.stop.check()
                     call = self._validate_call(call, normalized, allowed)
                     if call.name == "done":
-                        if self.executor is not None and proven == 0:
+                        if self.executor is not None and proven == 0 and normalized != "show":
                             raise ActionParseError(
                                 "The task cannot be done before an action has been checked. "
                                 "You have done nothing yet, so a result that is on the screen "

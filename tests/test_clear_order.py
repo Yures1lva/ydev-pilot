@@ -104,3 +104,24 @@ def test_the_model_cannot_choose_to_act_after_a_no() -> None:
     assert decider.choices == {"show", "answer", "ask"}
     route("Arruma isso aqui", "", decider, EventBus())
     assert "act" in decider.choices
+
+
+@pytest.mark.parametrize(
+    ("request_text", "looks"),
+    [
+        ("qual cidade está escolhida nessa página?", True),
+        ("O que tem na tela?", True),
+        ("What is on this page?", True),
+        ("Quem descobriu o Brasil?", False),
+        ("Como salvo essa página?", False),
+        ("Ela apaga essa página?", False),
+        ("Qual a tela do iPhone 15?", False),
+        ("o que tem nessa página", False),
+    ],
+)
+def test_a_question_about_the_screen_gets_to_see_it(request_text: str, looks: bool) -> None:
+    decider = Decider("answer")
+    assert route(request_text, "", decider, EventBus(), blind=True) == (
+        "show" if looks else "answer"
+    )
+    assert route(request_text, "", decider, EventBus()) == "answer"

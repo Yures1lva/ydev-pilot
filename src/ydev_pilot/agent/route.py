@@ -1,5 +1,7 @@
 """Decide what kind of help a request wants, before anything on the screen is read."""
 
+import re
+
 from ydev_pilot import ledger
 from ydev_pilot.agent.commands import parse
 from ydev_pilot.agent.followup import follow_up
@@ -15,7 +17,6 @@ INTENTS = {
     "answer": "answer with a short reply",
     "ask": "ask the user one clarifying question",
 }
-
 
 
 def _set(words: str) -> frozenset[str]:
@@ -57,6 +58,22 @@ def asks_how(request: str) -> bool:
     return len(words) > 1 and words[0] == "como" and one and not _NOT_HOW & set(words)
 
 
+_ASKS = _set(
+    "qual quais quanto quanta quantos quantas quem o tem ha esta what which who is are how"
+)
+_SCREEN = re.compile(
+    r"\b(?:n?ess[ae]|n?est[ae]|d?ess[ae]|d?est[ae]|na|da|this|the|on) "
+    r"(?:tela|pagina|janela|aba|screen|page|window|tab)\b"
+)
+
+
+def about_screen(request: str) -> bool:
+    """Whether this only asks what the screen shows, so it has to be seen. In doubt it is False."""
+    words = _after_greeting(request)
+    asks = any(mark in request for mark in QUESTION_MARKS) and words[:1] != ["como"]
+    return asks and bool(words) and words[0] in _ASKS and bool(_SCREEN.search(" ".join(words)))
+
+
 def forbids(request: str) -> bool:
     """Whether the request starts with a no, so that nothing may be done for it."""
     return _after_greeting(request)[:1] in (["nao"], ["nunca"])
@@ -96,11 +113,15 @@ def route(
     bus: EventBus,
     *,
     can_answer: bool = True,
+    blind: bool = False,
     decision_log: DecisionLog | None = None,
 ) -> str:
-    """Return act, show, answer or ask. The instant parser decides alone when it can."""
+    """Return act, show, answer or ask. The instant parser decides alone when it can.
+
+    blind tells that a plain answer comes from a model that gets nothing of the screen.
+    """
     with ledger.span("route"):
-        return _route(request, context, decider, bus, can_answer, decision_log)
+        return _route(request, context, decider, bus, can_answer, blind, decision_log)
 
 
 def _route(
@@ -109,6 +130,7 @@ def _route(
     decider: Decider,
     bus: EventBus,
     can_answer: bool,
+    blind: bool,
     decision_log: DecisionLog | None,
 ) -> str:
     no = forbids(request)
@@ -120,6 +142,10 @@ def _route(
         return "act"
     if can_answer and asks_how(request):
         return "answer"
+    if can_answer and blind and about_screen(request):
+        # A plain answer comes from a model that sees nothing. This way it may see one window,
+        # after the same permission as for a task, and it has no tool to change anything.
+        return "show"
     intents = {
         name: text
         for name, text in INTENTS.items()

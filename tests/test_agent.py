@@ -976,6 +976,16 @@ def test_after_a_checked_step_the_model_is_told_to_end_when_the_goal_is_met() ->
     assert "call done now" in second and "do not scroll or look around" in second
 
 
+def test_a_question_about_the_screen_ends_without_an_action() -> None:
+    executor = FakeExecutor()
+    loop, _, _ = make_loop(FakeBrain([native("done", {"summary": "Natal"})]), executor=executor)
+
+    result = loop.run("Which city is chosen on this page?", mode="show")
+
+    assert (result.ok, result.summary) == (True, "Natal")
+    assert not executor.calls
+
+
 def test_the_model_is_told_what_is_out_of_sight() -> None:
     class Finder:
         def out_of_sight(self, window: Any, shot: Any) -> str:
