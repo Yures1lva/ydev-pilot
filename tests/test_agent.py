@@ -12,6 +12,7 @@ from fake_desktop import Clock, Desktop, Pane
 from ydev_pilot.agent.commands import Command
 from ydev_pilot.agent.executor import StepResult
 from ydev_pilot.agent.loop import AgentLoop, parse_json_calls
+from ydev_pilot.agent.prompts import SYSTEM_PROMPT
 from ydev_pilot.agent.scope import ScopedWindows
 from ydev_pilot.agent.tools import tool_names, tool_schemas
 from ydev_pilot.events import EventBus
@@ -984,6 +985,13 @@ def test_a_question_about_the_screen_ends_without_an_action() -> None:
 
     assert (result.ok, result.summary) == (True, "Natal")
     assert not executor.calls
+
+
+def test_only_a_clear_order_to_send_is_the_yes() -> None:
+    prompt = " ".join(SYSTEM_PROMPT.split())
+    assert "Ask before sending, submitting, deleting, paying" in prompt
+    assert "that is the yes, so send it without asking again" in prompt
+    assert "An order to only write is no order to send" in prompt
 
 
 def test_the_model_is_told_what_is_out_of_sight() -> None:
