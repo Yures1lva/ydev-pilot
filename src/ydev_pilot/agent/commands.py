@@ -67,7 +67,7 @@ class Command:
     click with on=True means "select": a control that is selected already stays as it is.
     set makes the value of a field, list or slider equal to text. press repeats amount times, and
     clicks a control named target instead when the window has one. type with at_end=True puts the
-    text after everything that the field holds.
+    text after everything that the field holds, and with instead_of in the place of those words.
     """
 
     action: str
@@ -80,6 +80,7 @@ class Command:
     to: str = ""
     seconds: float = 0.0
     at_end: bool = False
+    instead_of: str = ""
 
     def __str__(self) -> str:
         """The command in plain words. Only text that gets typed stands in quotes."""

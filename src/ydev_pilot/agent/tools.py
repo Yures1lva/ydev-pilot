@@ -46,6 +46,11 @@ TOOLS = [
                 "description": "Put it after all the text that is there, as in a note.",
                 "default": False,
             },
+            "instead_of": {
+                "type": "string",
+                "description": "Words of the text that is there, exactly as written. "
+                "The new text takes their place and the rest stays.",
+            },
         },
         ["text"],
     ),

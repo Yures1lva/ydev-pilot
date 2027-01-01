@@ -141,6 +141,8 @@ _FIELDS = {"textbox", "combobox"}
 _FILE = re.compile(r"\.[a-z]\w{1,4}$", re.IGNORECASE)
 #: What Finder leaves unmarked when it lets a name be changed: of "a.txt.txt" it marks only "a".
 _ENDINGS = re.compile(r"(?:\.[a-z]\w{1,4})+", re.IGNORECASE)
+#: From this height on a field holds a text of many lines.
+_TALL = 80
 _BROWSER = re.compile(
     r"firefox|chrom|\bedge\b|safari|brave|opera|vivaldi|epiphany|konqueror|librewolf", re.I
 )
@@ -1364,12 +1366,22 @@ class Executor:
         return invoked, (after if invoked else None)
 
     def _a11y_set_text(
-        self, scene: Scene, spot: Spot, text: str, *, replace: bool, at_end: bool = False
+        self,
+        scene: Scene,
+        spot: Spot,
+        text: str,
+        *,
+        replace: bool,
+        at_end: bool = False,
+        old: str = "",
     ) -> tuple[bool, Scene | None]:
         """Write text directly through the accessibility backend (e.g. AT-SPI2 EditableText)."""
         element = spot.element
         set_text = getattr(self.finder.elements, "set_text", None)
         if element is None or not element.ref or not callable(set_text):
+            return False, None
+        exchange = getattr(self.finder.elements, "exchange", None)
+        if old and not callable(exchange):
             return False, None
         scene = self._prepare_a11y_target(scene, spot, "type")
         # Without a caret it goes to the end.
@@ -1386,7 +1398,10 @@ class Executor:
             nonlocal written
             self.stop.check()
             with ledger.span("input_dispatch", via="a11y"):
-                written = bool(set_text(field, text, replace=replace))
+                if old and exchange is not None:
+                    written = bool(exchange(field, old, text))
+                else:
+                    written = bool(set_text(field, text, replace=replace))
 
         after = self._effect(
             scene,
@@ -1963,7 +1978,10 @@ class Executor:
             scene = self._look()
         elif command.target:
             scene, spot = self._in_view(command.target, scene, _FIELD)
-        spot = spot or _field(scene)
+        body = command.at_end or bool(command.instead_of)
+        spot = spot or (_body(scene) if body else None) or _field(scene)
+        if command.instead_of:
+            return self._exchange(scene, spot, command.instead_of, command.text)
         if spot is not None and spot.element is not None and spot.element.parts:
             return self._enter_date(scene, spot, command.text)
         direct = self._takes_text(scene, spot)
@@ -2069,6 +2087,44 @@ class Executor:
             )
         return StepResult(
             True, f"Typed {_quoted(text)} into {where}.", changed=True, how=how, point=point
+        )
+
+    def _exchange(self, scene: Scene, spot: Spot | None, old: str, new: str) -> StepResult:
+        """Put a text in the place of words that are in a field, and leave all the rest."""
+        value = (self._value(spot, scene) or "") if spot else ""
+        where = (spot.name if spot else "") or title(scene.window)
+        if spot is None or value.count(old) != 1:
+            many = value.count(old) > 1
+            raise CommandFailed(
+                "Those words are there more than once, so I changed nothing."
+                if many
+                else f"I could not find those words in {where}.",
+                "not_found",
+                "Only words that are there exactly once can be changed.",
+                "Give more of the words around it, exactly as they are written.",
+            )
+        if not self._takes_text(scene, spot):
+            raise CommandFailed(
+                f"I cannot change single words in {where} directly.",
+                "not_found",
+                "This program does not take a text without the keyboard.",
+                "Double-click the word, then type the new one.",
+            )
+        self._permit("type", scene, f"Type {self._said(new)} into {where}", spot, text=new)
+        self._written = _Written(new, scene.window, spot)
+        point = self._show(spot, "Type here")
+        if self.policy.dry_run:
+            return StepResult(True, f"Would type into {where}.", how=spot.how, point=point)
+        written, after = self._a11y_set_text(scene, spot, new, replace=False, old=old)
+        now = self._value(spot, after) if after is not None else None
+        if not written or now != value.replace(old, new):
+            raise _unproven(f"I typed into {where}, but the text did not arrive there.")
+        return StepResult(
+            True,
+            f"Changed {_quoted(old)} to {_quoted(new)} in {where}.",
+            changed=True,
+            how=spot.how,
+            point=point,
         )
 
     def _arrived(
@@ -2624,6 +2680,12 @@ def _field(scene: Scene) -> Spot | None:
     fields = [e for e in scene.elements if e.role in _FIELDS and e.enabled]
     chosen = [e for e in fields if e.focused] or [e for e in fields if e.role == "textbox"]
     return spot_of(chosen[0]) if len(chosen) == 1 else None
+
+
+def _body(scene: Scene) -> Spot | None:
+    """The one tall field of a window, such as an open note. A search field may have the caret."""
+    tall = [e for e in scene.elements if e.role == "textbox" and e.enabled and e.box[3] >= _TALL]
+    return spot_of(tall[0]) if len(tall) == 1 else None
 
 
 def _row(scene: Scene, spot: Spot) -> Image.Image:

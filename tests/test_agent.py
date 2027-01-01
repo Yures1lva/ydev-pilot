@@ -203,7 +203,8 @@ def test_three_step_task_uses_one_capture_per_step(tmp_path: Path) -> None:
     brain = FakeBrain(
         [
             native("click", {"target": "OK"}),
-            BrainReply(content='{"action":"type_text","arguments":{"text":"hello"}}'),
+            BrainReply(content='{"action":"type_text","arguments":'
+                       '{"text":"hello","instead_of":"goodbye"}}'),
             native("done", {"summary": "Finished"}),
         ]
     )
@@ -221,10 +222,10 @@ def test_three_step_task_uses_one_capture_per_step(tmp_path: Path) -> None:
     assert screen.captures == 3
     assert brain.calls[0][1] == tool_schemas("do")
     logged = log_path.read_text()
-    assert "hello" not in logged
+    assert "hello" not in logged and "goodbye" not in logged
     assert "[text omitted]" in logged
     published = json.dumps(events)
-    assert "hello" not in published
+    assert "hello" not in published and "goodbye" not in published
     assert "[text omitted]" in published
 
 

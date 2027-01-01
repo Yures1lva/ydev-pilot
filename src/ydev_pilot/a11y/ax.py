@@ -153,6 +153,28 @@ class AxSource:
         error = services.AXUIElementSetAttributeValue(node, "AXSelectedText", text)
         return error in {0, _CANNOT_COMPLETE}
 
+    def exchange(self, element: Element, old: str, new: str, *, timeout_s: float = 1.0) -> bool:
+        """Put new words in the place of old ones that a field holds exactly once."""
+        node = self._handles.get(element.ref)
+        if node is None or not element.enabled or element.role != "textbox":
+            return False
+        services = self._services
+        services.AXUIElementSetMessagingTimeout(node, timeout_s)
+        value = self._attribute(node, "AXValue")
+        if not old or not isinstance(value, str) or value.count(old) != 1:
+            return False
+        # macOS counts in UTF-16, where an emoji is two long.
+        start, length = (
+            len(part.encode("utf-16-le")) // 2 for part in (value[: value.index(old)], old)
+        )
+        place = services.AXValueCreate(services.kAXValueTypeCFRange, (start, length))
+        if services.AXUIElementSetAttributeValue(node, "AXSelectedTextRange", place) != 0:
+            return False
+        if self._attribute(node, "AXSelectedText") != old:
+            return False  # Something else is marked, and that must not be lost.
+        error = services.AXUIElementSetAttributeValue(node, "AXSelectedText", new)
+        return error in {0, _CANNOT_COMPLETE}
+
     def _writable(self, node: Any) -> bool:
         error, writable = self._services.AXUIElementIsAttributeSettable(node, "AXValue", None)
         return error == 0 and bool(writable)

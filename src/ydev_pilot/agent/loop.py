@@ -110,6 +110,7 @@ def _fingerprint(name: str, arguments: dict[str, Any]) -> tuple[Any, ...]:
                 _words(arguments, "target"),
                 _boolean(arguments.get("enter", False)),
                 _boolean(arguments.get("at_end", False)),
+                str(arguments.get("instead_of", "")),
             )
         case "scroll":
             return (
@@ -161,6 +162,8 @@ def _shown_arguments(name: str, arguments: dict[str, Any]) -> str:
     shown = dict(arguments)
     if name == "type_text" and "text" in shown:
         shown["text"] = "[text omitted]"
+        if shown.get("instead_of"):
+            shown["instead_of"] = "[text omitted]"
     return json.dumps(shown, sort_keys=True)
 
 
@@ -705,6 +708,7 @@ class AgentLoop:
                     str(args.get("target") or ""),
                     text=str(args["text"]),
                     at_end=_boolean(args.get("at_end")),
+                    instead_of=str(args.get("instead_of") or ""),
                 )
             )
             if result.ok and _boolean(args.get("enter")):
@@ -954,6 +958,9 @@ class AgentLoop:
                 # Only the files that leave typed text out listen to this.
                 self.bus.emit("typed", text=str(reported["text"]))
             reported["text"] = "[text omitted]"
+        if reported.get("instead_of"):
+            self.bus.emit("typed", text=str(reported["instead_of"]))
+            reported["instead_of"] = "[text omitted]"
         self.bus.emit(
             "action",
             status=status,

@@ -25,6 +25,7 @@ KEPT = {"done", "error", "summary"}
 WORDS = {
     "_covering(top)": "Mail", "verb": "click", "verb.lower()": "click", "action": "close",
     "_on(state)": "on", "_on(not state)": "off", "direction": "down", "_quoted(text)": '"abc"',
+    "_quoted(old)": '"abc"', "_quoted(new)": '"abc"',
     "where": "Zzz", "times": " 3 times", "len(found)": "3", "len(rows)": "3",
     "action.capitalize().rstrip('e')": "Clos",
     "reading.ordinal": "4", "self.limit": "5", "end": "to the top", "what": "The key",

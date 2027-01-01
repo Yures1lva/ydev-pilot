@@ -17,7 +17,7 @@ whole value as the text, such as 25/12/2026 or 14:30, or an empty text to clear 
 days of its calendar. An empty one still shows a pale date as a hint, so believe the recent actions
 when they say that it is empty. A text that is added to one that is there begins with a space or a
 new line. To add it at the end, use type_text with at_end and never click into the text before. To
-change one word of a text, double-click that word and then type the new one. Start clean: when an
+change words in a text, use type_text with instead_of and no click before. Start clean: when an
 earlier entry or calculation that the goal does not mention is still there, clear all of it before
 your first own entry, and never clear what you entered yourself. On a calculator, a clear key that
 reads AC or "Limpar Tudo" clears everything with one press. One that reads C or "Limpar" removes

@@ -49,6 +49,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - Moving something to the trash asks first like deleting does, in Portuguese and eight more languages, and also with Command and Delete in Finder. The automatic mode still asks nothing there.
 - Command and Delete press the key that a Mac calls Delete.
 - "Escreve embaixo do título: pão" writes only the text, and a text that is added to a note goes to its end.
+- Words in a note of macOS can be exchanged for others, and nothing else in the note changes.
 - A question about the open note, folder or document gets to see it.
 - The notice about a used up key is short, and no longer ends with the long English answer of the provider.
 - A drag between two points tells what was dragged, so the model does not drag the next file as well.

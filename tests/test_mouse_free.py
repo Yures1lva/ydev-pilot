@@ -129,16 +129,18 @@ def test_only_the_calculator_is_worked_in_place_and_close_gets_no_handle(monkeyp
     assert not source.invoke(seven)
 
 
+#: What the brain below types.
+TYPING: dict[str, Any] = {"text": "comprar pão"}
+
+
 class Writer(Remote):
     """Writes one text into the note and says that it is done."""
-
-    typing: dict[str, Any] = {"text": "comprar pão"}  # noqa: RUF012
 
     def step(self, messages: list[Any], tools: list[Any], **options: Any) -> BrainReply:
         self.sent.append((messages, tools))
         call = {"name": "done", "arguments": {"summary": "Escrevi."}}
         if len(self.sent) == 1:
-            call = {"name": "type_text", "arguments": self.typing}
+            call = {"name": "type_text", "arguments": TYPING}
         return BrainReply(tool_calls=[{"function": call}])
 
 
@@ -199,7 +201,7 @@ def test_a_note_that_refuses_gets_the_text_by_keyboard_once(start) -> None:  # n
 def test_the_end_of_a_note_is_not_where_its_caret_stands(
     start, monkeypatch: pytest.MonkeyPatch, at_end: bool  # noqa: F811
 ) -> None:
-    monkeypatch.setitem(Writer.typing, "at_end", at_end)
+    monkeypatch.setitem(TYPING, "at_end", at_end)
     desk, note, _ = notes(start)
     write, read, caret = desk.set_text, desk._elements, []
     desk._elements = lambda pane, first: [replace(e, focused=True) for e in read(pane, first)]
@@ -213,6 +215,77 @@ def test_the_end_of_a_note_is_not_where_its_caret_stands(
     assert result["ok"], result
     assert note.controls[0].value == "antes comprar pão"
     assert caret == [not at_end]
+
+
+def test_a_text_for_the_end_goes_into_the_note_and_not_into_its_search(
+    start, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    monkeypatch.setitem(TYPING, "at_end", True)
+    desk, note, _ = notes(start)
+    search = Control("textbox", "Buscar", (20, 10, 280, 22), value="leite")
+    note.controls.append(search)
+    note.focused = search
+    result, _ = ask("acrescenta comprar pão no Notas")
+    assert result["ok"], result
+    assert (note.controls[0].value, search.value) == ("antes comprar pão", "leite")
+
+
+@pytest.mark.parametrize(
+    ("value", "after"),
+    [
+        ("pão, leite e café", "pão, suco e café"),
+        ("pão e café", None),
+        ("leite e mais leite", None),
+    ],
+)
+def test_words_of_a_note_are_exchanged_only_when_they_are_there_once(
+    start, monkeypatch: pytest.MonkeyPatch, value: str, after: str | None  # noqa: F811
+) -> None:
+    monkeypatch.setitem(TYPING, "text", "suco")
+    monkeypatch.setitem(TYPING, "instead_of", "leite")
+    desk, note, mine = notes(start)
+    field = note.controls[0]
+    field.value = value
+
+    def exchange(element: Any, old: str, new: str) -> bool:
+        field.value = field.value.replace(old, new)
+        return True
+
+    desk.exchange = exchange
+    events: list[dict[str, Any]] = []
+    api._get_runtime().bus.on("action", lambda **data: events.append(data))
+    ask("troca leite por suco no Notas")
+    assert field.value == (after or value)
+    steps = [event for event in events if event["action"] == "type_text"]
+    assert {step["status"] for step in steps} == {"planned", "done" if after else "failed"}
+    assert "leite" not in str(steps) and "suco" not in str(steps)
+    assert not [event for event in desk.events if event[0] in {"type", "left"}]
+
+
+@pytest.mark.parametrize(
+    ("value", "marked", "written"),
+    [
+        ("😀 pão e leite", "leite", [("range", (9, 5)), ("text", "suco")]),
+        ("pão e leite", "outra", [("range", (6, 5))]),
+        ("leite, leite", "leite", []),
+        ("pão", "leite", []),
+    ],
+)
+def test_only_the_old_words_get_replaced(monkeypatch, value: str, marked: str, written) -> None:
+    note = FakeElement(AXRole="AXTextArea", AXTitle="nota", AXValue=value, AXSelectedText=marked)
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=[note]))
+    calls: list[Any] = []
+    services = source._services
+    services.kAXValueTypeCFRange = "range"
+    services.AXUIElementSetMessagingTimeout = lambda node, seconds: 0
+    services.AXValueCreate = lambda kind, place: place
+    services.AXUIElementSetAttributeValue = lambda node, name, new: calls.append(
+        ({"AXSelectedTextRange": "range", "AXSelectedText": "text"}[name], new)
+    ) or 0
+    monkeypatch.setattr(ax, "_bundle_id", lambda pid: "com.apple.Notes")
+    field = source.snapshot(window=WINDOW).elements[0]
+    assert source.exchange(field, "leite", "suco") is (len(written) == 2)
+    assert calls == written
 
 
 def test_a_text_never_replaces_what_is_selected(monkeypatch) -> None:
