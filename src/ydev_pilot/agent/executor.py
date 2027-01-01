@@ -138,6 +138,8 @@ _FOCUS_S = 0.01
 _REPEATABLE = {"tab", "link", "listitem", "treeitem", "radio", "textbox"}
 _FIELDS = {"textbox", "combobox"}
 _FILE = re.compile(r"\.[a-z]\w{1,4}$", re.IGNORECASE)
+#: What Finder leaves unmarked when it lets a name be changed: of "a.txt.txt" it marks only "a".
+_ENDINGS = re.compile(r"(?:\.[a-z]\w{1,4})+", re.IGNORECASE)
 _BROWSER = re.compile(
     r"firefox|chrom|\bedge\b|safari|brave|opera|vivaldi|epiphany|konqueror|librewolf", re.I
 )
@@ -492,9 +494,13 @@ class Executor:
                 )
             after = self.finder.read(self.windows.target(), shot)
             self.finder.record_change(before, after)
+            # Without the name, a model that missed its aim drags the next thing as well.
+            done = "Dragged between the two points. Look again to see where it landed."
+            if start_element and start_element.name:
+                done = f"Dragged {first.name} to {last.name}. Look again to see where it landed."
             return StepResult(
                 True,
-                "Dragged between the two points. Look again to see where it landed.",
+                done,
                 changed=True,
                 how="system",
                 point=point,
@@ -2092,8 +2098,10 @@ class Executor:
         if not found:
             return False
         value, marked = found
-        ending = value.removeprefix(marked) if marked else ""
-        return bool(_FILE.fullmatch(ending)) and text.casefold().endswith(ending.casefold())
+        rest = value.removeprefix(marked) if marked else ""
+        if not _ENDINGS.fullmatch(rest):
+            return False
+        return text.casefold().endswith(rest[rest.rindex(".") :].casefold())
 
     def _write(
         self, scene: Scene, text: str, *, to_end: bool = False, whole: bool = False

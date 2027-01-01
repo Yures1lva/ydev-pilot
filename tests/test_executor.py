@@ -1475,6 +1475,7 @@ def test_drag_between_uses_the_executor_gate_and_proves_the_covered_area(bench: 
     result = desk.executor().drag_between((100, 160), (330, 160))
 
     assert result.ok
+    assert result.summary == "Dragged Shape to Destination. Look again to see where it landed."
     assert source.box == destination.box
     actions = [data for kind, data in desk.events if kind == "action"]
     assert [action["status"] for action in actions] == ["planned", "done"]

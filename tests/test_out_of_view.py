@@ -200,9 +200,12 @@ def test_a_text_goes_to_the_end_of_what_is_there(
     [
         (("old.txt", "old"), "new.txt", True),
         (("old.txt", "old"), "new", False),
+        (("old.txt.txt", "old"), "old.txt", True),
+        (("old.tar.gz", "old"), "new.zip", False),
         (("old.txt", "old.txt"), "new.txt", False),
         (("old.txt", ""), "new.txt", False),
         (("Dear Ana", "Dear"), "Hello Ana", False),
+        (("See a.txt", "See"), "Read a.txt", False),
         (None, "new.txt", False),
     ],
 )

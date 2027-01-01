@@ -50,6 +50,7 @@ _PATTERNS_PT = [
         (r"Scrolled (to the top|to the bottom)\.", "Rolei <>."),
         (r"Dragged between the two points\. Look again to see where it landed\.",
          "Arrastei entre os dois pontos."),
+        (r"Dragged (.+) to (.+)\. Look again to see where it landed\.", "Arrastei {} até {}."),
         (r"Dragged (.+) to (.+)\.", "Arrastei {} até {}."),
         (r"Chose the file (.+)\.", "Escolhi o arquivo {}."),
         (r"Opened (.+)\.", "Abri {}."),
