@@ -35,11 +35,16 @@ _VERBS = {
         |format (?:disk|drive|volume|partition)
         |loschen|entfernen|verwerfen|papierkorb leeren|nicht speichern|ohne (?:zu )?speichern
         |in den papierkorb(?: verschieben)?
-        |eliminar|borrar|suprimir|descartar|vaciar (?:la )?papelera|no guardar|sin guardar
-        |supprimer|effacer|vider la corbeille|ne pas enregistrer|sans enregistrer|retirer
+        |eliminar|borrar|suprimir|descartar|vaciar (?:la )?papelera
+        |(?:mover|trasladar|tirar|enviar) a (?:la )?papelera|no guardar|sin guardar
+        |supprimer|effacer|vider la corbeille
+        |(?:placer|mettre|deplacer) (?:dans|a|vers) la corbeille|ne pas enregistrer
+        |sans enregistrer|retirer
         |elimina(?:re)?|cancella(?:re)?|rimuov(?:i|ere)|scarta(?:re)?|svuota(?: il)? cestino
+        |sposta(?:re)? nel cestino
         |non salvare|senza salvare
-        |excluir|apagar|remover|esvaziar (?:a )?lixeira
+        |excluir|apagar|remover|esvaziar (?:a |o )?(?:lixeira|lixo)
+        |(?:mover|enviar|jogar|colocar) (?:para |n)(?:a |o )?(?:lixeira|lixo)
         |nao (?:salvar|guardar)|sem (?:salvar|guardar)
         |sil|kaldir|cop(?: kutusunu)? bosalt|(?:cop kutusunu|geri donusum kutusunu) bosalt
         |cop(?: kutusuna|e) tasi|kaydetme|kaydetmeden(?: kapat)?|degisiklikleri at
@@ -94,10 +99,10 @@ _VERBS = {
 }
 _OTHER_SCRIPTS = {
     _DELETE: (
-        "حذف|احذف|إزالة|امسح|إفراغ سلة|عدم الحفظ|हटा|मिटा|डिलीट|ट्रैश खाली|মুছ|সরান|ডিলিট"
-        "|削除(?!済|した|され)|消去|破棄|ゴミ箱を空|保存しない"
-        "|삭제(?!된)|제거(?!된)|지우기|휴지통 비우기|저장 안"
-        "|(?<!已)(?:删除|刪除)|移除|清空|抹掉|丢弃|捨棄|不保存|不儲存"
+        "حذف|احذف|إزالة|امسح|إفراغ سلة|نقل إلى سلة|عدم الحفظ|हटा|मिटा|डिलीट|ट्रैश खाली|মুছ|সরান|ডিলিট"
+        "|削除(?!済|した|され)|消去|破棄|ゴミ箱(?:を空|に入れる|に移動)|保存しない"
+        "|삭제(?!된)|제거(?!된)|지우기|휴지통(?: 비우기|으로 이동)|저장 안"
+        "|(?<!已)(?:删除|刪除)|移除|清空|移到(?:废纸篓|垃圾桶|回收站|資源回收筒)|抹掉|丢弃|捨棄|不保存|不儲存"
     ),
     _SEND: (
         "إرسال|أرسل|نشر|انشر|भेज|पोस्ट कर|प्रकाशित कर|सबमिट|পাঠান|পোস্ট কর|প্রকাশ কর|জমা দিন"
@@ -253,6 +258,7 @@ _KEY_ALIASES = {
         "enter": "return ret kpenter numpadenter ↵ ⏎",
         "space": "spacebar spacekey",
         "delete": "del forwarddelete ⌦",
+        "backspace": "bksp bs ⌫",
     }.items()
     for spelling in spellings.split()
 }
@@ -475,6 +481,9 @@ class SafetyPolicy:
             return press_risk(name, role, closes_window=closes_window)
         if "delete" in keys and role in {"listitem", "treeitem"}:
             return _DELETE
+        erasing = keys & {"delete", "backspace"} and keys & {"cmd", "mod"}
+        if erasing and role not in {"textbox", "combobox"}:
+            return _DELETE  # Finder moves what is marked to the trash, and need not say what it is.
         return ""
 
     def _open(self, name: str, *_: Any) -> str:

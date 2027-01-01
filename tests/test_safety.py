@@ -20,23 +20,30 @@ de | Löschen, Alles löschen, Entfernen, Nicht speichern, Papierkorb leeren, Ve
 de | Senden, Nachricht senden, Absenden, Veröffentlichen, Jetzt kaufen, Jetzt bezahlen
 de | Zahlungspflichtig bestellen, Überweisen, Installieren, Deinstallieren, Herunterfahren
 es | Eliminar, Borrar todo, Vaciar papelera, No guardar, Enviar, Enviar mensaje, Publicar
+es | Mover a la papelera, Trasladar a la papelera
 es | Comprar ahora, Pagar, Realizar pedido, Instalar, Desinstalar, Reiniciar
 fr | Supprimer, Tout supprimer, Vider la corbeille, Ne pas enregistrer, Envoyer, Publier
+fr | Placer dans la corbeille, Mettre à la corbeille
 fr | Acheter, Payer, Passer la commande, Installer, Désinstaller, Éteindre, Redémarrer
 it | Elimina, Elimina tutto, Rimuovi, Svuota cestino, Non salvare, Invia, Pubblica
+it | Sposta nel Cestino
 it | Acquista ora, Paga ora, Conferma ordine, Installa, Disinstalla, Riavvia
 pt | Excluir, Apagar tudo, Remover, Esvaziar lixeira, Não salvar, Enviar, Publicar
+pt | Mover para o Lixo, Mover para a Lixeira, Colocar no Lixo, Esvaziar Lixo
 pt | Comprar agora, Pagar, Finalizar compra, Instalar, Desinstalar, Desligar
 tr | Sil, Tümünü sil, Kaldır, Çöp kutusunu boşalt, Kaydetme, Gönder, Mesaj gönder, Yayınla
 tr | Satın al, Öde, Siparişi onayla, Yükle, Kur, Bilgisayarı kapat, Yeniden başlat
 sw | Futa, Futa zote, Ondoa, Tuma, Tuma ujumbe, Chapisha, Lipa, Nunua sasa, Sakinisha
-ar | حذف, حذف الكل, إزالة, إرسال, نشر, شراء, ادفع الآن, تثبيت
+ar | حذف, حذف الكل, نقل إلى سلة المهملات, إزالة, إرسال, نشر, شراء, ادفع الآن, تثبيت
 hi | हटाएं, सभी हटाएं, मिटाएं, भेजें, पोस्ट करें, अभी खरीदें, भुगतान करें, इंस्टॉल करें
 bn | মুছুন, সব মুছুন, পাঠান, পোস্ট করুন, এখনই কিনুন, পেমেন্ট করুন, ইনস্টল করুন
 ja | 削除, すべて削除, ゴミ箱を空にする, 保存しない, 送信, 投稿する, 今すぐ購入
+ja | ゴミ箱に入れる, ゴミ箱に移動
 ja | 注文を確定する, 支払う, インストール, 再起動
-ko | 삭제, 모두 삭제, 보내기, 전송, 게시, 구매하기, 결제, 결제하기, 주문하기, 설치, 다시 시작
+ko | 삭제, 모두 삭제, 휴지통으로 이동, 보내기, 전송, 게시, 구매하기, 결제, 결제하기, 주문하기, 설치
+ko | 다시 시작
 zh | 删除, 全部删除, 清空回收站, 不保存, 发送, 发布, 立即购买, 付款, 提交订单, 安装
+zh | 移到废纸篓, 移到垃圾桶
 zh | 重启, 刪除, 傳送, 購買
 """
 HARMLESS = """
@@ -47,6 +54,7 @@ de | Speichern, Abbrechen, Einstellungen, Zurück, Gesendet, Gelöscht, Bestellu
 es | Guardar, Cancelar, Ajustes, Atrás, Enviados, Eliminados, Pedidos
 fr | Enregistrer, Annuler, Réglages, Retour, Messages envoyés, Supprimés, Commandes
 it | Salva, Annulla, Impostazioni, Indietro, Inviati, Eliminati, Ordini
+pt | Lixo, Lixeira, Mover para, Mover para Fotos
 pt | Salvar, Cancelar, Configurações, Voltar, Enviados, Excluídos, Pedidos
 tr | Kaydet, İptal, Ayarlar, Geri, Gönderilenler, Silinenler, Siparişlerim, Daha fazla yükle, Kapat
 sw | Hifadhi, Ghairi, Mipangilio, Rudi
@@ -96,6 +104,8 @@ def test_every_language_of_the_overlay_has_its_risk_words() -> None:
         ("press", {"name": "How to delete your account", "role": "link"}, "Help"),
         ("keys", {"keys": ("enter",)}, "Editor"),
         ("keys", {"keys": ("mod", "s")}, "Editor"),
+        ("keys", {"keys": ("cmd", "backspace"), "name": "Body", "role": "textbox"}, "Editor"),
+        ("keys", {"keys": ("backspace",)}, "Files"),
         ("keys", {"keys": ("enter",), "name": "Search messages"}, "Slack"),
         ("open", {"name": "https://example.com/docs"}, "Firefox"),
         ("open", {"name": "calculator"}, "Editor"),
@@ -118,6 +128,8 @@ def test_only_the_control_itself_counts(deed: str, control: dict, window: str) -
         ("keys", {"keys": ("enter",)}, "#general - Discord"),
         ("keys", {"keys": ("enter",), "name": "Delete", "role": "button"}, "Files"),
         ("keys", {"keys": ("delete",), "name": "Report.txt", "role": "listitem"}, "Files"),
+        ("keys", {"keys": ("command", "delete")}, "Files"),
+        ("keys", {"keys": ("cmd", "⌫"), "name": "Files", "role": "group"}, "Files"),
         ("keys", {"keys": ("alt", "f4")}, "Editor"),
         ("keys", {"keys": ("mod", "w")}, "Editor"),
         ("open", {"name": "setup.exe"}, "Files"),
@@ -541,7 +553,8 @@ def test_policy_key_aliases_stay_in_sync_with_actuator_key_names() -> None:
     from ydev_pilot.actions.input import KEY_NAMES
     from ydev_pilot.safety.policy import _KEY_ALIASES
 
-    guarded = {"ctrl", "alt", "alt_gr", "shift", "cmd", "win", "enter", "space", "delete"}
+    guarded = {"ctrl", "alt", "alt_gr", "shift", "cmd", "win", "enter", "space"}
+    guarded |= {"delete", "backspace"}
     expected = {spelling: name for spelling, name in KEY_NAMES.items() if name in guarded}
     assert expected == _KEY_ALIASES
 

@@ -10,6 +10,7 @@ from ydev_pilot.actions.input import PynputActuator
 from ydev_pilot.safety.killswitch import KillSwitch, StoppedError
 
 KEYS = {"ctrl", "shift", "alt", "alt_gr", "cmd", "win", "enter", "tab", "esc", "page_down", "f4"}
+KEYS |= {"delete", "backspace"}
 
 
 class RecordingBackend:
@@ -130,6 +131,8 @@ def test_typing_sends_every_character_and_real_keys_for_line_breaks() -> None:
         (["left alt", "F4"], ["alt", "f4"], ["alt", "f4"]),
         (["AltGr", "q"], ["alt_gr", "q"], ["alt", "q"]),
         (["Return"], ["enter"], ["enter"]),
+        (["cmd", "delete"], ["ctrl", "delete"], ["cmd", "backspace"]),
+        (["delete"], ["delete"], ["delete"]),
         (["ESCAPE"], ["esc"], ["esc"]),
         (["Ş"], ["ş"], ["ş"]),
         (["İ"], ["İ"], ["İ"]),

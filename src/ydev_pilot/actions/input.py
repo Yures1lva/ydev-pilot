@@ -400,6 +400,9 @@ class PynputActuator:
 
     def press_keys(self, keys: list[str]) -> None:
         names = self._names(keys)
+        if self.platform == "darwin" and "cmd" in names:
+            # The key that a Mac calls Delete is the one that others call Backspace.
+            names = ["backspace" if name == "delete" else name for name in names]
         self._check()
         lacks = getattr(self.backend, "lacks", None)
         if callable(lacks) and (missing := lacks(names)):
