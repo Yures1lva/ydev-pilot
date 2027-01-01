@@ -141,6 +141,10 @@ _PATTERNS_PT = [
         (r"It holds a text or a choice\.", "Ele guarda um texto ou uma escolha."),
         (r"Say what (.+) should contain, or that it should be empty\.",
          "Diga o que deve ficar em {}, ou que deve ficar vazio."),
+        (r"The text is in (.+)\.", "O texto está em {}."),
+        (r"The text is typed\.", "O texto foi digitado."),
+        (r"I am not sure whether something else is left\.",
+         "Não tenho certeza se falta mais alguma coisa."),
         (r"I do not type the same text twice\.", "Não digito o mesmo texto duas vezes."),
         (r"Look at the field, then tell me what to do\.", "Olhe o campo e me diga o que fazer."),
         # Something is in the way

@@ -1277,6 +1277,9 @@ def run_task(
                         f"{context}\n{note}".strip(),
                         max_seconds,
                         prior_attempts=attempted,
+                        prior_results=[
+                            step for _, step in trace if step.ok or step.code == "unverified"
+                        ],
                         prior_proven=any(step.ok for _, step in trace),
                         **_reminder(runtime, loop),
                     )
@@ -1334,11 +1337,14 @@ def _remote_task(
                 command for command, step in trace if step.ok or step.code == "unverified"
             ],
             "prior_proven": any(step.ok for _, step in trace),
+            "prior_results": [
+                step for _, step in trace if step.ok or step.code == "unverified"
+            ],
         }
     return loop.run(goal, mode, max_steps, context, max_seconds, **tried)
 
 
-def _reminder(runtime: Runtime, loop: AgentLoop | DecisionLoop) -> dict[str, str]:
+def _reminder(runtime: Runtime, loop: AgentLoop | DecisionLoop) -> dict[str, Any]:
     """The past tasks for the language model of loop. Empty when there is nothing to tell it."""
     from ydev_pilot.history import recent_text, visible_to
 

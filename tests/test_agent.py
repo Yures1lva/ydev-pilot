@@ -995,6 +995,31 @@ def test_only_a_clear_order_to_send_is_the_yes() -> None:
     assert "An order to only write is no order to send" in prompt
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_a_repeated_step_tells_what_came_of_it(works: bool) -> None:
+    class Once(FakeExecutor):
+        def run(self, command: Any) -> StepResult:
+            self.calls.append(command)
+            if works:
+                return StepResult(True, 'Typed "secret" into Name.', changed=True)
+            error = "I typed into Name, but it shows nothing."
+            return StepResult(False, error, error=error, code="unverified")
+
+    typed = native("type_text", {"target": "Name", "text": "secret"})
+    brain = FakeBrain([typed for _ in range(6)])
+    brain.vision = False
+    executor = Once()
+    loop, _, _ = make_loop(brain, executor=executor)
+
+    result = loop.run("Write the name")
+
+    assert not result.ok and len(executor.calls) == 1
+    assert "before repeating type_text" in result.reason
+    assert "secret" not in result.summary
+    assert result.summary.startswith("The text is in Name." if works else "I typed into Name, but")
+    assert ("and it was checked and worked" in brain.calls[-1][0][-1]["content"]) is works
+
+
 def test_the_model_knows_what_day_it_is() -> None:
     brain = FakeBrain([native("click", {"target": "OK"}), native("done", {"summary": "OK"})])
     brain.vision = False

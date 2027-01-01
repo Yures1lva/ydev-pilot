@@ -182,6 +182,19 @@ def _command_fingerprints(command: Command) -> set[tuple[Any, ...]]:
     return fingerprints
 
 
+def _what_came_of_it(call: "ToolCall", result: StepResult | None) -> str:
+    """How the step ended that the model wants again. Typed text stays out of it."""
+    if result is None:
+        return ""
+    if not result.ok:
+        return result.error
+    target = str(call.arguments.get("target") or "")
+    done = result.summary
+    if call.name == "type_text":
+        done = f"The text is in {target}." if target else "The text is typed."
+    return f"{done} I am not sure whether something else is left."
+
+
 @dataclass(frozen=True)
 class ToolCall:
     name: str
@@ -311,6 +324,7 @@ class AgentLoop:
         max_seconds: float = 0,
         prior_attempts: list[Command] | None = None,
         prior_proven: bool = False,
+        prior_results: list[StepResult] | None = None,
         past_tasks: str = "",
     ) -> AgentResult:
         """max_seconds stops the task before a step that would start later. 0: no time limit."""
@@ -334,6 +348,9 @@ class AgentLoop:
         executed = set().union(
             *(_command_fingerprints(command) for command in (prior_attempts or []))
         )
+        outcomes: dict[tuple[Any, ...], StepResult] = {}
+        for command, outcome in zip(prior_attempts or [], prior_results or [], strict=False):
+            outcomes.update(dict.fromkeys(_command_fingerprints(command), outcome))
         failed_calls: set[tuple[str, str]] = set()
         circles: Counter[tuple[tuple[Any, ...], bytes]] = Counter()
         schemas = [
@@ -475,12 +492,17 @@ class AgentLoop:
                                     f"Stopped before repeating {call.name}; "
                                     "the screen was checked again."
                                 )
+                                told = _what_came_of_it(call, outcomes.get(fingerprint))
                                 return self._end(
-                                    AgentResult(False, reason, step, reason, "unverified")
+                                    AgentResult(False, told or reason, step, reason, "unverified")
                                 )
                             pending.clear()
+                            before = outcomes.get(fingerprint)
                             self._history.append(
-                                f"Already tried {call.name}; waited and looked again "
+                                f"Already did {call.name} with these arguments, and it was checked "
+                                "and worked. Call done if nothing else is left."
+                                if before is not None and before.ok
+                                else f"Already tried {call.name}; waited and looked again "
                                 "instead of repeating."
                             )
                             self._sleep(2.0)
@@ -499,6 +521,7 @@ class AgentLoop:
                             result = self._execute_proven(call)
                         finally:
                             self.executor.more_follows = False
+                        outcomes[fingerprint] = result
                         if not result.ok:
                             missed = result.code in {"unverified", "not_found"}
                             if pending and missed and _clears(call):
