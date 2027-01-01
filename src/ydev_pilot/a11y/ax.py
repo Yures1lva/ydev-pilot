@@ -429,6 +429,8 @@ class AxSource:
             AX_ROLES,
             subrole,
         )
+        if self._attribute(node, "AXRole") == "AXImage" and self._attribute(node, "AXFilename"):
+            role = "listitem"  # A file among the icons of Finder. Other pictures are no control.
         enabled = bool(self._attribute(node, "AXEnabled"))
         if self._text and role == "textbox" and self._attribute(node, "AXEnabled") is None:
             # The body of a note does not say whether it is enabled. A locked one is read-only.

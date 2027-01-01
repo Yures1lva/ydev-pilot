@@ -425,3 +425,15 @@ def test_a_date_field_is_one_field_with_parts(
     (found,) = [e for e in source.snapshot().elements if e.name == "Date"]
     assert (found.role, found.value) == ("textbox", value)
     assert len(found.parts) == (0 if value is None else len(titles))
+
+
+def test_a_file_among_icons_is_an_entry_and_a_picture_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    icons = [
+        FakeElement(AXRole="AXImage", AXTitle="List.txt", AXFilename="List.txt", AXSelected=True),
+        FakeElement(AXRole="AXImage", AXTitle="Logo"),
+    ]
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=icons))
+    found = [(e.role, e.name, e.selected) for e in source.snapshot().elements]
+    assert found == [("listitem", "List.txt", True)]

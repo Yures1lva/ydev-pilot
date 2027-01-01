@@ -44,6 +44,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The language model knows what day it is, so "amanhã" is no longer counted from a date on the page.
 - "Apaga a data" no longer clicks the field and reports that as done. The model clears it.
 - A task that stops because the model repeats itself tells what came of the step, such as "I clicked Save, but nothing changed", and not only that it stopped.
+- Files and folders in the icon view of Finder are found by their names, without the eyes.
 - A tab of Safari is chosen by its name. Until now it counted as greyed out.
 - A control that is described by its place, such as "the button at the end of the page", is looked for among what lies below the visible part, and the model gets those names.
 - The end of a task no longer shows the same sentence twice.
