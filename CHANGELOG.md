@@ -48,6 +48,9 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - Rows of a list in Finder no longer count as greyed out, and that notice is in proper Portuguese.
 - Moving something to the trash asks first like deleting does, in Portuguese and eight more languages, and also with Command and Delete in Finder. The automatic mode still asks nothing there.
 - Command and Delete press the key that a Mac calls Delete.
+- "Escreve embaixo do título: pão" writes only the text, and a text that is added to a note goes to its end.
+- A question about the open note, folder or document gets to see it.
+- The notice about a used up key is short, and no longer ends with the long English answer of the provider.
 - A drag between two points tells what was dragged, so the model does not drag the next file as well.
 - Files and folders in the icon and the list view of Finder are found by their names, without the eyes.
 - A tab of Safari is chosen by its name. Until now it counted as greyed out.

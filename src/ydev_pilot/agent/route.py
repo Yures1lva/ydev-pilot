@@ -64,6 +64,9 @@ _ASKS = _set(
 _SCREEN = re.compile(
     r"\b(?:n?ess[ae]|n?est[ae]|d?ess[ae]|d?est[ae]|na|da|this|the|on) "
     r"(?:tela|pagina|janela|aba|screen|page|window|tab)\b"
+    r"|\b(?:n?ess[ae]|n?est[ae]|d?ess[ae]|d?est[ae]|this) "
+    r"(?:nota|texto|documento|planilha|pasta|conversa|note|text|document|sheet|folder|chat)\b"
+    r"|\b(?:escrito|aberto|selecionado|marcado) aqui\b"
 )
 
 

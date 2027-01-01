@@ -66,7 +66,8 @@ class Command:
 
     click with on=True means "select": a control that is selected already stays as it is.
     set makes the value of a field, list or slider equal to text. press repeats amount times, and
-    clicks a control named target instead when the window has one.
+    clicks a control named target instead when the window has one. type with at_end=True puts the
+    text after everything that the field holds.
     """
 
     action: str
@@ -78,6 +79,7 @@ class Command:
     amount: int = 0
     to: str = ""
     seconds: float = 0.0
+    at_end: bool = False
 
     def __str__(self) -> str:
         """The command in plain words. Only text that gets typed stands in quotes."""
@@ -752,6 +754,9 @@ def _clear(lang: _Language, part: Part) -> Made:
 #: word, either would reach the reader of the message, so a model takes them apart.
 _NOT_ONLY_TEXT = re.compile(
     r"^(?:no|na|nos|nas|in|into) [^:.,;!?]{1,40}:\s"
+    # "embaixo do titulo: pao" says where the text goes as well.
+    r"|^(?:logo )?(?:embaixo|abaixo|acima|em cima|antes|depois) d[aeo]s? "
+    r"|^(?:below|under|above|after|before) the "
     r"|\b(?:sem (?:enviar|mandar)|without sending)\b.{0,12}$"
     r"|(?:\b(?:mas|e|so|but|and)|[,.;])\s+(?:(?:mas|but)\s+)?"
     r"(?:(?:ainda |so )?(?:nao|nunca|sem)\s+|(?:do not|don.?t|without)\s+)?"

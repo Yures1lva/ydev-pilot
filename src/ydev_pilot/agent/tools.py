@@ -41,6 +41,11 @@ TOOLS = [
             "text": {"type": "string"},
             "target": {"type": "string", "description": "Optional field to focus first."},
             "enter": {"type": "boolean", "default": False},
+            "at_end": {
+                "type": "boolean",
+                "description": "Put it after all the text that is there, as in a note.",
+                "default": False,
+            },
         },
         ["text"],
     ),

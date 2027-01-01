@@ -109,6 +109,7 @@ def _fingerprint(name: str, arguments: dict[str, Any]) -> tuple[Any, ...]:
                 str(arguments.get("text", "")),
                 _words(arguments, "target"),
                 _boolean(arguments.get("enter", False)),
+                _boolean(arguments.get("at_end", False)),
             )
         case "scroll":
             return (
@@ -699,7 +700,12 @@ class AgentLoop:
             )
         if call.name == "type_text":
             result = self.executor.run(
-                Command("type", str(args.get("target") or ""), text=str(args["text"]))
+                Command(
+                    "type",
+                    str(args.get("target") or ""),
+                    text=str(args["text"]),
+                    at_end=_boolean(args.get("at_end")),
+                )
             )
             if result.ok and _boolean(args.get("enter")):
                 self._history.append(result.summary)

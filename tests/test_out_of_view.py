@@ -162,6 +162,14 @@ def test_the_program_gets_time_after_enter_and_tab() -> None:
     assert {enter, tab} <= set(slept)
 
 
+@pytest.mark.parametrize("at_end", [False, True])
+def test_a_text_can_be_asked_for_at_the_end(bench: Any, at_end: bool) -> None:  # noqa: F811
+    note = Control("textbox", "Note", (20, 40, 200, 30), value="Milk")
+    desk = bench(Pane(1, "Page", controls=[note], focused=note))
+    assert desk.executor().run(Command("type", text="\nTea", at_end=at_end)).ok
+    assert (("keys", *_TO_END) in desk.desktop.input()) is at_end
+
+
 def test_only_a_hidden_control_can_be_revealed(monkeypatch: pytest.MonkeyPatch) -> None:
     from test_a11y_ax import FakeElement, FakeValueRef, make_source
 

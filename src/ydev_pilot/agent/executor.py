@@ -4,6 +4,7 @@ After every action the window is compared with how it was before. A result is on
 a text or the picture shows it, or when nothing had to be done.
 """
 
+import dataclasses
 import json
 import os
 import re
@@ -1363,7 +1364,7 @@ class Executor:
         return invoked, (after if invoked else None)
 
     def _a11y_set_text(
-        self, scene: Scene, spot: Spot, text: str, *, replace: bool
+        self, scene: Scene, spot: Spot, text: str, *, replace: bool, at_end: bool = False
     ) -> tuple[bool, Scene | None]:
         """Write text directly through the accessibility backend (e.g. AT-SPI2 EditableText)."""
         element = spot.element
@@ -1371,6 +1372,8 @@ class Executor:
         if element is None or not element.ref or not callable(set_text):
             return False, None
         scene = self._prepare_a11y_target(scene, spot, "type")
+        # Without a caret it goes to the end.
+        field = dataclasses.replace(element, focused=False) if at_end else element
         written = False
         had = self._value(spot, scene) if self.finder.types_directly(scene.window) else None
 
@@ -1383,7 +1386,7 @@ class Executor:
             nonlocal written
             self.stop.check()
             with ledger.span("input_dispatch", via="a11y"):
-                written = bool(set_text(element, text, replace=replace))
+                written = bool(set_text(field, text, replace=replace))
 
         after = self._effect(
             scene,
@@ -1993,7 +1996,9 @@ class Executor:
             and spot.element.ref
             and (direct or self._prefer_a11y_actions())
         ):
-            written, after = self._a11y_set_text(scene, spot, text, replace=False)
+            written, after = self._a11y_set_text(
+                scene, spot, text, replace=False, at_end=command.at_end
+            )
             if written:
                 if after is not None and self._arrived(scene, after, spot, text):
                     return StepResult(
@@ -2010,12 +2015,14 @@ class Executor:
                 # Refused, so nothing was written. The keyboard needs the window in front.
                 scene = self._look()
                 spot = self._again(spot, scene) or spot
-        to_end = False
+        to_end = command.at_end
         if spot is not None and not (spot.element and spot.element.focused):
             self._hit(scene, spot)
             # The click puts the caret into the middle of what is there.
             element = spot.element
-            to_end = element is not None and element.role == "textbox" and bool(element.value)
+            to_end = to_end or (
+                element is not None and element.role == "textbox" and bool(element.value)
+            )
         ready = self._in_front(self.finder.now())
         try:
             whole = not to_end and self._marks_only_the_name(ready, text)
@@ -2031,7 +2038,9 @@ class Executor:
                 and not self._prefer_a11y_actions()
                 and not direct
             ):
-                written, after = self._a11y_set_text(ready, spot, text, replace=False)
+                written, after = self._a11y_set_text(
+                    ready, spot, text, replace=False, at_end=command.at_end
+                )
                 if written:
                     if after is not None and self._arrived(ready, after, spot, text):
                         return StepResult(

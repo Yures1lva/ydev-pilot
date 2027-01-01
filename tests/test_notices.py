@@ -135,6 +135,9 @@ def test_no_part_gets_lost(pattern: re.Pattern[str], form: str) -> None:
         ("Scrolled down in up.", "Rolei para baixo em up."),
         ("Wi-Fi is on now.", "Wi-Fi agora está ligado."),
         ("Task stopped", "Tarefa parada."),
+        ("The limit of the API key at https://a.example/v1 is used up for now: You exceeded it. "
+         "Check https://b.example/limits. \n* Quota exceeded, limit: 15, model: x",
+         "O limite da chave acabou por enquanto."),
         ("Another window covers Seven, so I did not double-click.",
          "Outra janela está sobre Seven, então não fiz nada."),
     ],

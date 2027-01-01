@@ -132,11 +132,13 @@ def test_only_the_calculator_is_worked_in_place_and_close_gets_no_handle(monkeyp
 class Writer(Remote):
     """Writes one text into the note and says that it is done."""
 
+    typing: dict[str, Any] = {"text": "comprar pão"}  # noqa: RUF012
+
     def step(self, messages: list[Any], tools: list[Any], **options: Any) -> BrainReply:
         self.sent.append((messages, tools))
         call = {"name": "done", "arguments": {"summary": "Escrevi."}}
         if len(self.sent) == 1:
-            call = {"name": "type_text", "arguments": {"text": "comprar pão"}}
+            call = {"name": "type_text", "arguments": self.typing}
         return BrainReply(tool_calls=[{"function": call}])
 
 
@@ -191,6 +193,26 @@ def test_a_note_that_refuses_gets_the_text_by_keyboard_once(start) -> None:  # n
     assert note.controls[0].value == "antes comprar pão"
     assert mine.controls[0].value == ""
     assert [event for event in desk.events if event[0] == "type"] == [("type", "comprar pão")]
+
+
+@pytest.mark.parametrize("at_end", [False, True])
+def test_the_end_of_a_note_is_not_where_its_caret_stands(
+    start, monkeypatch: pytest.MonkeyPatch, at_end: bool  # noqa: F811
+) -> None:
+    monkeypatch.setitem(Writer.typing, "at_end", at_end)
+    desk, note, _ = notes(start)
+    write, read, caret = desk.set_text, desk._elements, []
+    desk._elements = lambda pane, first: [replace(e, focused=True) for e in read(pane, first)]
+
+    def set_text(element: Any, text: str, **options: Any) -> bool:
+        caret.append(element.focused)
+        return write(element, text, **options)
+
+    desk.set_text = set_text
+    result, _ = ask("acrescenta comprar pão no Notas")
+    assert result["ok"], result
+    assert note.controls[0].value == "antes comprar pão"
+    assert caret == [not at_end]
 
 
 def test_a_text_never_replaces_what_is_selected(monkeypatch) -> None:
