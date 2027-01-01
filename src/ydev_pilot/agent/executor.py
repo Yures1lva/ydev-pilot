@@ -2012,7 +2012,8 @@ class Executor:
             to_end = element is not None and element.role == "textbox" and bool(element.value)
         ready = self._in_front(self.finder.now())
         try:
-            after = self._write(ready, text, to_end=to_end)
+            whole = not to_end and self._marks_only_the_name(ready, text)
+            after = self._write(ready, text, to_end=to_end, whole=whole)
         except (CommandFailed, StoppedError, PausedError):
             raise
         except Exception:
@@ -2081,7 +2082,22 @@ class Executor:
         question = f"Does the picture show the text {_quoted(text)} in a field or a document?"
         return bool(self._sees(_changed_view(before, after), question))
 
-    def _write(self, scene: Scene, text: str, *, to_end: bool = False) -> Scene | None:
+    def _marks_only_the_name(self, scene: Scene, text: str) -> bool:
+        """Whether a file name waits with its ending unmarked, and the text brings the same one.
+
+        Finder and the window to save a file do that, and "a.txt" would become "a.txt.txt".
+        """
+        selection = getattr(self.finder.elements, "selection", None)
+        found = selection(scene.window) if callable(selection) and scene.window else None
+        if not found:
+            return False
+        value, marked = found
+        ending = value.removeprefix(marked) if marked else ""
+        return bool(_FILE.fullmatch(ending)) and text.casefold().endswith(ending.casefold())
+
+    def _write(
+        self, scene: Scene, text: str, *, to_end: bool = False, whole: bool = False
+    ) -> Scene | None:
         """Type a text once. It does not start again when the user takes over in the middle."""
         begun = False
 
@@ -2091,6 +2107,8 @@ class Executor:
                 begun = True
                 if to_end:
                     self.hands.press_keys(_TO_END)
+                if whole:
+                    self.hands.press_keys(["mod", "a"])
                 if not self.policy.enter_sends(scene.window):
                     self.hands.type_text(text)
                     return

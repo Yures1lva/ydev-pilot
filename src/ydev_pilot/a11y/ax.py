@@ -272,6 +272,17 @@ class AxSource:
             empty = " 00:00:" not in str(when)
         return tuple(parts), "" if empty else text.strip()
 
+    def selection(self, window: Window) -> tuple[str, str] | None:
+        """The text of the field with the caret and the part of it that is marked."""
+        try:
+            application = self._services.AXUIElementCreateApplication(window.pid)
+            field = self._attribute(application, "AXFocusedUIElement")
+            value = self._attribute(field, "AXValue") if field is not None else None
+            marked = self._attribute(field, "AXSelectedText") if value else None
+        except Exception:
+            return None
+        return (value, marked) if isinstance(value, str) and isinstance(marked, str) else None
+
     def _menus(self, window: Window) -> list[tuple[int, int, int, int]]:
         """Where the program of this window has a menu open now."""
         menus = getattr(self._windows, "menus", None)
@@ -429,9 +440,12 @@ class AxSource:
             AX_ROLES,
             subrole,
         )
-        if self._attribute(node, "AXRole") == "AXImage" and self._attribute(node, "AXFilename"):
-            role = "listitem"  # A file among the icons of Finder. Other pictures are no control.
         enabled = bool(self._attribute(node, "AXEnabled"))
+        native = self._attribute(node, "AXRole")
+        file = self._attribute(node, "AXFilename") if native in {"AXImage", "AXTextField"} else None
+        if file and not self._attribute(node, "AXFocused"):
+            # A file in Finder, as an icon or in a list. Its name is a field only while it changes.
+            role = "listitem"
         if self._text and role == "textbox" and self._attribute(node, "AXEnabled") is None:
             # The body of a note does not say whether it is enabled. A locked one is read-only.
             enabled = self._writable(node)
@@ -452,7 +466,7 @@ class AxSource:
             focused=focused,
         ):
             return None
-        name = self._name(node)
+        name = clean_name(file) if file and role == "listitem" else self._name(node)
         raw_value = self._attribute(node, "AXValue")
         parts: tuple[tuple[str, tuple[int, int, int, int]], ...] = ()
         if self._attribute(node, "AXRole") == "AXDateTimeArea":

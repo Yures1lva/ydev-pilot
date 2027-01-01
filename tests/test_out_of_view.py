@@ -11,6 +11,7 @@ from test_executor import bench, clock  # noqa: F401
 from ydev_pilot.a11y import ax
 from ydev_pilot.a11y.types import Element
 from ydev_pilot.actions.input import PynputActuator
+from ydev_pilot.agent.commands import Command
 from ydev_pilot.agent.executor import _TO_END, _contains
 from ydev_pilot.agent.targets import names_beyond
 
@@ -192,3 +193,27 @@ def test_a_text_goes_to_the_end_of_what_is_there(
     # With the caret there already, the person or an earlier step put it where it belongs.
     assert (("keys", *_TO_END) in desk.desktop.input()) is (bool(value) and not focused)
     assert field.value == value + "more"
+
+
+@pytest.mark.parametrize(
+    ("selection", "text", "whole"),
+    [
+        (("old.txt", "old"), "new.txt", True),
+        (("old.txt", "old"), "new", False),
+        (("old.txt", "old.txt"), "new.txt", False),
+        (("old.txt", ""), "new.txt", False),
+        (("Dear Ana", "Dear"), "Hello Ana", False),
+        (None, "new.txt", False),
+    ],
+)
+def test_a_file_name_is_replaced_with_its_ending(
+    bench: Any,  # noqa: F811
+    selection: tuple[str, str] | None,
+    text: str,
+    whole: bool,
+) -> None:
+    pane = Pane(1, "Folder")
+    desk = bench(pane)
+    desk.desktop.selection = lambda window: selection
+    desk.executor().run(Command("type", text=text))
+    assert (("keys", "mod", "a") in desk.desktop.events) is whole

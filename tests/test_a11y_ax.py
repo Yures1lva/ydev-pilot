@@ -437,3 +437,17 @@ def test_a_file_among_icons_is_an_entry_and_a_picture_is_not(
     source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=icons))
     found = [(e.role, e.name, e.selected) for e in source.snapshot().elements]
     assert found == [("listitem", "List.txt", True)]
+
+
+@pytest.mark.parametrize(
+    ("edited", "expected"), [(False, ("listitem", "List.txt")), (True, ("textbox", ""))]
+)
+def test_a_file_name_is_a_field_only_while_it_changes(
+    monkeypatch: pytest.MonkeyPatch, edited: bool, expected: tuple[str, str]
+) -> None:
+    name = FakeElement(
+        AXRole="AXTextField", AXValue="List.txt", AXFilename="List.txt", AXFocused=edited
+    )
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=[name]))
+    (found,) = [e for e in source.snapshot().elements if e.role != "other"]
+    assert (found.role, found.name) == expected
