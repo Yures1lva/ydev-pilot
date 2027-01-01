@@ -136,6 +136,11 @@ _PATTERNS_PT = [
         (r"I typed into (.+), but it shows (.+)\.", "Digitei em {}, mas o campo mostra {}."),
         (r"The field may not allow this date or time\.",
          "O campo pode não aceitar essa data ou hora."),
+        (r"(.+) is a field, so it cannot be switched on or off\.",
+         "{} é um campo, então não dá para ligar nem desligar."),
+        (r"It holds a text or a choice\.", "Ele guarda um texto ou uma escolha."),
+        (r"Say what (.+) should contain, or that it should be empty\.",
+         "Diga o que deve ficar em {}, ou que deve ficar vazio."),
         (r"I do not type the same text twice\.", "Não digito o mesmo texto duas vezes."),
         (r"Look at the field, then tell me what to do\.", "Olhe o campo e me diga o que fazer."),
         # Something is in the way

@@ -379,6 +379,8 @@ class AgentLoop:
                     grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                     prompt = (
                         f"Goal: {with_context(goal, context, past_tasks)}\n"
+                        f"Today is {datetime.now():%A, %Y-%m-%d}. Count tomorrow and the days of "
+                        "the week from it, never from a date on the screen.\n"
                         f"Active window: {active or 'Unavailable'}\n"
                         f"Recent actions:\n{recent}\nGrounder notes:\n{grounding}"
                     )

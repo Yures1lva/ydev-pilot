@@ -150,3 +150,10 @@ def test_an_empty_text_clears_the_boxes(bench: Any) -> None:  # noqa: F811
     result = desk.executor().run(Command("type", "Date", text=""))
     assert result.ok, result
     assert field.value == ""
+
+
+def test_switching_off_a_field_is_no_click(bench: Any) -> None:  # noqa: F811
+    desk, field = date_field(bench, value="25/12/2026")
+    result = desk.executor().run(Command("toggle", "Date", on=False))
+    assert (result.ok, result.code) == (False, "not_found")
+    assert not desk.desktop.input() and field.value == "25/12/2026"

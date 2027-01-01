@@ -1659,6 +1659,14 @@ class Executor:
 
     def _do_toggle(self, command: Command) -> StepResult:
         scene, spot = self._in_view(command.target, self._look(), _SWITCH)
+        if command.on is not None and spot.role in _FIELDS:
+            # "Apaga a data" means the text in it. A click there would pass for done.
+            raise CommandFailed(
+                f"{spot.name} is a field, so it cannot be switched on or off.",
+                "not_found",
+                "It holds a text or a choice.",
+                f"Say what {spot.name} should contain, or that it should be empty.",
+            )
         state = self._state(spot, scene)
         if command.on is not None and state is command.on:
             return StepResult(True, f"{spot.name} was already {_on(state)}.", how=spot.how)

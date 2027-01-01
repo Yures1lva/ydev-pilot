@@ -1,6 +1,7 @@
 import base64
 import json
 import threading
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any, cast
@@ -992,6 +993,14 @@ def test_only_a_clear_order_to_send_is_the_yes() -> None:
     assert "Ask before sending, submitting, deleting, paying" in prompt
     assert "that is the yes, so send it without asking again" in prompt
     assert "An order to only write is no order to send" in prompt
+
+
+def test_the_model_knows_what_day_it_is() -> None:
+    brain = FakeBrain([native("click", {"target": "OK"}), native("done", {"summary": "OK"})])
+    brain.vision = False
+    loop, _, _ = make_loop(brain, executor=FakeExecutor())
+    assert loop.run("Set the date to tomorrow").ok
+    assert f"{datetime.now():%Y-%m-%d}" in brain.calls[0][0][-1]["content"]
 
 
 def test_the_model_is_told_what_is_out_of_sight() -> None:
