@@ -192,6 +192,8 @@ def _what_came_of_it(call: "ToolCall", result: StepResult | None) -> str:
     done = result.summary
     if call.name == "type_text":
         done = f"The text is in {target}." if target else "The text is typed."
+        if target and not call.arguments.get("text"):
+            done = f"{target} is empty now."
     return f"{done} I am not sure whether something else is left."
 
 

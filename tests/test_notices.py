@@ -125,7 +125,7 @@ def test_no_part_gets_lost(pattern: re.Pattern[str], form: str) -> None:
         ("I can see these there: OK. Out of sight further down: Send, End.",
          "Lá eu vejo: OK. Mais abaixo, fora da vista: Send, End."),
         ("Stopped before repeating click; the screen was checked again.",
-         "Parei para não repetir a mesma ação, porque ela não ajudou."),
+         "Parei para não repetir a mesma ação."),
         ("Pressed Tab 3 times.", "Apertei Tab 3 vezes."),
         ("Scrolled down in up.", "Rolei para baixo em up."),
         ("Wi-Fi is on now.", "Wi-Fi agora está ligado."),

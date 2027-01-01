@@ -123,7 +123,7 @@ _PATTERNS_PT = [
         (r"Split the task into smaller commands, or raise \w+\.", "Divida a tarefa em partes."),
         (r"I was going in circles, so I stopped\.", "Eu estava andando em círculos, então parei."),
         (r"Stopped before repeating \w+; the screen was checked again\.",
-         "Parei para não repetir a mesma ação, porque ela não ajudou."),
+         "Parei para não repetir a mesma ação."),
         (r"Stopped after three steps without change", "Parei depois de três passos sem efeito."),
         (r"You took over while I was typing, so a part of the text may be missing\.",
          "Você assumiu enquanto eu digitava, então pode faltar uma parte do texto."),
