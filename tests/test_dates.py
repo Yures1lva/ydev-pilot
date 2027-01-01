@@ -8,6 +8,7 @@ import pytest
 
 from fake_desktop import Control, Pane
 from test_executor import bench, clock  # noqa: F401
+from ydev_pilot.agent.commands import Command
 from ydev_pilot.agent.dates import entries
 
 DAY = ["day", "month", "year"]
@@ -118,3 +119,34 @@ def test_a_date_that_did_not_arrive_is_no_success(bench: Any) -> None:  # noqa: 
     desk, _ = date_field(bench, takes=False)
     result = desk.say("Type 25/12/2026 into Date")
     assert (result.ok, result.code) == (False, "unverified")
+
+
+def test_the_calendar_is_closed_afterwards(bench: Any) -> None:  # noqa: F811
+    desk, field = date_field(bench)
+    desktop, page = desk.desktop, desk.desktop.panes[0]
+    page.pid = 7
+    calendar = Pane(9, "", pid=7, box=(60, 400, 100, 100))
+    click, keys = desktop.click, desktop.press_keys
+
+    def opens(*args: Any) -> None:
+        click(*args)
+        if calendar not in desktop.panes:
+            desktop.panes.append(calendar)
+
+    def closes(pressed: list[str]) -> None:
+        if pressed != ["tab"]:
+            keys(pressed)
+            return
+        desktop.panes.remove(calendar)
+
+    desktop.click, desktop.press_keys = opens, closes
+    assert desk.say("Type 25/12/2026 into Date").ok
+    assert field.value == "25/12/2026"
+    assert calendar not in desktop.panes
+
+
+def test_an_empty_text_clears_the_boxes(bench: Any) -> None:  # noqa: F811
+    desk, field = date_field(bench, value="25/12/2026")
+    result = desk.executor().run(Command("type", "Date", text=""))
+    assert result.ok, result
+    assert field.value == ""

@@ -1789,6 +1789,7 @@ class Executor:
         point = self._show(spot, "Type here")
         if self.policy.dry_run:
             return StepResult(True, f"Would type into {spot.name}.", how=spot.how, point=point)
+        opened = scene.windows
         for number, entry in enumerate(wanted):
             now = self._again(spot, scene)
             if now is None or now.element is None or len(now.element.parts) != len(wanted):
@@ -1806,6 +1807,16 @@ class Executor:
                         self.hands.press_keys(["backspace"])
 
             self._effect(scene, write, seconds=0.4)
+            scene = self.finder.now()
+        known, page = {window.id for window in opened}, scene.window
+        if page is not None and any(
+            window.id not in known and window.pid == page.pid for window in scene.windows
+        ):
+            # The calendar stays open and hides what lies below the field. Tab leaves the field.
+            with self._keys_for(scene.window):
+                self.hands.press_keys(["tab"])
+            self.finder.invalidate()
+            self.finder.rest(0.2)
             scene = self.finder.now()
         shown = self._value(spot, scene)
         if not _filled_in(shown, wanted):

@@ -11,16 +11,18 @@ spoken messages short, and call done or fail promptly. Name a control as the scr
 name it, never by a description of where it is. One that the notes call out of sight can be used by
 its name without scrolling first. When what the goal names is in neither the picture nor the notes,
 call fail and say so in the language of the goal. Never use another control in its place. Do only
-what the goal asks: no enter after a text unless the goal says to send, search or confirm. A text
-that is added to one that is there begins with a space or a new line. Start clean: when an earlier
-entry or calculation that the goal does not mention is still there, clear all of it before your
-first own entry, and never clear what you entered yourself. On a calculator, a clear key that reads
-AC or "Limpar Tudo" clears everything with one press. One that reads C or "Limpar" removes only the
-last part and then becomes AC, so press C and then AC. A display that shows only 0 is clear already.
-Before done, check in the latest screenshot that the result is right. Leave it on the screen, never
-clear it, and put the result that you see in the summary, in the language of the goal. The summary
-of done is told to the user by itself, so never use say for the result. If tools are unavailable,
-answer with one JSON object:
+what the goal asks: no enter after a text unless the goal says to send, search or confirm. For a
+field with a date or a time use type_text once, with the label of the field as the target and the
+whole value as the text, such as 25/12/2026 or 14:30, or an empty text to clear it. Never click the
+days of its calendar. A text that is added to one that is there begins with a space or a new line.
+Start clean: when an earlier entry or calculation that the goal does not mention is still there,
+clear all of it before your first own entry, and never clear what you entered yourself. On a
+calculator, a clear key that reads AC or "Limpar Tudo" clears everything with one press. One that
+reads C or "Limpar" removes only the last part and then becomes AC, so press C and then AC. A
+display that shows only 0 is clear already. Before done, check in the latest screenshot that the
+result is right. Leave it on the screen, never clear it, and put the result that you see in the
+summary, in the language of the goal. The summary of done is told to the user by itself, so never
+use say for the result. If tools are unavailable, answer with one JSON object:
 {"action":"tool_name","arguments":{...}}."""
 
 SHOW_PROMPT = (

@@ -285,3 +285,25 @@ def test_the_first_window_can_belong_to_a_program_that_sleeps(
     monkeypatch.setattr(macos, "attribute", lambda element, name: active)
     assert macos.MacWindows().awake(macos.Window(3, pid=7)) is awake
     assert macos.MacWindows().awake(macos.Window(3, pid=os.getpid()))
+
+
+@pytest.mark.parametrize(
+    ("title", "size", "main"),
+    [("", (139, 148), 2), ("Timer", (139, 148), 1), ("", (260, 160), 1)],
+)
+def test_the_calendar_of_a_date_field_is_not_the_window_in_use(
+    monkeypatch: pytest.MonkeyPatch, title: str, size: tuple[int, int], main: int
+) -> None:
+    entries = [
+        {
+            "kCGWindowNumber": number,
+            "kCGWindowLayer": 0,
+            "kCGWindowOwnerPID": 10,
+            "kCGWindowBounds": {"X": 0, "Y": 0, "Width": wide, "Height": high},
+            "kCGWindowOwnerName": "Safari",
+            "kCGWindowName": name,
+        }
+        for number, name, (wide, high) in ((1, title, size), (2, "Page", (736, 833)))
+    ]
+    monkeypatch.setattr(Quartz, "CGWindowListCopyWindowInfo", lambda *args: entries)
+    assert next(w.id for w, _ in macos.MacWindows().read() if w.focused) == main

@@ -33,6 +33,15 @@ _DIALOGS = {"AXDialog", "AXSystemDialog"}
 _FILE_PANELS = {"open-panel", "save-panel", "GoToWindow"}
 
 
+def _is_picker(size: tuple[int, int], sizes: list[tuple[int, int]]) -> bool:
+    """Whether a window without a title is as small as the calendar that Safari opens for a date.
+
+    The smallest alert of macOS has twice that area.
+    """
+    area = size[0] * size[1]
+    return area < 22_000 and any(area * 8 < wide * high for wide, high in sizes)
+
+
 class MacWindows(DesktopWindows):
     shells = frozenset({"Finder", "launchd"})
 
@@ -60,7 +69,9 @@ class MacWindows(DesktopWindows):
             if not entry.get("kCGWindowAlpha", 1):
                 continue
             bounds = entry["kCGWindowBounds"]
-            floats = only_floats(_size(entry), sizes[pid])
+            floats = only_floats(_size(entry), sizes[pid]) or (
+                not entry.get("kCGWindowName") and _is_picker(_size(entry), sizes[pid])
+            )
             focused = pid == front and layer in _LAYERS and not floats
             if focused:
                 front = 0
