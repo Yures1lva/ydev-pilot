@@ -74,9 +74,6 @@ _PATTERNS_PT = [
         (r"(.+) was already (on|off)\.", "{} já estava <>."),
         (r"(.+) was already empty\.", "{} já estava vazio."),
         (r"(.+) was already (.+)\.", "{} já estava em {}."),
-        (r"(.+) is (on|off) now\.", "{} agora está <>."),
-        (r"(.+) is empty now\.", "{} agora está vazio."),
-        (r"(.+) is (.+) now\.", "{} agora está em {}."),
         # What would be done, in a trial
         (r"Would double-click (.+)\.", "Eu clicaria duas vezes em {}."),
         (r"Would right-click (.+)\.", "Eu clicaria com o botão direito em {}."),
@@ -467,6 +464,10 @@ _PATTERNS_PT = [
         (r"macOS does not let Ydev Pilot use the mouse and keyboard\. .+",
          "O macOS não deixa o Ydev Pilot usar o mouse e o teclado. Permita em Ajustes do "
          "Sistema, Privacidade e Segurança, Acessibilidade."),
+        # Last, for these fit much of what has a line of its own above
+        (r"(.+) is (on|off) now\.", "{} agora está <>."),
+        (r"(.+) is empty now\.", "{} agora está vazio."),
+        (r"(.+) is (.+) now\.", "{} agora está em {}."),
     ]
 ]  # fmt: skip
 

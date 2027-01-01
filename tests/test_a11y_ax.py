@@ -379,12 +379,19 @@ def test_an_open_menu_is_read_before_a_long_page(monkeypatch: pytest.MonkeyPatch
     assert [e.name for e in lands if e.visible] == [f"Land {number}" for number in range(10)]
 
 
-def test_a_tab_that_does_not_say_whether_it_is_enabled_can_be_chosen(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "native",
+    [
+        {"AXRole": "AXRadioButton", "AXSubrole": "AXTabButton"},
+        {"AXRole": "AXRow", "AXSubrole": "AXOutlineRow"},
+    ],
+)
+def test_a_tab_or_a_row_that_does_not_say_whether_it_is_enabled_can_be_chosen(
+    monkeypatch: pytest.MonkeyPatch, native: dict[str, str]
 ) -> None:
     tabs = [
-        FakeElement(AXRole="AXRadioButton", AXSubrole="AXTabButton", AXTitle="One"),
-        FakeElement(AXRole="AXRadioButton", AXSubrole="AXTabButton", AXTitle="Two"),
+        FakeElement(AXTitle="One", **native),
+        FakeElement(AXTitle="Two", **native),
     ]
     tabs[0].attributes["AXEnabled"] = None
     tabs[1].attributes["AXEnabled"] = False

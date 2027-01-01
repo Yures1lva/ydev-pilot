@@ -45,6 +45,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - "Apaga a data" no longer clicks the field and reports that as done. The model clears it.
 - A task that stops because the model repeats itself tells what came of the step, such as "I clicked Save, but nothing changed", and not only that it stopped.
 - Renaming a file to "b.txt" no longer makes "b.txt.txt". Finder marks only the name, without its endings.
+- Rows of a list in Finder no longer count as greyed out, and that notice is in proper Portuguese.
 - A drag between two points tells what was dragged, so the model does not drag the next file as well.
 - Files and folders in the icon and the list view of Finder are found by their names, without the eyes.
 - A tab of Safari is chosen by its name. Until now it counted as greyed out.

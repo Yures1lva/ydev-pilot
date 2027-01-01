@@ -115,6 +115,11 @@ def test_no_part_gets_lost(pattern: re.Pattern[str], form: str) -> None:
          "Há um menu aberto, então não cliquei em Mostrar escolha. O clique só fecharia o menu "
          "ou escolheria outra opção."),
         ("Clicked Send.", "Cliquei em Send."),
+        ("Send is greyed out, so it cannot be used right now.",
+         "Send está desativado e não pode ser usado agora."),
+        ("I clicked Mute, but I cannot see that it is on now.",
+         "Cliquei em Mute, mas não vejo que está ligado agora."),
+        ("Mute is on now.", "Mute agora está ligado."),
         # Full stops in names, and several sentences
         ('Clicked Dr. Ana. Typed "Oi. Clicked it." into Msg. Ana.',
          'Cliquei em Dr. Ana. Digitei "Oi. Clicked it." em Msg. Ana.'),
