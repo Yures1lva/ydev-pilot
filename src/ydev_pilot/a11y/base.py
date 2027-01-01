@@ -128,6 +128,7 @@ AX_ROLES: dict[Any, str] = {
     "axtextfield": "textbox",
     "axsecuretextfield": "textbox",
     "axtextarea": "textbox",
+    "axdatetimearea": "textbox",
     "axcombobox": "combobox",
     "axpopupbutton": "combobox",
     "axlistitem": "listitem",

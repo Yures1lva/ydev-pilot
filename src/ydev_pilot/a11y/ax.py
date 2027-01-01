@@ -23,6 +23,16 @@ from ydev_pilot.perception.windows import Window, WindowSource, make_windows
 _FILE_PANELS = {"open-panel", "save-panel"}
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _SELECTED_ROLES = {"tab", "listitem", "treeitem"}
+#: What the parts of a date or a time are called, in the languages of the system.
+_PARTS = {
+    "day": {"day", "dia", "día", "jour", "tag", "giorno"},
+    "month": {"month", "mês", "mes", "mois", "monat", "mese"},
+    "year": {"year", "ano", "año", "année", "jahr", "anno"},
+    "hour": {"hour", "hours", "hora", "horas", "heure", "heures", "stunde", "stunden", "ora"},
+    "minute": {"minute", "minutes", "minuto", "minutos", "minuten", "minuti"},
+    "second": {"second", "seconds", "segundo", "segundos", "seconde", "sekunden", "secondi"},
+    "half": {"am/pm", "ante meridiem/post meridiem"},
+}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
 #: Programs whose buttons are pressed without the mouse, so the person can go on using it.
 _CALCULATOR = "com.apple.calculator"
@@ -224,6 +234,44 @@ class AxSource:
             note=note,
         )
 
+    def _date_parts(
+        self, node: Any, when: Any
+    ) -> tuple[tuple[tuple[str, tuple[int, int, int, int]], ...], str | None]:
+        """The boxes of a date or a time and the text they show, "" while it is not filled in.
+
+        The field itself tells the date of today as long as it is empty. Only its parts say 0.
+        """
+        leaves: list[Any] = []
+        stack = [node]
+        while stack and len(leaves) < 20:
+            one = stack.pop()
+            if self._attribute(one, "AXRole") in {"AXIncrementor", "AXStaticText"}:
+                leaves.append(one)
+            else:
+                stack.extend(reversed(self._attribute(one, "AXChildren") or []))
+        parts, text, empty = [], "", False
+        for leaf in leaves:
+            value = self._attribute(leaf, "AXValue")
+            if self._attribute(leaf, "AXRole") == "AXStaticText":
+                text += str(value or "")
+                continue
+            title = str(self._attribute(leaf, "AXTitle") or "").strip().casefold()
+            kind = next((kind for kind, names in _PARTS.items() if title in names), None)
+            box = self._box(leaf)
+            if kind is None or box is None:
+                return (), None
+            parts.append((kind, box))
+            number = round(value) if isinstance(value, (int, float)) else 0
+            empty = empty or (number == 0 and kind in {"day", "month", "year"})
+            digits = f"{number:0{4 if kind == 'year' else 2}}"
+            text += str(value or "") if kind == "half" else digits
+        if not parts:
+            return (), None
+        if "day" not in dict(parts) and not re.search("[1-9]", text):
+            # Midnight and nothing look the same in the parts.
+            empty = " 00:00:" not in str(when)
+        return tuple(parts), "" if empty else text.strip()
+
     def _menus(self, window: Window) -> list[tuple[int, int, int, int]]:
         """Where the program of this window has a menu open now."""
         menus = getattr(self._windows, "menus", None)
@@ -404,6 +452,9 @@ class AxSource:
             return None
         name = self._name(node)
         raw_value = self._attribute(node, "AXValue")
+        parts: tuple[tuple[str, tuple[int, int, int, int]], ...] = ()
+        if self._attribute(node, "AXRole") == "AXDateTimeArea":
+            parts, raw_value = self._date_parts(node, raw_value)
         value = str(raw_value) if role in _VALUE_ROLES and raw_value is not None else None
         if self._text and role == "textbox" and value is None and (
             self._attribute(node, "AXNumberOfCharacters") == 0
@@ -430,6 +481,7 @@ class AxSource:
             closes_window=closes_window,
             ref=self._handle(node) if direct else "",
             hidden_ref="" if shown else self._hide(node),
+            parts=parts,
         )
 
     def _name(self, node: Any) -> str:

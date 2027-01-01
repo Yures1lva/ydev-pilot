@@ -51,6 +51,10 @@ class Element:
     ref: str = field(default="", repr=False, compare=False)
     #: The same for a control outside the visible part. It is only good to bring it there.
     hidden_ref: str = field(default="", repr=False, compare=False)
+    #: The boxes of a field for a date or a time, such as ("day", box), in the order they show.
+    parts: tuple[tuple[str, tuple[int, int, int, int]], ...] = field(
+        default=(), repr=False, compare=False
+    )
 
     @property
     def center(self) -> tuple[int, int]:

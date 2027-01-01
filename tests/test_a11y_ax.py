@@ -391,3 +391,37 @@ def test_a_tab_that_does_not_say_whether_it_is_enabled_can_be_chosen(
     source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=tabs))
     found = {element.name: element.enabled for element in source.snapshot().elements}
     assert found == {"One": True, "Two": False}
+
+
+@pytest.mark.parametrize(
+    ("numbers", "signs", "titles", "when", "value"),
+    [
+        ((7.0, 5.0, 1990.0), "//", ("dia", "mês", "ano"), "1990-05-07 03:00:00", "07/05/1990"),
+        ((0.0, 0.0, 0.0), "//", ("dia", "mês", "ano"), "2026-12-31 03:00:00", ""),
+        ((9.0, 5.0), ":", ("hora", "minutos"), "1970-01-01 09:05:00", "09:05"),
+        ((0.0, 0.0), ":", ("hora", "minutos"), "1970-01-01 15:30:00", ""),
+        ((0.0, 0.0), ":", ("hora", "minutos"), "1970-01-01 00:00:00", "00:00"),
+        ((1.0, 2.0), ":", ("semana", "ano"), "2026-01-01 00:00:00", None),
+    ],
+)
+def test_a_date_field_is_one_field_with_parts(
+    monkeypatch: pytest.MonkeyPatch,
+    numbers: tuple[float, ...],
+    signs: str,
+    titles: tuple[str, ...],
+    when: str,
+    value: str | None,
+) -> None:
+    boxes = []
+    for number, title in enumerate(titles):
+        boxes.append(FakeElement(AXRole="AXIncrementor", AXTitle=title, AXValue=numbers[number]))
+        if number < len(signs):
+            boxes.append(FakeElement(AXRole="AXStaticText", AXValue=signs[number]))
+    group = FakeElement(AXRole="AXGroup", AXChildren=boxes)
+    field = FakeElement(
+        AXRole="AXDateTimeArea", AXTitle="Date", AXValue=when, AXChildren=[group]
+    )
+    source = make_source(monkeypatch, FakeElement(AXRole="AXWindow", AXChildren=[field]))
+    (found,) = [e for e in source.snapshot().elements if e.name == "Date"]
+    assert (found.role, found.value) == ("textbox", value)
+    assert len(found.parts) == (0 if value is None else len(titles))

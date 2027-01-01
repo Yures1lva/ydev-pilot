@@ -26,6 +26,7 @@ from ydev_pilot.a11y.types import Element, ElementSource
 from ydev_pilot.actions.apps import open_target
 from ydev_pilot.agent.cache import RadixCache
 from ydev_pilot.agent.commands import Command
+from ydev_pilot.agent.dates import entries
 from ydev_pilot.agent.finder import (
     Finder,
     How,
@@ -1696,6 +1697,8 @@ class Executor:
 
     def _do_set(self, command: Command) -> StepResult:
         scene, spot = self._in_view(command.target, self._look(), _VALUE)
+        if spot.element is not None and spot.element.parts:
+            return self._enter_date(scene, spot, command.text)
         wanted, value = command.text, spot.element.value if spot.element else None
         if value is not None and _shows(value, wanted):
             return StepResult(True, f"{spot.name} was already {wanted or 'empty'}.", how=spot.how)
@@ -1763,6 +1766,54 @@ class Executor:
             )
         self._hit(opened, entry)
         return self._proven(spot, self.finder.now(), option, before=scene)
+
+    def _enter_date(self, scene: Scene, spot: Spot, text: str) -> StepResult:
+        """Fill in a date or a time, one box after the other, as a person would with the mouse."""
+        assert spot.element is not None
+        kinds = [kind for kind, _ in spot.element.parts]
+        wanted = entries(text, kinds) if text.strip() else [""] * len(kinds)
+        if wanted is None:
+            raise CommandFailed(
+                f"I cannot read {_quoted(text)} as what {spot.name} needs, so I did not type it.",
+                "needs_user",
+                "The field takes a whole date or time.",
+                "Say it with the year, for example 25/12/2026, or as 14:30 for a time.",
+            )
+        told = f"Typed {_quoted(text)} into {spot.name}." if text.strip() else (
+            f"{spot.name} is empty now."
+        )
+        if _filled_in(spot.element.value, wanted):
+            return StepResult(True, f"{spot.name} was already {text.strip() or 'empty'}.",
+                              how=spot.how)
+        self._permit("type", scene, f"Type {self._said(text)} into {spot.name}", spot, text=text)
+        point = self._show(spot, "Type here")
+        if self.policy.dry_run:
+            return StepResult(True, f"Would type into {spot.name}.", how=spot.how, point=point)
+        for number, entry in enumerate(wanted):
+            now = self._again(spot, scene)
+            if now is None or now.element is None or len(now.element.parts) != len(wanted):
+                break
+            box = now.element.parts[number][1]
+            # A click on a box that has the caret already changes nothing, and that is fine.
+            self._hit(scene, replace(spot, place=center(box)))
+            scene = self._in_front(self.finder.now())
+
+            def write(entry: str = entry, window: Window | None = scene.window) -> None:
+                with self._keys_for(window):
+                    if entry:
+                        self.hands.type_text(entry)
+                    else:
+                        self.hands.press_keys(["backspace"])
+
+            self._effect(scene, write, seconds=0.4)
+            scene = self.finder.now()
+        shown = self._value(spot, scene)
+        if not _filled_in(shown, wanted):
+            raise _unproven(
+                f"I typed into {spot.name}, but it shows {shown or 'nothing'}.",
+                "The field may not allow this date or time.",
+            )
+        return StepResult(True, told, changed=True, how=spot.how, point=point)
 
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
@@ -1885,6 +1936,8 @@ class Executor:
         elif command.target:
             scene, spot = self._in_view(command.target, scene, _FIELD)
         spot = spot or _field(scene)
+        if spot is not None and spot.element is not None and spot.element.parts:
+            return self._enter_date(scene, spot, command.text)
         direct = self._takes_text(scene, spot)
         if not direct and scene.window is not None and not scene.window.focused:
             # The keyboard writes into the window in front.
@@ -2578,6 +2631,14 @@ def _on(state: bool) -> str:
 def _number(text: str | None) -> float | None:
     found = re.search(r"-?\d+(?:[.,]\d+)?", text or "")
     return float(found[0].replace(",", ".")) if found else None
+
+
+def _filled_in(value: str | None, wanted: list[str]) -> bool:
+    """Whether the boxes of a date or a time show these entries."""
+    if value is None:
+        return False
+    shown = re.findall(r"\d+|[ap](?=\.?m)", value.casefold())
+    return shown == [entry for entry in wanted if entry]
 
 
 def _shows(value: str, wanted: str) -> bool:
